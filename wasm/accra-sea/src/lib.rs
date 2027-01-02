@@ -697,6 +697,8 @@ mod page {
         pub fn indices(&self) -> Vec<u16> { self.0.index.clone() }
         /// what of it turns when it is steered: where in its indices that begins, how many (0: nothing)
         pub fn steers(&self) -> Vec<u32> { self.0.steers.to_vec() }
+        /// what of it is taken out of her (a boat's rod): where in its indices that begins, how many, to the last (0: nothing)
+        pub fn lent(&self) -> Vec<u32> { self.0.lent.to_vec() }
         /// least x, y, z, most x, y, z
         pub fn bounds(&self) -> Vec<f32> { [self.0.lo, self.0.hi].concat() }
     }

@@ -116,6 +116,8 @@ pub const BT_PADDLE_Z: usize = 30;
 pub const BT_ACROSS: usize = 31;
 pub const BT_SCREW: u32 = 128;
 pub const BT_HELD: u32 = 256;
+/// (her rod is in somebody's hands, and not in her)
+pub const BT_LENT: u32 = 512;
 pub const CHR_OFF: usize = VEH_OFF + VEH_REC * VEH_CAP; // 576
 /// root (3), yaw, variant, skeleton, state, cut, its slot, 1 when it is someone of the street's (traffic.rs) and then their
 /// look (look, height, the four cloth colours, skin, face, footwear, build), then the shader's rows (anim.rs)

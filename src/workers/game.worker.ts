@@ -244,6 +244,8 @@ function setAnim(g: Game, files: { meta: ClipsMeta | null; bin: ArrayBuffer | nu
   g.set_hand_clips(Int32Array.from(HAND_CLIPS, (n) => clipIndex.get(n) ?? -1), Float32Array.from(HAND_CLIPS, (n) => clip(n)?.marks?.[0] ?? 0));
   // (the rod: wasm/accra-phys rod.rs)
   g.set_rod_clips(Int32Array.from(['rodIdle', 'rodCast'], (n) => clipIndex.get(n) ?? -1));
+  // (sitting on an edge, the legs over it: wasm/accra-phys errand.rs)
+  g.set_sit_clip(clipIndex.get('sitArmsBack') ?? -1);
   g.set_moves(Int32Array.from(MOVES, (n) => clipIndex.get(n) ?? -1), new Float32Array([...air('jump'), ...air('runJump'), ...marks('carIn'), ...marks('carOut')]));
 }
 
@@ -290,7 +292,7 @@ function actions(gr: Graphs): void {
 
 /** every part of the collision wanted is in the world, and nothing is waiting to go in */
 function ready(): boolean {
-  if (!game || !wanted.size || pieceAt < pieces.length) return false;
+  if (!game || !wanted.size || pieceAt < pieces.length || stale.size) return false;
   for (const k of wanted) if (!game.chunk_has(k)) return false;
   return true;
 }
@@ -345,6 +347,8 @@ function events(g: Game, gr: Graphs): void {
     if (c[o] === 21) post({ type: 'craftLeft', id: c[o + 1], x: c[o + 2], y: c[o + 3], z: c[o + 4], heading: c[o + 5], water: c[o + 6] });
     // (the fishing rod: src/game/angling.ts)
     if (c[o] === 22) post({ type: 'rod', what: c[o + 1], x: c[o + 2], y: c[o + 3], z: c[o + 4], a: c[o + 5], b: c[o + 6], c: c[o + 7] });
+    // (taken to do something at a place: wasm/accra-phys errand.rs)
+    if (c[o] === 33) post({ type: 'errand', what: c[o + 1], act: c[o + 2], x: c[o + 3], y: c[o + 4], z: c[o + 5] });
     // (a train ran into a vehicle: whether that takes it off its rails is its own Rust's to say, src/rail/city.ts struck)
     if (c[o] === 25) post({ type: 'trainHit', train: c[o + 2], kg: c[o + 3], met: c[o + 4] });
     // (what is in the hands: src/game/held.ts)
@@ -607,8 +611,10 @@ function adsInto(s: Float32Array, x0: number, y0: number, cx: number, cy: number
 }
 let wantT = 0;
 let wanted = new Set<number>();
-/** a part was taken out to be made anew: the next want asks, though what is wanted is the same */
+/** a part is to be made anew: the next want asks, though what is wanted is the same */
 let afresh = false;
+/** the parts held as they were until they are made anew (again) */
+const stale = new Set<number>();
 const chunkQueue: CollideChunk[] = [];
 
 /** the chunk keys (both parts) whose 500 m cells come within COLLIDE_R of the focus or of where it will be in COLLIDE_AHEAD s */
@@ -639,23 +645,25 @@ function want(g: Game): void {
     const i = (k % PART) >> 12, j = k & 4095;
     const cx = Math.max(detail[0] + i * CHUNK, Math.min(fx, detail[0] + (i + 1) * CHUNK));
     const cy = Math.max(detail[1] + j * CHUNK, Math.min(-fz, detail[1] + (j + 1) * CHUNK));
-    if ((cx - fx) ** 2 + (cy + fz) ** 2 > (COLLIDE_R + 150) ** 2) g.chunk_remove(k);
+    if ((cx - fx) ** 2 + (cy + fz) ** 2 > (COLLIDE_R + 150) ** 2) { g.chunk_remove(k); stale.delete(k); }
     else next.add(k);
   }
-  for (const k of next) if (Math.floor(k / PART) === POLES && !g.chunk_has(k)) polesInto(g, k);
+  for (const k of next) if (Math.floor(k / PART) === POLES && (stale.delete(k) || !g.chunk_has(k))) polesInto(g, k);
   let same = next.size === wanted.size;
   if (same) for (const k of next) if (!wanted.has(k)) { same = false; break; }
   if (same && !afresh) return;
   afresh = false;
   wanted = next;
-  post({ type: 'want', keys: [...next].filter((k) => Math.floor(k / PART) !== POLES && !g.chunk_has(k)) });
+  post({ type: 'want', keys: [...next].filter((k) => Math.floor(k / PART) !== POLES && (stale.has(k) || !g.chunk_has(k))) });
 }
 
-/** Every chunk's `part` made anew: what is held of it goes, and what still waits to go in. (The other parts' pieces stay in
+/** Every chunk's `part` made anew. What is held of it stays until the new is there, and the one goes out and the other in between two steps: the
+ *  part has floors in it (the mall's, a station's platform, the dock), and for the quarter of a second it was out whoever stood on one fell through
+ *  it (found 2 Jan 2027: 40 cm down into the dock whenever some sign or stall of the city changed). What still waits to go in goes. (The other parts' pieces stay in
  *  their queue. `wanted` was emptied here until 25 Dec 2026: insert() then dropped all that was waiting, and a building's
  *  walls and steps were missing for as long as its chunk was held.) */
 function again(part: number): void {
-  if (game) for (const k of game.chunk_keys()) if (Math.floor(k / PART) === part) game.chunk_remove(k);
+  if (game) for (const k of game.chunk_keys()) if (Math.floor(k / PART) === part) stale.add(k);
   for (let i = pieceAt; i < pieces.length; i++) if (Math.floor(pieces[i].key / PART) === part) pieces[i].key = -1;
   afresh = true;
 }
@@ -670,15 +678,29 @@ let pieceAt = 0;
  *  the rest waits its turn. A part already held stays as it is: a second copy (asked for again while the first was on
  *  its way) would take out its buildings, decks and kerbs, under whoever was on them, until its pieces went in again. */
 function arrive(g: Game, c: CollideChunk): void {
-  if (!wanted.has(c.key) || g.chunk_has(c.key)) return;
+  const anew = stale.delete(c.key);
+  if (!anew && (!wanted.has(c.key) || g.chunk_has(c.key))) return;
+  if (anew) g.chunk_remove(c.key);
   g.chunk_begin(c.key, c.cx, c.cy, true);
   for (const t of c.tiles) g.chunk_heightfield(t.nx, t.nz, t.cell, t.e0, t.n0, t.h);
   if (c.roads.length) g.chunk_roads(c.roads);
   g.chunk_end();
+  const from = pieces.length;
   for (const m of c.meshes) pieces.push({ key: c.key, cx: c.cx, cy: c.cy, mesh: m, prims: null });
   if (c.prims.length) pieces.push({ key: c.key, cx: c.cx, cy: c.cy, mesh: null, prims: c.prims });
   // (the ground over the open drains is taken out last, once the ground round them is in: never a hole to fall through)
   if (c.cut?.length) pieces.push({ key: c.key, cx: c.cx, cy: c.cy, mesh: null, prims: null, cut: c.cut });
+  // (in place of what was there: all of it now, so that nothing is missing when the next step is taken)
+  if (anew) for (const p of pieces.splice(from)) put(g, p);
+}
+
+function put(g: Game, p: Piece): void {
+  g.chunk_begin(p.key, p.cx, p.cy, false);
+  // (a walls mesh with its triangles' materials: blows break it by them, wasm/accra-phys lib.rs wall_hit)
+  if (p.mesh) { if (p.mesh.m) g.chunk_walls(p.mesh.v, p.mesh.i, p.mesh.m); else g.chunk_mesh(p.mesh.kind, p.mesh.v, p.mesh.i); }
+  if (p.prims) g.chunk_prims(p.prims);
+  if (p.cut) g.chunk_cut(p.cut);
+  g.chunk_end();
 }
 
 /** pieces into the world until `budget` ms have gone (at least one a tick) */
@@ -689,12 +711,7 @@ function insert(g: Game, budget: number): void {
     pieces[pieceAt++] = null as unknown as Piece;
     if (!wanted.has(p.key)) continue;
     const t1 = performance.now();
-    g.chunk_begin(p.key, p.cx, p.cy, false);
-    // (a walls mesh with its triangles' materials: blows break it by them, wasm/accra-phys lib.rs wall_hit)
-    if (p.mesh) { if (p.mesh.m) g.chunk_walls(p.mesh.v, p.mesh.i, p.mesh.m); else g.chunk_mesh(p.mesh.kind, p.mesh.v, p.mesh.i); }
-    if (p.prims) g.chunk_prims(p.prims);
-    if (p.cut) g.chunk_cut(p.cut);
-    g.chunk_end();
+    put(g, p);
     const ms = performance.now() - t1;
     applyMs = applyMs ? applyMs + (ms - applyMs) * 0.1 : ms;
     applyMax = Math.max(applyMax, ms);
@@ -811,6 +828,9 @@ scope.onmessage = (e: MessageEvent) => {
   } else if (m.type === 'crafts') {
     craftsNow = m.r;
     game?.set_crafts(m.r);
+  } else if (m.type === 'errand') {
+    // (nowhere to go, or not on their feet: it is over before it began)
+    if (!game?.errand_go(m.way, m.to, m.act, m.heading, m.kind)) post({ type: 'errand', what: 1, act: m.act, x: 0, y: 0, z: 0 });
   } else if (m.type === 'craft') {
     game?.craft_put(m.kind, m.design, m.x, m.y, m.z, m.heading, m.board);
   } else if (m.type === 'stands') {

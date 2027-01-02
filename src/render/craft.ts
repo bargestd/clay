@@ -38,7 +38,8 @@ export const tilts = (id: string): boolean => isCanoe(id) && craftKind(id) !== 5
  *  nobody aboard and with her crew; `floods`: what she is to the boats that take on water (craft_table.rs floods); `steered` about `pivot`, `turns` either way; `flags`: x, y, pole, length and height of each */
 export interface CraftData { kind: number; long: number; beam: number; moored: number; laden: number; open: boolean; rail: number; pivot: [number, number, number]; turns: number; stations: Float32Array; floods: Float32Array; flags: Float32Array;
   /** a canoe's: every size's designs (src/render/kit/material.ts craftPaints) */ paints?: Float32Array;
-  /** what of each level turns when she is steered (a rod: its crank): where in its indices that begins, how many */ steers: [number, number][] }
+  /** what of each level turns when she is steered (a rod: its crank): where in its indices that begins, how many */ steers: [number, number][];
+  /** what of each level is not in her while somebody has it in their hands (the fishing boat's rod): how many of its last indices */ lent: number[] }
 /** as many as the boats that take on water are asked by (wasm/accra-shore boats.rs STATIONS) */
 export const STATIONS = 29;
 /** where the ground is asked for under what lies on it (craft_table.rs LIES_AT), along it and then to either side */
@@ -57,7 +58,7 @@ export function lies(asset: string, x: number, y: number, turn: number, long: nu
 /** what the kernel says of a kind, its wasm being there (src/render/gpuocean/sea.ts initSea, or in the worker below) */
 export function craftData(kind: number): CraftData | null {
   const n = craftNumbers(kind);
-  return n.length ? { kind, long: n[0], beam: n[1], moored: n[2], laden: n[3], open: n[4] > 0, rail: n[5], pivot: [n[6], n[7], n[8]], turns: n[9], stations: craftStations(kind, STATIONS), floods: craftFloods(kind, USUAL_LOAD[kind] ?? 0, STATIONS), flags: CraftPack.flags(kind), steers: [] } : null;
+  return n.length ? { kind, long: n[0], beam: n[1], moored: n[2], laden: n[3], open: n[4] > 0, rail: n[5], pivot: [n[6], n[7], n[8]], turns: n[9], stations: craftStations(kind, STATIONS), floods: craftFloods(kind, USUAL_LOAD[kind] ?? 0, STATIONS), flags: CraftPack.flags(kind), steers: [], lent: [] } : null;
 }
 
 let pack: Promise<CraftPack> | null = null;
@@ -75,7 +76,7 @@ export async function craftTemplate(id: string, url: string, flags: boolean): Pr
   const [name, up] = id.split('~'), v = name.split('#')[1], kind = craftKind(id)!, design = v === undefined && isCanoe(id) ? ANY : Math.max(0, Number(v ?? 0) - (kind < 4 ? CANOE0 : 0));
   const k = await packed(url), levels: PartData[] = [];
   let box: number[] = [], bytes = 0;
-  const far = [...CraftPack.far(kind)], craft = craftData(kind), steers: [number, number][] = [];
+  const far = [...CraftPack.far(kind)], craft = craftData(kind), steers: [number, number][] = [], lent: number[] = [];
   for (let l = 0; l <= far.length; l++) {
     const m = k.make(kind, design, l, !!up, flags);
     if (!m) return null;
@@ -86,11 +87,12 @@ export async function craftTemplate(id: string, url: string, flags: boolean): Pr
     const index = m.indices();
     if (!l) box = [...m.bounds()];
     steers.push([...m.steers()] as [number, number]);
+    lent.push(m.lent()[1]);
     m.free();
     for (const a of Object.values(attrs)) bytes += a.array.byteLength;
     bytes += index.byteLength;
     levels.push({ slot: 'kit', attrs, index });
   }
   const hull = k.hull(kind);
-  return { parts: [levels[0]], box, fit: 1, bytes, lods: { far, parts: levels.slice(1).map((p) => [p]) }, ...(hull.length ? { hull } : {}), ...(craft ? { craft: { ...craft, steers, ...(design === ANY ? { paints: craftPaints() } : {}) }, draft: craft.moored } : {}) };
+  return { parts: [levels[0]], box, fit: 1, bytes, lods: { far, parts: levels.slice(1).map((p) => [p]) }, ...(hull.length ? { hull } : {}), ...(craft ? { craft: { ...craft, steers, lent, ...(design === ANY ? { paints: craftPaints() } : {}) }, draft: craft.moored } : {}) };
 }

@@ -90,3 +90,7 @@
 .gs-none { margin: 0; padding: 1em 0; opacity: .7; }
 @media (prefers-reduced-motion: reduce) { .gs-root, .gs-root * { animation: none !important; transition: none !important; } }
 @media (max-width: 560px) { .gs-row { flex-wrap: wrap; gap: 4px 14px; } .gs-slider { flex: 1; } .gs-saves { min-width: 0; } }
+/* a question while the game goes on (src/game/kit/ask.ts): a line with its key before it, what is said of it after */
+.gs-ask .gs-button { display: flex; align-items: center; gap: 12px; } .gs-ask .gs-button small { margin-left: auto; opacity: .68; }
+.gs-ask kbd { flex: none; display: grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--gs-outline); font: inherit; font-size: .82em; font-weight: 700; opacity: .9; }
+.gs-button.gs-on { background: var(--gs-accent); color: var(--gs-onaccent); }

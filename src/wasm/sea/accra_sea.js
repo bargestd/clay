@@ -542,6 +542,16 @@ export class CraftMesh {
         return v1;
     }
     /**
+     * what of it is taken out of her (a boat's rod): where in its indices that begins, how many, to the last (0: nothing)
+     * @returns {Uint32Array}
+     */
+    lent() {
+        const ret = wasm.craftmesh_lent(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * @returns {Float32Array}
      */
     normals() {

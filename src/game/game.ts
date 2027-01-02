@@ -21,7 +21,7 @@ import type { GenResponse } from '../workers/protocol';
 import type { Manifest } from '../data/manifest';
 import type { Frame } from '../geo/frame';
 import { GameInput } from './input';
-import { BOX_OFF, BOX_REC, C, CHR_CAP, CHR_OFF, CHR_REC, CHUNK, IN, S, SNAP_LEN, STAND, V, VEH_OFF, VEH_REC, canShare, collideTransfer, makeShared, type GameRequest, type GameResponse, type Service, type Shared } from './shared';
+import { BOX_OFF, BOX_REC, C, CHR_CAP, CHR_OFF, CHR_REC, CHUNK, ERRAND, IN, ROD_OFF, S, SNAP_LEN, STAND, V, VEH_OFF, VEH_REC, canShare, collideTransfer, makeShared, type GameRequest, type GameResponse, type Service, type Shared } from './shared';
 import { DATA_ROOT } from '../data/manifest';
 import { GameDraw, type Debris } from './draw';
 import { DRIVERS } from '../npc/driver';
@@ -48,6 +48,7 @@ import type { CraftLink } from './craftLink';
 import { loadHero, type HeroModel } from '../npc/hero';
 import { onParam, paramValues, setParam } from './params';
 import { GameKit } from './kit';
+import { Ask } from './kit/ask';
 import { hushEffects } from './kit/settings';
 import { fault } from '../core/faults';
 import { frozen, setFrozen } from '../core/freeze';
@@ -209,12 +210,13 @@ export class GameMode {
       eye: () => o.camera.position, send: (m) => this.send(m), up: () => !!this.worker, running: () => this.running, start: () => this.start(), stop: () => this.stop(), hud: (t, s) => this.hud(t, s),
       // (a menu: the physics, the page's clock and the keys stand still)
       hold: (on) => { this.input.enabled = !on && this.running && this.viewMode === 'game' && !this.flown; this.held_(on); },
-      grab: () => { if (this.viewMode === 'game') this.input.lock(); }, letGo: () => { if (document.pointerLockElement) document.exitPointerLock(); },
       // (a panel with the keys while the game goes on)
       keys: (on) => { this.input.enabled = !on && this.running && this.viewMode === 'game' && !this.flown; },
+      grab: () => { if (this.viewMode === 'game') this.input.lock(); }, letGo: () => { if (document.pointerLockElement) document.exitPointerLock(); },
       over: o.canvas.parentElement ?? document.body, scene: o.scene, photo: () => o.photo?.() ?? null,
       live: (n) => (n === 'energy' ? this.cur[S.energy] : n === 'speed' ? Math.round(Math.abs(this.cur[S.speed]) * 3.6) : n === 'driving' ? +(this.cur[S.mode] === 2 || this.cur[S.mode] === 3) : this.live[n]?.()), pad: () => this.input.menuPad(),
     });
+    this.ask = new Ask(this.input, o.canvas.parentElement ?? document.body);
     if (o.held) o.held.tell = (t, s) => this.hud(t, s);
     if (o.angling) { o.angling.send = (m) => this.send(m); o.angling.tell = (t, s) => this.hud(t, s); }
     for (const p of o.manifest.packs) this.packs.set(`${p.i},${p.j}`, p);
@@ -450,8 +452,12 @@ export class GameMode {
       this.o.angling?.said(m);
     } else if (m.type === 'held') {
       this.o.held?.said(m);
+    } else if (m.type === 'errand') {
+      this.onErrand?.(m);
     } else if (m.type === 'craftTaken') {
       this.o.craft?.take(m.id, m.slot);
+      // (the fishing boat: what there is to do on her)
+      if (this.o.craft?.kindOf(m.id) === 8) this.hud('{key:use} at the wheel takes her out. {key:rod} takes her fishing rod', 6);
     } else if (m.type === 'craftLeft') {
       this.o.craft?.leave(m.id, m.x, m.z, m.heading, m.water);
     } else if (m.type === 'dented') {
@@ -766,6 +772,12 @@ export class GameMode {
     this.input.enabled = !on && this.running && this.viewMode === 'game';
     if (on) { if (document.pointerLockElement) document.exitPointerLock(); } else if (this.input.enabled) this.input.lock();
   }
+  /** the player taken somewhere to do something (src/game/shared.ts ERRAND; wasm/accra-phys errand.rs), and what becomes of it */
+  errand(e: { way: Float64Array; to: number; act: number; heading: number; kind: number }): void { if (e.act === ERRAND.fish) this.o.angling?.warm(); this.send({ type: 'errand', ...e }); }
+  onErrand: ((m: Extract<GameResponse, { type: 'errand' }>) => void) | null = null;
+  craftBy(kind: number, x: number, y: number, far: number): boolean { return this.o.craft?.by(kind, x, y, far) ?? false; }
+  /** the fishing rod is in the player's hands */
+  get angles(): boolean { return this.running && this.cur[ROD_OFF] > 0; }
   /** something asked of a vehicle by its slot (docs/game/vehicle-life.md `service`) */
   service(slot: number, what: Service, value = 0, value2 = 0): void { this.send({ type: 'service', slot, what, value, value2 }); }
   /** a respray looked at on a vehicle before it is done (null: none) */
@@ -796,6 +808,8 @@ export class GameMode {
   readonly pg = new GamePlayground((m) => this.send(m));
   /** saved games, panels, areas, tables, shapes: what the graphs, the editor and code reach them by (src/game/kit) */
   readonly kit: GameKit;
+  /** a question on the screen while the game goes on (src/game/kit/ask.ts) */
+  readonly ask: Ask;
   /** a name's value for the panels (src/game/kit/screens.ts LIVE), and what the page adds of its own (src/main.ts) */
   live: Record<string, () => string | number> = {};
   /** stood still by a menu, and what was still before it */

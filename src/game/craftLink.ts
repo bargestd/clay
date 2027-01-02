@@ -74,6 +74,14 @@ export class CraftLink {
     if (out.length) this.ask();
     return Float64Array.from({ length: out.length - (out.length % REC) }, (_, k) => out[k]);
   }
+  /** the nearest of a kind within `far` m of x, y (north) that may be taken */
+  by(kind: number, x: number, y: number, far: number): boolean {
+    const r = this.records();
+    for (let o = 0; o < r.length; o += REC) if (r[o + 1] === kind && Math.hypot(r[o + 3] - x, -r[o + 5] - y) < far) return true;
+    return false;
+  }
+  /** what a placed one is (wasm/accra-sea craft_table.rs), by her number here */
+  kindOf(n: number): number { const p = this.o.assets()?.placed.find((a) => a.id === this.ids[n]); return (p && craftKind(drawnAsset(p) ?? p.asset)) ?? -1; }
   /** what draws the game's craft, made with the first there is to draw or to take; and the ski's finer model before one is taken (whoever took one sat
    *  on nothing for half a second) */
   private ask(): void {
@@ -99,7 +107,7 @@ export class CraftLink {
 
   /** a craft's record (src/game/draw.ts), from the physics' last two snapshots */
   put(p: Float32Array, po: number, c: Float32Array, co: number, f: number): void {
-    if (this.mine) { if (this.first >= 0) this.mine.put(c[co + V.slot], c[co + V.model] - this.first, c[co + BT.design], p, po, c, co, f, c[S.time] - p[S.time], p[S.ox], p[S.oy], c[S.ox], c[S.oy]); return; }
+    if (this.mine) { if (this.first >= 0) this.mine.put(c[co + V.slot], c[co + V.model] - this.first, c[co + BT.design], p, po, c, co, f, c[S.time] - p[S.time], p[S.ox], p[S.oy], c[S.ox], c[S.oy], (c[co + V.flags] & BT.lent) !== 0); return; }
     this.ask();
   }
   end(): void { this.mine?.end(); }

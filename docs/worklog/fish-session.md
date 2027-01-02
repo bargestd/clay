@@ -366,6 +366,14 @@ Not measured: every frame time, on every preset
 - The packs, caches and scripts as they were: `pipeline/cache/trade-before-fish-25-dec/` (110 MB, not in git).
 - To shoot a stand alone on Labadi's sand: `tools/fish/game.mjs --shots=stall:<asset>:<eye x/height/z>:<looks at>`.
 
+## 2 Jan 2027: the rod from the fishing boat and from a seat
+
+- **Y at the wheel** takes her rod: he walks out of the wheelhouse to the after deck by its door (from beside the wall too: he went through it, `housed`), and a press while he is still climbing aboard is kept
+  till he can (`rod.soon`). Y again puts it back in its holder.
+- **Sitting**: he throws, strikes and lands a fish on the hero's dock with his legs over the edge (`errand.rs`).
+- With nothing pulling, the handle winds about twice as fast, so a fish that swims at him is kept up with. From a deck high over the water a fish is lifted from as near as it can come (it was never near enough).
+- Checked with `rodlook.mjs`, `buttons.mjs --page=shore` (all six places) and `game.mjs` (idle, wait, play, show) on High.
+
 ## TypeScript left, and why
 
 `src/render/seaLife/{index,kitFish,splash,heroFish}.ts`, `src/render/catch.ts`, `riverLifeDraw.ts`, `src/render/water/{plainUnder,plainFresh}.ts`: three.js objects, buffers, shaders and pictures. `src/gen/place/seaLife.ts`, `handlers.ts`,

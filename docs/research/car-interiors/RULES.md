@@ -184,6 +184,10 @@ A design is fitted to a body by rays felt out from inside it (`fit.rs`, `kit.rs`
 - **Checks**: `tools/npc/insideleaks.py` (what an eye outside sees right through, cm2 a body, about 15 s); every vehicle at once with `insidefits.mjs`; then the game itself, `vehshots.mjs --each --freeze` at three places, trucks from both sides (`--kind=truck --dist=6 --fwd=2.4 --sides=-42,42`). The page alone is not enough: it showed the Cayenne shut
   while the game had it open.
 
+- **The dash's ends move as one** (2 Jan 2027: "where from this weird shape in the Densu"): what keeps an inside within its body measured each corner of the dash by itself, met the front door's window frame at the
+  outermost ones and pulled those alone back 23 to 30 cm: a flap stood up over the door's top. A corner that has to move takes its neighbours along (`within.rs` `eased`), and the lines of its top keep their order, or
+  it folds on itself (`kit.rs` `dash`). Seen only with the door open and the eye outside by the mirror: shoot both ends so, on every vehicle.
+- **The black strip at the windscreen's foot stays where it was laid**, unless it is out by 5 cm or less (`lib.rs` `make`): pushed further it is a spike (police van).
 ### From "deal with the wrong things" (31 Dec 2026, evening)
 
 - **A rule that only colours a surface comes after everything that reads the shape.** The black edges of the doors' window frames (`mend.rs frames`) were painted before the pieces were voted on, and a slit opened up the Range Rover's
@@ -213,6 +217,11 @@ Server: `accra-interiors` (:5421). `<car>` is the model's name, as `lp-vw-golf-g
    every change of shape it is shot again, not only the full form.
 8. The clock, one preset at a time with nothing else drawing: `node tools/npc/insidecost.mjs --q=<preset> --cars=<car>`.
 9. Laid beside the design's own pictures (`page/img/designs`), every difference listed; then sent to him with what is still wrong.
+
+## Names (2 Jan 2027)
+
+- **A vehicle's name does not sound Ghanaian** ("I don't like the Ghana sounding name"): cars are jokes, SUVs and pickups plain words, vans and trucks numbers. The maker stays Ahenfie. `src/npc/names.json`.
+- **No name is written on a vehicle's back** ("i don't like how the names appear. remove them for now"): tried on the same day and taken out.
 
 ## 11. Screens and instruments (1 Jan 2027)
 

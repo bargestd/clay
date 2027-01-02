@@ -24,12 +24,12 @@ export const craftAsset = (kind: number, design: number): string => { const [id,
 
 /** what is drawn with one matrix: its geometry at each level of detail (the range of the model's triangles that is its own), and where its
  *  matrix is among the kernel's numbers */
-interface Piece { mesh: THREE.InstancedMesh; levels: THREE.BufferGeometry[]; at: number; plain: THREE.Material; float: THREE.Material }
+interface Piece { mesh: THREE.InstancedMesh; levels: THREE.BufferGeometry[]; /** how many corners of each level are somebody's to take out of her (her rod) */ lent: number[]; at: number; plain: THREE.Material; float: THREE.Material }
 interface Berth {
   slot: number; kind: number; design: number; pieces: Piece[]; group: THREE.Group | null; hull: Float32Array;
   line: THREE.InstancedBufferAttribute; wave: THREE.InstancedBufferAttribute; /** the paddle's own */ dip: THREE.InstancedBufferAttribute[]; round: THREE.Sphere;
   /** told since the last `end`, and its record since the last frame */
-  seen: boolean; told: boolean; ready: boolean; half: number; flags: FlagRec[]; whole: Whole | null;
+  seen: boolean; told: boolean; ready: boolean; /** her rod is in somebody's hands */ lent: boolean; half: number; flags: FlagRec[]; whole: Whole | null;
 }
 /** all of a craft in one geometry, and her size */
 export interface Whole { geom: THREE.BufferGeometry; box: THREE.Box3 }
@@ -65,7 +65,7 @@ export class Driven {
 
   /** a craft as two snapshots have her: `po`, `co` where her record is in either (`po` under 0: she was not in the first), `f` how far from the one to
    *  the other the frame is, `gap` between them (s); then where either counts from (east, north) */
-  put(slot: number, kind: number, design: number, p: Float32Array, po: number, c: Float32Array, co: number, f: number, gap: number, pox: number, poy: number, ox: number, oy: number): void {
+  put(slot: number, kind: number, design: number, p: Float32Array, po: number, c: Float32Array, co: number, f: number, gap: number, pox: number, poy: number, ox: number, oy: number, lent = false): void {
     let i = -1, free = -1;
     for (let j = 0; j < this.slots; j++) { const b = this.berths[j]; if (!b) { if (free < 0) free = j; } else if (b.slot === slot) { i = j; break; } }
     if (i >= 0 && (this.berths[i]!.kind !== kind || this.berths[i]!.design !== design)) { this.leave(i); free = i; i = -1; }
@@ -75,6 +75,8 @@ export class Driven {
     }
     const b = this.berths[i]!, n = this.size, at = i * n * 2, h = i * HOW, r = this.rec;
     b.seen = b.told = true;
+    // (her rod taken out of her, or put back: as many of her last triangles fewer)
+    if (b.lent !== lent) { b.lent = lent; for (const q of b.pieces) q.levels.forEach((g, l) => { g.drawRange.count += lent ? -q.lent[l] : q.lent[l]; }); }
     for (let j = 0; j < n; j++) { r[at + j] = po >= 0 ? p[po + j] : 0; r[at + n + j] = c[co + j]; }
     const w = this.how;
     w[h] = po >= 0 ? 1 : 0; w[h + 1] = f; w[h + 2] = gap; w[h + 3] = pox; w[h + 4] = poy; w[h + 5] = ox; w[h + 6] = oy;
@@ -144,7 +146,7 @@ export class Driven {
   private take(i: number, slot: number, kind: number, design: number): void {
     const b: Berth = { slot, kind, design, pieces: [], group: null, hull: EMPTY, line: new THREE.InstancedBufferAttribute(new Float32Array(1), 1), wave: new THREE.InstancedBufferAttribute(new Float32Array(4), 4),
       dip: [new THREE.InstancedBufferAttribute(new Float32Array(1), 1), new THREE.InstancedBufferAttribute(new Float32Array(4), 4)],
-      round: new THREE.Sphere(), seen: true, told: false, ready: false, half: 0, flags: [], whole: null };
+      round: new THREE.Sphere(), seen: true, told: false, ready: false, lent: false, half: 0, flags: [], whole: null };
     this.berths[i] = b;
     this.count++;
     void this.make(i, b).catch((e: unknown) => console.error('a craft of the game', e));
@@ -156,10 +158,10 @@ export class Driven {
     const group = new THREE.Group(), levels = [t.parts[0], ...(assets.lods > 0 ? t.lods?.parts.map((l) => l[0]) ?? [] : [])];
     b.round.radius = b.half = t.box.max.distanceTo(t.box.min) * 0.5 + 0.5;
     const still = [new THREE.InstancedBufferAttribute(new Float32Array(4), 4), new THREE.InstancedBufferAttribute(new Float32Array(3), 3)] as const;
-    const piece = (parts: { geometry: THREE.BufferGeometry; material: THREE.Material }[], at: number, range: (l: number, all: number) => [number, number]): void => {
+    const piece = (parts: { geometry: THREE.BufferGeometry; material: THREE.Material }[], at: number, range: (l: number, all: number) => [number, number], lent: number[] = []): void => {
       const gs = parts.map((p, l) => {
         const g = sharing(p.geometry), [from, many] = range(l, p.geometry.index!.count);
-        g.setDrawRange(from, many);
+        g.setDrawRange(from, many - (b.lent ? lent[l] ?? 0 : 0));
         g.setAttribute('aWL', at < 32 ? b.line : b.dip[0]); g.setAttribute('aWave', at < 32 ? b.wave : b.dip[1]); g.setAttribute('aBuoy', still[0]); g.setAttribute('aBuoyV', still[1]);
         return g;
       });
@@ -172,12 +174,12 @@ export class Driven {
       mesh.matrixAutoUpdate = false;
       mesh.name = 'props';
       group.add(mesh);
-      b.pieces.push({ mesh, levels: gs, at, plain, float });
+      b.pieces.push({ mesh, levels: gs, lent: gs.map((_, l) => lent[l] ?? 0), at, plain, float });
     };
     const steers = t.craft.steers;
     b.whole = { geom: levels[levels.length - 1].geometry, box: t.box };
     // (what is steered is the first of the model's triangles, or the last)
-    piece(levels, 0, (l, all) => (steers[l][0] === 0 ? [steers[l][1], all - steers[l][1]] : [0, steers[l][0]]));
+    piece(levels, 0, (l, all) => (steers[l][0] === 0 ? [steers[l][1], all - steers[l][1]] : [0, steers[l][0]]), t.craft.lent);
     if (steers.some((s) => s[1] > 0)) piece(levels, 16, (l) => steers[l]);
     if (blade) piece([blade.parts[0], ...(assets.lods > 0 ? blade.lods?.parts.map((l) => l[0]) ?? [] : [])], 32, (_, all) => [0, all]);
     group.name = 'craft';

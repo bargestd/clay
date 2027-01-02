@@ -388,6 +388,7 @@ impl Vehicle {
         boat.driven(ahead, if self.driverless { 0.0 } else { d.brake }, if self.driverless { 0.0 } else { d.steer }, d.handbrake * !self.driverless as u32 as f32, somebody);
         let s = boat.k.seats[0].at;
         boat.step(ph, self.body, 9.81, Vector::new(s[0], s[1], s[2]));
+        boat.lines(ph, self.body);
         let q = pose.rotation;
         self.speed = self.vel_before.dot(q * Vector::X);
         self.steer = boat.turned();

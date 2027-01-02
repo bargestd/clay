@@ -19,21 +19,22 @@ import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
-const ROOT = new URL('../../', import.meta.url).pathname, CACHE = `${ROOT}pipeline/cache/`, WORK = `${CACHE}craft2/pack/`;
+const ROOT = new URL('../../', import.meta.url).pathname, CACHE = `${ROOT}pipeline/cache/`, WORK = `${CACHE}boat/pack/`;
 const OUT = process.argv.find((a) => a.startsWith('--out='))?.slice(6).replace(/\/?$/, '/') ?? `${ROOT}public/textures/`;
 const BASISU = `${CACHE}tools/basis_universal/bin/basisu`;
 mkdirSync(WORK, { recursive: true });
 mkdirSync(OUT, { recursive: true });
 
 const L = 1024;
-const SKI = 'craft2/ski', SHIP = 'craft2/ship', MOTOR = 'craft/motor_', ROD = 'craft2/';
+/** (the fishing boat's inside, her letters and her far level as they were made again on 2 Jan 2027 are beside the rest: BOAT) */
+const SKI = 'craft2/ski', SHIP = 'craft2/ship', BOAT = 'boat/ship', MOTOR = 'craft/motor_', ROD = 'craft2/';
 /** each picture: whose, its side, the layer it is in and where there (parts of the layer) */
 const PICS = [
   [`${SKI}_plain`, 1024, 0, 0, 0], [`${MOTOR}900`, 1024, 1, 0, 0],
   [`${ROD}rod_1400`, 512, 2, 0, 0], [`${ROD}reel_2600`, 512, 2, 0.5, 0],
   [`${MOTOR}480`, 256, 2, 0.5, 0.5], [`${SKI}1_380`, 256, 2, 0.75, 0.5], [`${SKI}2_380`, 256, 2, 0.5, 0.75], [`${SKI}3_380`, 256, 2, 0.75, 0.75],
-  [`${SHIP}out_own6200`, 1024, 3, 0, 0], [`${SHIP}in_own3500`, 1024, 4, 0, 0],
-  [`${SHIP}all_850`, 256, 2, 0, 0.5], [`${SHIP}wheel_1500`, 256, 2, 0.25, 0.5], [`${ROD}rod_480`, 256, 2, 0, 0.75],
+  [`${SHIP}out_own6200`, 1024, 3, 0, 0], [`${BOAT}in_near`, 1024, 4, 0, 0],
+  [`${BOAT}all_850`, 256, 2, 0, 0.5], [`${SHIP}wheel_1500`, 256, 2, 0.25, 0.5], [`${ROD}rod_480`, 256, 2, 0, 0.75],
   [`${ROD}reelfar_600`, 128, 2, 0.25, 0.75], [`${ROD}reelfar_260`, 128, 2, 0.375, 0.75], [`${ROD}crank_260`, 128, 2, 0.25, 0.875],
   // (all of a layer: on Low her middle level is seen from eight metres)
   [`${SHIP}mid_3600`, 1024, 5, 0, 0],
@@ -48,9 +49,9 @@ const BANDS = NORMALS.length;
 const MESHES = [
   [`${SKI}cut_5500`, [0]], [`${SKI}cut_2400`, [0]], [`${SKI}1_380`, [5, 6, 7]],
   [`${MOTOR}900`, [1]], [`${MOTOR}480`, [4]], [`${MOTOR}170`, []],
-  [`${SHIP}out_own6200`, [8]], [`${SHIP}in_own3500`, [9]], [`${SHIP}wheel_1500`, [11]], [`${SHIP}mid_3600`, [16]], [`${SHIP}all_850`, [10]],
+  [`${SHIP}out_own6200`, [8]], [`${BOAT}in_near`, [9]], [`${SHIP}wheel_1500`, [11]], [`${SHIP}mid_3600`, [16]], [`${BOAT}all_850`, [10]],
   [`${ROD}rod_1400`, [2]], [`${ROD}reel_2600`, [3]], [`${ROD}crank_260`, [15]], [`${ROD}rod_480`, [12]], [`${ROD}reelfar_600`, [13]], [`${ROD}reelfar_260`, [14]],
-  [`${SHIP}letters`, []], [`${SHIP}letters_mid`, []],
+  [`${BOAT}letters`, []], [`${BOAT}letters_mid`, []],
   [`${SKI}cut_10000`, [0]], [`${SKI}name_0`, []], [`${SKI}name_1`, []], [`${SKI}name_2`, []],
   // (the middle level's)
   [`${SKI}name_mid_0`, []], [`${SKI}name_mid_1`, []], [`${SKI}name_mid_2`, []],
@@ -132,7 +133,7 @@ const packing = Promise.all([
 /** her wood near by (the rail, the deck, the planks inside her, the strakes): in her picture, eight millimetres a texel, it was a blur from
  *  two metres, so it is the kit's own timber, stained the colour her picture has there (a corner's paint is WOOD then, and its colour
  *  follows it: craft.rs hang). Each piece's grain runs along it; one piece's is laid apart from the next one's */
-const WOODEN = new Set([`${SHIP}out_own6200`, `${SHIP}in_own3500`]), WOOD = 7, STAIN = 0.43, PLANK = [2.6, 1.9];
+const WOODEN = new Set([`${SHIP}out_own6200`, `${BOAT}in_near`]), WOOD = 7, STAIN = 0.43, PLANK = [2.6, 1.9];
 function wooden(name, b, nv, ni, uv, idx) {
   const c = look(name, L), F = (o) => b.readFloatLE(o), P = (i) => [0, 1, 2].map((e) => F(12 + i * 12 + e * 4)), T = (i) => [F(uv + i * 8), F(uv + i * 8 + 4)], tri = Array.from({ length: ni / 3 }, (_, t) => [0, 1, 2].map((e) => b.readUInt32LE(idx + (t * 3 + e) * 4)));
   const to = Array.from({ length: nv }, (_, i) => i), find = (i) => { while (to[i] !== i) i = to[i] = to[to[i]]; return i; }, same = new Map();

@@ -1047,7 +1047,7 @@ async function main(): Promise<void> {
   let heroHome: CityHome | null = null, homeStill: ReturnType<typeof import('./home/city').besides> | null = null, homeDoors: ReturnType<typeof import('./home/city').doorsToo> | null = null;
   const homeIn: Promise<CityHome> = worldLoaded.then(() => import('./home/city')).then((m) => {
     homeStill = m.besides(() => still ?? api.rail?.stations ?? null, () => heroHome); homeDoors = m.doorsToo(() => cityMall, () => heroHome);
-    return heroHome = new m.CityHome({ scene, renderer, shared, q, lights: casting, veg: () => veg ?? null, doc: () => worldEdits.data.settings.home, where: (o) => (game?.running ? game.where(o) : 0) });
+    return heroHome = new m.CityHome({ scene, renderer, shared, q, lights: casting, veg: () => veg ?? null, doc: () => worldEdits.data.settings.home, where: (o) => (game?.running ? game.where(o) : 0), game: () => game ?? null });
   }); homeIn.catch((e: unknown) => console.error('the house', e));
   let cityMall: CityMall | null = null, mallPlay: MallPlay | null = null, mallDoors: [readonly number[], number, THREE.Object3D[]] | null = null;
   if (q.mall > 0) void worldLoaded.then(() => import('./mall/city')).then((m) => {

@@ -12,6 +12,7 @@ mod camera_set;
 pub mod character;
 pub mod craft_ride;
 pub mod damage;
+pub mod errand;
 pub mod health;
 pub mod gesture;
 pub mod grip;
@@ -160,6 +161,10 @@ pub struct Game {
     /// how closed the player's hands are (grip.rs)
     pub(crate) grips: grip::Grips,
     pub(crate) rod: rod::Rod,
+    /// taken to do something at a place, and sitting on an edge there (errand.rs)
+    pub(crate) errand: Option<errand::Errand>,
+    pub(crate) perch: Option<errand::Perch>,
+    pub(crate) sit_clip: i32,
     /// the phone, the fists, the bat and the guns (hands.rs)
     pub(crate) hands: hands::Hands,
     pushing: Option<craft_ride::Push>,
@@ -384,6 +389,9 @@ impl Game {
             sailor: None,
             grips: grip::Grips::default(),
             rod: rod::Rod::default(),
+            errand: None,
+            perch: None,
+            sit_clip: -1,
             hands: hands::Hands::default(),
             pushing: None,
             tossed: None,
@@ -720,6 +728,8 @@ impl Game {
         let board_want = board_want.or_else(|| self.lids_want(move_x.abs() + move_y.abs() > 0.1));
         self.people_wet(self.cam.aim(), move_x, move_y, i_held, pressed);
         let board_want = board_want.or_else(|| self.swim_want(move_x.abs() + move_y.abs() > 0.1));
+        // (taken to a place to do something there: errand.rs)
+        let board_want = board_want.or_else(|| self.errand_want(move_x.abs() + move_y.abs() > 0.1));
         let mut walks = Vector::ZERO;
         if let Some(a) = self.anim.as_ref() {
             // the player walks the way the camera looks: forward is the view along the ground
@@ -799,6 +809,7 @@ impl Game {
             }
             self.cam.shift(d);
             self.rod.shift(d);
+            if let Some(p) = self.perch.as_mut() { p.shift(d); }
             (self.hands.at, self.hands.place) = (self.hands.at + d, self.hands.place + d);
             self.eye += d;
             if let Some(f) = follow.as_mut() {
@@ -810,6 +821,7 @@ impl Game {
         self.ride_people();
         self.rod_walks();
         self.craft_people();
+        self.perch_step(move_x.abs() + move_y.abs() > 0.1, pressed);
         self.rod_step(i_held, pressed);
         let (hands, hands_pressed) = (self.input[IN_HANDS] as u32, if first { self.input[IN_HANDS_PRESSED] as u32 } else { 0 });
         self.cam.hold = false;
@@ -1608,6 +1620,7 @@ impl Game {
         self.rides = false;
         self.board = None;
         self.sailor = None;
+        self.errand_over();
         self.player = self.char_spawn(self.look.0, self.look.1, x, y, z, heading);
         // (somewhere new: the camera cuts to behind them rather than swinging round)
         self.cam.cut();
@@ -1971,7 +1984,7 @@ impl Game {
             o[r + 31] = v.door;
             // (a craft has none of these: hers in their places, craft_ride.rs)
             if v.boat.is_some() {
-                Game::craft_write(v, b.position(), self.sailor.as_ref().filter(|s| s.slot == k && self.rod.w < 0.4), self.whose[k].design, &mut o[r..r + VEH_REC]);
+                Game::craft_write(v, b.position(), self.sailor.as_ref().filter(|s| s.slot == k && self.rod.w < 0.4), self.whose[k].design, self.rod.shown() && self.sailor.is_some_and(|s| s.slot == k), &mut o[r..r + VEH_REC]);
             }
             n += 1;
         }

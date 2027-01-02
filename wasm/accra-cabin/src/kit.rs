@@ -8,7 +8,7 @@ use accra_bounce::bvh::Scene;
 use crate::mesh::*;
 use std::collections::HashMap;
 
-pub struct Kit<'a> { pub m: Mesh, pub b: &'a Body, pub f: &'a Fit, pub d: &'a Design, /** its seats' levels (tools/npc/seats.mjs) */ seats: &'a [u8], pub light: bool, /** the roof lining's front edge, from side to side */ front: Vec<V>, reg: HashMap<String, [f32; 4]>, /** the dash's face, its lip's height, its half width */ dash: (f32, f32, f32) }
+pub struct Kit<'a> { pub m: Mesh, pub b: &'a Body, pub f: &'a Fit, pub d: &'a Design, /** its seats' levels (tools/npc/seats.mjs) */ seats: &'a [u8], pub light: bool, /** the roof lining's front edge, from side to side */ front: Vec<V>, reg: HashMap<String, [f32; 4]>, /** the dash's face, its lip's height, its half width */ dash: (f32, f32, f32), /** the corners laid on a pane, which stay there but for a few centimetres (lib.rs make) */ pub laid: std::ops::Range<usize> }
 
 const X: V = [1.0, 0.0, 0.0];
 const Y: V = [0.0, 1.0, 0.0];
@@ -28,7 +28,7 @@ impl<'a> Kit<'a> {
         let xf = f.wheel[0] + d.dash.gap;
         let half = f.doors.iter().filter(|d| d.panel == 0).map(|o| b.door_side(o, (o.low(), o.belt), f.half).at(xf, f.belt - 0.1)).fold(f32::MAX, f32::min);
         let half = if half < 5.0 { half - 0.075 } else { f.half };
-        Kit { m: Mesh::default(), b, f, d, seats, light, front: vec![], reg, dash: (xf, f.belt + d.dash.lift, half) }
+        Kit { m: Mesh::default(), b, f, d, seats, light, front: vec![], reg, dash: (xf, f.belt + d.dash.lift, half), laid: 0..0 }
     }
     fn r(&self, n: &str) -> [f32; 4] { *self.reg.get(n).unwrap_or(&self.reg["plain"]) }
     fn has(&self, n: &str) -> bool { self.reg.contains_key(n) }
@@ -511,17 +511,25 @@ impl<'a> Kit<'a> {
             if v < 0.3 && z.abs() > 0.8 { if let Some(t) = b.out(p[0], p[1].min(f.belt - 0.03), z.signum()) { if t > half * 0.7 { p[2] = z.signum() * p[2].abs().min(t - 0.012); } } }
             sunk(p)
         };
+        let cut = row.iter().position(|r| r.0 >= d.face).unwrap_or(0);
+        // Each line of its top lies behind the one before it, from the glass's foot on. At the corners the foot sweeps back, and the lines kept their own way from the driver: they came out ahead of
+        // it, and the top lay folded on itself there in loose dark and light pieces (2 Jan 2027: the BMW 4, the C63, the Mini, the Cayenne). The face stays where it is: pressed back with them, its
+        // vents were wrung round the corner
+        let (n, m) = (zs.len(), row.len()); let mut grid: Vec<V> = (0..n * m).map(|k| at(k / m, k % m)).collect();
+        for c in grid.chunks_exact_mut(m) { let least = |j: usize| (cut - j) as f32 * 0.004; let x = c[cut][0]; c[0][0] = c[0][0].max(x + least(0)); for j in 1..cut { c[j][0] = c[j][0].min(c[j - 1][0] - 0.004).max(x + least(j)); } }
+        let at = |i: usize, j: usize| grid[i * m + j];
         let reg = self.r("dash");
         let uv = |i: usize, j: usize| Self::uv(reg, 0.5 + 0.5 * ts[i] * table(&d.sil, row[j].0), (row[j].0 - d.face) / (1.0 - d.face));
         // its face is the picture's, its top one of its own (the picture saw it edge on); the black band along the windscreen's foot lies over the body's bare strip
-        let cut = row.iter().position(|r| r.0 >= d.face).unwrap_or(0);
         let top = self.r("top"); let lie = |i: usize, j: usize| Self::uv(top, 0.5 + 0.5 * ts[i], (1.0 - row[j].1) / (1.0 - row[cut].1));
         let hard: Vec<usize> = row.iter().enumerate().filter(|(_, r)| d.hard.contains(&r.0)).map(|x| x.0).collect();
         if !self.light {
             // (as far to each side as the glass comes down to it)
             let q = self.c(10); let far = (0..40).map(|k| wide + 0.10 - 0.01 * k as f32).find(|&z| over(f.cowl - 0.22, z * 0.98).is_some()).unwrap_or(half);
             let (mut foot, mut head): (Vec<V>, Vec<V>) = (0..19).map(|k| pane(far * (k as f32 / 9.0 - 1.0))).unzip(); level(&mut foot); level(&mut head); let line: Vec<(V, V)> = foot.into_iter().zip(head).collect();
-            self.m.sheet(line.len(), 2, &|i, j| if j == 0 { line[i].1 } else { line[i].0 }, &|_, _| q, &[], &[], false, true, DASH);
+            let v = self.m.p.len();
+            self.m.sheet(line.len(), 2, &|i, j| if j == 0 { line[i].1 } else { line[i].0 }, &|_, _| q, &[], &[], false, true, TRIM);   // (laid on the pane, where it stays but for a few centimetres: with one corner held in from a van's guard outside, it hung across the dash as a black spike)
+            self.laid = v..self.m.p.len();
         }
         self.m.sheet(zs.len(), cut + 1, &|i, j| at(i, j), &|i, j| lie(i, j), &[], &[], false, true, DASH);
         let face: Vec<usize> = hard.iter().filter(|&&h| h > cut).map(|h| h - cut).collect();

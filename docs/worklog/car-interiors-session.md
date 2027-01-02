@@ -85,7 +85,7 @@ tris", seats good close up before the remesher, badges well centred, and tooling
 - **Badges are shader relief** (`src/npc/badge.ts`), front and wheel. Tools on the page: "Emblem" and "Door's inner panel" (`src/playground/handles.ts`, `carTools.ts`), saved by `tools/vite.cars.ts` at `/__insides`. (It was `/__cars`, which
   the car catalogue has: every save would have said 404. The tests had a stand-in for the server. Tried for real since.)
 - **Seats**: full forms `examples/seat/form.rs`, down through his remesher `tools/npc/seats.mjs` (own 340/160/190, other cars 170/84/96, light 40/18/16 triangles for back, cushion, head rest) into `src/seats.bin`, 33 KB.
-- **Names**: `src/npc/names.json`, 28 vehicles, Ghanaian rivers, hills and parks; ids and the models' credits keep the real makes.
+- **Names**: `src/npc/names.json`, 28 vehicles; ids and the models' credits keep the real makes. (Ghanaian rivers, hills and parks until 2 Jan 2027, other names since: the last section.)
 
 Perf: the table in RULES.md section 8, taken today. `npm run check`: 19 of 20 the first time, `project` failed under load and passed on its own run after.
 
@@ -355,3 +355,22 @@ workshop's slab, 10 at Tema; the blast's first instant is a round pale flash by 
 keys; boats are not filled; the editor cannot move a workshop. For the core: `src/core/scene/copies.ts` throws on a mesh whose `geometry` is null (worked round in `src/services/draw.ts`).
 
 **When this is committed:** `wasm/accra-phys/src/camera.rs` and the `rudder` lines in `boat.rs` are another session's, compiled into the same wasm.
+
+## 2 Jan 2027: new names, and the shape on the Densu's dash
+
+Kobina: "where from this weird shape in the Densu. before you check, let's rename the vehicles. I don't like the Ghana sounding name."
+
+- **Names** (`src/npc/names.json`), his pick of groups: cars are jokes (Golf **Putter**, Mini **Big Deal**, Focus **Blur**, GT86 **Almost GT**, BMW 4 **For Serious**, C63 **Midlife Coupé**, M3 **Old Flame**, DB11
+  **Second Mortgage**), SUVs and pickups plain words (G-class **Anvil**, G63 **Anvil Sport**, armoured **Anvil Guard**, Escalade **Manor**, Range Rover **Ridge**, Cayenne **Ember**, Urus **Fang**, Cybertruck **Wedge**, pickup
+  **Haul**, police pickup **Haul Patrol**), vans and trucks numbers (90 the vans, 110 tow truck, 120 rubbish truck, 130 fire engine, 140 army truck, 150 bus). The company is still Ahenfie.
+- **Names on the backs** were made and taken off again the same day ("i don't like how the names appear. remove them for now"). One copy: `pipeline/cache/back-names/`.
+- **The shape** was the dash's own end. `tuck` (`lib.rs`), which keeps an inside from standing out of its body, asked straight ahead first; at the dash's outer corners that ray met the front door's window frame, and
+  pulled them back 23 to 30 cm, as a flap over the door's top at each end. With the door open it stood up as a fin. Also on the Focus, C63, Urus, G63, M3, GT86 and the armoured car. Now the shorter way is taken.
+- **The ends were torn besides**, found while looking: each corner went in by its own need. Three things, all in Rust: the dash's corners move together (`within.rs` `eased`: one that has to move takes its neighbours
+  along, less the further off); the lines of its top stay behind one another where the windscreen's foot sweeps back (`kit.rs` `dash`: they came out ahead of it and the top lay folded on itself, in loose pieces on the
+  BMW 4, C63, Mini and Cayenne); the strip along the windscreen's foot stays where it is laid (a black spike across the police van's dash). The measuring is a piece of its own now, `wasm/accra-cabin/src/within.rs`; moved
+  there alone it made every one of the 66 files the same to the byte.
+- **Checked**: all 28 and the bus from both ends with the doors open and from the driver's seat, near and light form, before and after. `insideleaks.py`: 89,974 -> 89,564 cm2 (light form), 125,307 -> 125,792 (full): the
+  rubbish truck shows 375 more and the tow truck 270 more over 36 views, of the strip at the glass's edge; no other more than 30. Triangles of all together: 10 more (light), 26 more (full). Made by the packer, so nothing of it runs in the game.
+- **Still there**: a small dark shelf where the top is narrower than the face (M3, GT86), a jagged dark corner by the G63's pillar, a thin black strip at the foot of the Range Rover's pillar (it was there before), a small
+  pale piece by the Mini's pillar.

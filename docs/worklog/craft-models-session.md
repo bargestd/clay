@@ -13,7 +13,7 @@ questions were not asked: every choice and why is here. Nothing is committed; no
 | Purse-seiner (7) | `accra/canoe-largest#0..3` | 21 x 2.9 m (22.5 over all), broad thwarts, stem heads, a heap of net with corks | 7,309 / 2,812 / 737 | 16, 60 |
 | Broken canoe: bow, stern, both (1, 2, 3) | as before | from the 14 m one | near 1,560, 1,556, 3,092; middle 806, 794, 1,584; far 244, 246, 486 | 16, 60 |
 | Jet ski (4) | `accra/jetski#0..2` | 3.36 x 1.24 m, 385 kg | ridden 10,350; standing 5,849 / 2,576 / 362 (the hire number 305 to 356 near, 153 to 190 middle) | 9, 50; the player's own at least 9, 20 on every preset |
-| Fishing boat (8) | `accra/fishing-boat` | 8.48 x 3.38 m (hull), 6.2 m to the mast's top, diesel, wheelhouse with its inside and wheel | 12,374 / 4,485 / 696 | 16, 70 |
+| Fishing boat (8) | `accra/fishing-boat` | 8.48 x 3.38 m (hull), 6.2 m to the mast's top, diesel, wheelhouse with its inside and wheel, a rod in its holder (2 Jan 2027) | 15,358 / 4,896 / 696 | 16, 70 |
 | Paddle, steering oar (9, 10) | `accra/paddle`, `accra/oar` | 1.35 m, 5.15 m | 100 / 64 / 40, 44 / 28 / 12 | 6, 20 |
 | Fishing rod (11) | `accra/fishing-rod` | 2.7 m, reel and crank | 4,196 / 1,029 / 688 (in the hand 5,182 / 1,099 / 730) | 5, 9 |
 
@@ -23,7 +23,7 @@ Counted from the build the game uses (`src/wasm/sea`, 25 Dec 13:17), the canoes 
 |---|---|---|---|
 | Jet ski standing | 25,178 | 5,804 to 5,855 / 2,552 to 2,589 / 362 | 222 / 117 / 30 |
 | Jet ski ridden | 25,178 | 10,305 to 10,356 / as above | 365 / 117 / 30 |
-| Fishing boat | 22,506 | 12,374 (6,199 outside, 3,499 inside, 1,500 wheel, 1,176 names and stripe) / 4,485 / 696 | 519 / 286 / 62 |
+| Fishing boat (counted again 2 Jan 2027) | 22,506 | 15,358 (6,199 outside, 5,910 inside, 1,500 wheel, 1,029 rod; the rest lettering, stripe and the rod's holder) / 4,896 / 696 | 663 / 337 / 62 |
 | Fishing rod; in the hand | 23,276 | 4,196 / 1,029 / 688; 5,182 / 1,099 / 730 | 290 / 88 / 63; 322 / 90 / 65 |
 | Outboard (in the canoes' counts) | 2,206 | 899 / 480 / 161 | in the canoes |
 | Dugout | ours | 1,766 / 740 / 282 | 63 / 31 / 13 |
@@ -59,7 +59,7 @@ Counted from the build the game uses (`src/wasm/sea`, 25 Dec 13:17), the canoes 
 | Model | Source | Near | Middle | Far | What gave first below that |
 |---|---|---|---|---|---|
 | Jet ski | 25,178 | ridden 10,000 (0.03 mm off, 0.8 at most); standing 5,499 (0.15, 2.9) | 2,399 of the cut mesh (0.58, 6.8 at most) | 362 (2.61) | 7,500: the grips' ends; 4,000: the bow's bumper in flat facets; 1,900: the hood, the bumper and the saddle's edge break; 1,500: the mats and the bow are gone |
-| Fishing boat | 22,506 | 6,199 outside (0.01), 3,499 inside (0.14), both in her maker's own unwrap (`keepuv.mjs`), wheel 1,500 (0.52), names and stripe 1,176 | 3,516 (0.35, 5.5 at most), names and stripe 969 | 696 (1.48) | 4,600 outside: the bollards and the rope on them go angular, at 3,500 they are spikes; middle, from 8 m (Low): at 2,506 the fenders go five-sided and the rope's posts are gone |
+| Fishing boat | 22,506 | 6,199 outside (0.01), 5,910 inside since 2 Jan 2027 (3,499 had eaten the dashboard: below), both in her maker's own unwrap (`keepuv.mjs`), wheel 1,500 (0.52), names and stripe 1,176 | 3,516 (0.35, 5.5 at most), names and stripe 969 | 696 (1.48) | 4,600 outside: the bollards and the rope on them go angular, at 3,500 they are spikes; middle, from 8 m (Low): at 2,506 the fenders go five-sided and the rope's posts are gone |
 | Outboard | 2,206 | 899 (0.51, 6.3 at most) | 480 (1.38) | 161 (3.75) | `pipeline/cache/craft/motor_steps.jpg` |
 | Rod | 23,276 | 1,340 (0.07), reel 2,596 (1.28), crank 260 (2.68) | 437 (0.2), 592 (2.18) | 437, 251 (5.08) | the rings, the reel's round |
 
@@ -259,6 +259,19 @@ Seen and not the craft's: **far breakers drawn over a canoe's inner side** on Hi
 - The feet at the fishing boat's wheel are 3 cm off their places (they stand on her floor). The main character's trousers show skin through a hole at the right thigh and the hip on Low, close by (his clothes').
 - No fishing beach is in `world.json`: none is seen in the city till one is laid in the editor.
 - The outboard's and the jet ski's licences are unknown. Frame times are not measured (Kobina's word on the beach).
+
+## 2 Jan 2027: the fishing boat again
+
+Kobina: "the boat has Nyame Adom on it remove it. leave the scripture. it's dashboard look decimated from remeshing. pls fix it. Also I didn't see the fishing rod in it."
+
+- **Her name is off her**, both sides and the stern (`letters.mjs`, `shippaint.py`). The scripture stays, and TEMA on the stern, her home port.
+- **The dashboard was eaten by the remesher**: her whole inside had been brought down as one piece to 3,499, and the small parts (throttle, gauges, switches, the shelf's edge) went first. What is within reach
+  of the wheel is now kept in its maker's own triangles and the rest brought down round it (`keepuv.mjs --near=x0,y0,z0,x1,y1,z1,<margin> --out=`): 5,910. Middle and far are as they were.
+- **A rod stands in a holder by the wheelhouse**: the rod we had (kind 11), its middle level near and its far one in the middle, in the boat's own draw, so no draw more. Taken by the player it goes from there
+  (`BT.lent`, `Rod::shown`) and comes back when he puts it away.
+- **Moored, she keeps within 0.40 m of her berth** on High and 0.49 on Ultra over 12 s (two lines and springs, `boat.rs`): she surged, and he who stepped for her missed.
+- All of it is made again by `pipeline/cache/boat/ship.sh` (local; its sources are on the drive). `craft.bin` is 37 KB more.
+- Still there: a jagged dark patch on her after deck on High by day is the sun's shadow, and was there before.
 
 ## Files
 

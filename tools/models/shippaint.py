@@ -1,6 +1,6 @@
 """The fishing boat's names (tools/models/craftpack.mjs packs her): she came as "Suncatcher", number IH102, an Ipswich boat. Those are
 painted out of her own picture and a Ghanaian boat's put on, laid by where each texel lies on her as the jet ski's paints are
-(skipaint.py): her name on both bows, a line of a psalm over her wheelhouse windows, her name and her port across her stern, and the
+(skipaint.py): a line of a psalm over her wheelhouse windows, her port across her stern, and the
 flag's three colours along her sides under the rail.
 
   uv run --no-project --with numpy --with pillow python tools/models/shippaint.py <src dir> <name> <material> [bare]
@@ -120,17 +120,12 @@ aft = x < bins[-1] - 2.15                                       # (her rubbing s
 for k, c in enumerate((0xc8202a, 0xf2bd1d, 0x1c7a44)):
     a = paint(a, band(0.17 + 0.05 * k, 0.17 + 0.05 * (k + 1)) * aft * 0.94, c)
 where = {'x': ((bins[:-1] + bins[1:]) / 2)[ok].tolist(), 'top': top[ok].tolist(), 'aft': bins[-1] - 2.15, 'stern': None, 'brow': None}
-# her name on her bows: from bow to stern on her left (+z is on the left with the bow at -x), from stern to bow on her right
-for sd in (1, -1):
-    m = words('NYAME ADOM', x * sd, -below, -2.4 * sd, -0.8, 0.33)
-    a = paint(a, m * (z * sd > 0) * side * 0.96, 0xf4f1e8)
-# and across her stern, read from astern
+# her port across her stern, read from astern (no name: letters.mjs)
 stern = teal & (way[..., 0] > 0.7)
 if stern.any():
     t = np.percentile(y[stern], 99)
     where['stern'] = float(t)
-    a = paint(a, words('NYAME ADOM', -z, y, 0, t - 0.56, 0.27, 2.3) * stern * 0.96, 0xf4f1e8)
-    a = paint(a, words('TEMA', -z, y, 0, t - 0.82, 0.18) * stern * 0.96, 0xf4f1e8)
+    a = paint(a, words('TEMA', -z, y, 0, t - 0.66, 0.2) * stern * 0.96, 0xf4f1e8)
 # over her windows, seen from ahead
 brow = coral & (way[..., 0] < -0.3) & (np.abs(way[..., 1]) < 0.75) & (x < -2.62) & (y > 3.2)
 if brow.any():

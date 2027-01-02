@@ -178,6 +178,9 @@ pub struct Mesh {
     /// what of it turns when it is steered: where in its triangles that begins, how many corners it has (craft_table.rs Drive: about what, how
     /// far): a jet ski's bars, a motor but for its clamp, the wheel; of a rod its crank. None: 0, 0
     pub steers: [u32; 2],
+    /// what of it is taken out of her and used: where in its corners that begins, how many, always the last: the fishing boat's rod, which is not
+    /// in her while it is in somebody's hands (src/render/water/driven.ts). None: 0, 0
+    pub lent: [u32; 2],
 }
 
 impl Mesh {
@@ -209,7 +212,7 @@ impl Mesh {
         for v in n { *v /= l; }
         i as u16
     }
-    fn new() -> Mesh { Mesh { at: vec![], normal: vec![], colour: vec![], uv: vec![], kit: vec![], index: vec![], lo: [f32::INFINITY; 3], hi: [f32::NEG_INFINITY; 3], bare: false, frame: STILL, steers: [0; 2] } }
+    fn new() -> Mesh { Mesh { at: vec![], normal: vec![], colour: vec![], uv: vec![], kit: vec![], index: vec![], lo: [f32::INFINITY; 3], hi: [f32::NEG_INFINITY; 3], bare: false, frame: STILL, lent: [0; 2], steers: [0; 2] } }
     fn put(&mut self, p: V, n: V, uv: [f64; 2], s: &Surf) -> usize {
         let (p, n) = (self.frame.to(p), self.frame.way(n));
         for e in 0..3 {
@@ -884,6 +887,32 @@ impl Part {
     }
 }
 
+/// Where the fishing boat's rod stands: in a steel holder bolted to the inner edge of her rail's plank (z 1.425, 1.73 to 1.93 up), on her left by where one fishes from her (accra-phys rod.rs AFT):
+/// the middle of the bolted plate (her model's axes: bow at -x, left +z), and the way the rod leans, aft
+const ROD_STANDS: (V, V) = ([1.6, 1.83, 1.418], [0.2, 1.0, 0.0]);
+/// The rod in her, at `level` (0, 1), what of her is lent out. (Kobina, 2 Jan 2027: "I didn't see the fishing rod in it")
+fn rod_in_her(m: &mut Mesh, pack: &Pack, level: usize) {
+    let (at, along) = ROD_STANDS;
+    let x = unit(along);
+    // (its reel to the deck's side)
+    let y = unit(sub([0.0, 0.0, 1.0], mul(x, x[2])));
+    let (was, bare) = (m.frame, m.bare);
+    let butt = pack.parts.get(RODS + 3).map_or(-0.3, |p| p.at.iter().fold(0.0f32, |a, v| a.min(v[0]))) as f64;
+    // (the plate is 85 mm up the holder, the holder's middle 34 mm in from it)
+    (m.frame, m.bare) = (Frame { x, y, z: cross(x, y), at: sub(sub(at, mul(x, butt + 0.085)), mul(y, 0.034)) }, true);
+    const STEEL: usize = 11;
+    let steel = Surf { kit: [STEEL as u8, 0, 220, 0], tile: TILE[STEEL], colour: [255; 3] };
+    // (the holder is hers and stays: a tube, and the plate it is bolted to her side by)
+    let sides = [12, 6][level];
+    m.tube(&[[butt - 0.03, 0.0, 0.0], [butt + 0.2, 0.0, 0.0]], 0.027, sides, &steel);
+    m.tube(&[[butt + 0.2, 0.0, 0.0], [butt + 0.201, 0.0, 0.0]], 0.032, sides, &steel);
+    m.boxed(Frame { at: [butt + 0.085, 0.034, 0.0], ..STILL }, [0.07, 0.008, 0.035], &steel, 0b111111);
+    let first = m.index.len() as u32;
+    for k in [[3, 4], [3, 5]][level] { if let Some(p) = pack.parts.get(RODS + k) { p.hang(m, 0, [0.0; 3], None, 0.0); } }
+    m.lent = [first, m.index.len() as u32 - first];
+    (m.frame, m.bare) = (was, bare);
+}
+
 /// a model (CANOE .. JET) of a design (a canoe's, or a jet ski's paint job) at a level; `up`: her motor tilted up (a jet ski: the one the player
 /// rides, whose nearest level is finer, the camera two to five metres off her); `flags`: with her flags in the model. None: nothing to make it from
 pub fn make(pack: &Pack, kind: u32, design: usize, level: usize, up: bool, flags: bool) -> Option<Mesh> {
@@ -907,7 +936,7 @@ pub fn make(pack: &Pack, kind: u32, design: usize, level: usize, up: bool, flags
         FISHING_BOAT if level > 0 => {
             pack.parts.get(SHIP + 2 + level)?.hang(&mut m, 0, [0.0; 3], None, 0.0);
             // (her name in the middle model's picture could not be read; far off it is in the picture)
-            if level == 1 { m.bare = true; if let Some(p) = pack.parts.get(LETTERS + 1) { p.hang(&mut m, 0, [0.0; 3], None, 0.0); } }
+            if level == 1 { m.bare = true; if let Some(p) = pack.parts.get(LETTERS + 1) { p.hang(&mut m, 0, [0.0; 3], None, 0.0); } rod_in_her(&mut m, pack, 1); }
         }
         FISHING_BOAT => {
             // (her wheel first: what turns. What stands about her deck is not her length or her beam)
@@ -915,6 +944,7 @@ pub fn make(pack: &Pack, kind: u32, design: usize, level: usize, up: bool, flags
             for k in [2, 1, 0] { m.bare = k > 0; pack.parts.get(SHIP + k)?.hang(&mut m, 0, [0.0; 3], None, 0.0); if k == 2 { m.steers = [0, m.index.len() as u32]; } }
             m.bare = true;
             if let Some(p) = pack.parts.get(LETTERS) { p.hang(&mut m, 0, [0.0; 3], None, 0.0); }
+            rod_in_her(&mut m, pack, 0);
         }
         PADDLE => paddle(&mut m, STILL, design, level),
         OAR => oar(&mut m, STILL, level),

@@ -102,7 +102,7 @@ export const V = { model: 7, flags: 8, steer: 9, spinF: 10, spinR: 11, wheelY: 1
  *  skin is wet, the slam of late (g), the water in her (m3), her design; the rest is read by wasm/accra-sea driven.rs alone. Among her flags 128:
  *  her screw is in the water, 256: the paddle is in somebody's hands, 512: her rod is */
 export const ROLE_BOAT = 10;
-export const BT = { engine: 10, plane: 12, skin: 13, slam: 14, water: 15, design: 23, screw: 128, held: 256 } as const;
+export const BT = { engine: 10, plane: 12, skin: 13, slam: 14, water: 15, design: 23, screw: 128, held: 256, lent: 512 } as const;
 /** a vehicle model's numbers for the game worker (wasm/accra-phys lib.rs MODEL_REC): role, length, width, height, front
  *  and rear axle, wheel radius, half the track, the driver's hip point (x forward, y up, z right) and 1 where it has one,
  *  then its cabin's box (vehicles.json cabin.box, 7 numbers: the body's shape; zeros where it has none) */
@@ -122,6 +122,8 @@ export const EV_OFF = BOX_OFF + BOX_REC * BOX_CAP, EV_REC = 8, EV_CAP = 16;
  *  shadow and at the end, its slope across; the shadow's way (x, z), how far the end is, the slope along; 1 where there
  *  is ground at all */
 export const SHADE_OFF = EV_OFF + EV_REC * EV_CAP, SHADE_REC = 9, SHADE_LOADS = 8, SHADE_CAP = VEH_CAP + CHR_CAP + SHADE_LOADS;
+/** what the player is taken somewhere to do, and what became of it (wasm/accra-phys errand.rs): nothing more, in head first, a craft there boarded (`kind`: craft_table.rs, -1 any), sat on the edge, sat with the rod out */
+export const ERRAND = { stand: 0, dive: 1, craft: 2, sit: 3, fish: 4 } as const, ERRAND_EV = { gaveUp: 1, begun: 2, done: 3, up: 4 } as const;
 /** the fishing rod in the player's hands (wasm/accra-phys layout.rs ROD_OFF): what is done with it (0: none is out), its place (3) and turn (4), how
  *  its tip is bent (2), its crank's turn, the line's end (3) and slack (m), how far it is wound up, the pull (1: it breaks), the line out (m); the
  *  fish on it: kind (-1 none), length, mouth (3), turn (4), its tail's beat (place, width, bend, how hard), what it has left */
@@ -261,6 +263,8 @@ export type GameRequest =
   | { type: 'craft'; kind: number; design: number; x: number; y: number; z: number; heading: number; board: boolean }
   /** what comes for the bait (src/game/angling.ts; wasm/accra-phys rod.rs rod_fish): its kind (-1: nothing), length (m), weight (kg), in how many seconds */
   | { type: 'rodFish'; kind: number; long: number; kg: number; wait: number }
+  /** the player taken through a tree of points (four numbers each: three.js x, how high, z, the one before it or -1) to point `to`, to do `act` (ERRAND) facing `heading` (wasm/accra-phys errand.rs) */
+  | { type: 'errand'; way: Float64Array; to: number; act: number; heading: number; kind: number }
   /** what is to be in the player's hands (HELD), and a phone how and in which hand */
   | { type: 'hands'; item: number; mode: number; side: number }
   /** something done to a vehicle of the game's (docs/game/vehicle-life.md): at a filling station, a workshop, a spray shop, or by a test */
@@ -295,6 +299,8 @@ export type GameResponse =
   | { type: 'rod'; what: number; x: number; y: number; z: number; a: number; b: number; c: number }
   /** something happened with what is in the hands (HANDS_EV: what), where (three.js), and three numbers of its own */
   | { type: 'held'; what: number; x: number; y: number; z: number; a: number; b: number; c: number }
+  /** what became of an errand (ERRAND_EV), which (ERRAND), where (three.js) */
+  | { type: 'errand'; what: number; act: number; x: number; y: number; z: number }
   | { type: 'craftLeft'; id: number; x: number; y: number; z: number; heading: number; water: number }
   | { type: 'dented'; slot: number; model: number; pos: Float32Array; nrm: Float32Array; broken?: Uint8Array }
   /** what the game took from the street and handed back (src/game/link.ts commands): the page hides the street's copy */

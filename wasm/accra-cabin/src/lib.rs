@@ -9,10 +9,12 @@ pub mod fair;
 pub mod mend;
 pub mod mesh;
 pub mod plan;
+pub mod within;
 use accra_bounce::bvh::Scene;
 use design::Design;
 use fit::*;
 use mesh::*;
+use within::*;
 use wasm_bindgen::prelude::*;
 
 pub const VERTEX: usize = 24;
@@ -54,8 +56,9 @@ pub fn make(body: &Body, f: &Fit, d: &Design, seats: &[u8], light: bool) -> Made
     // (the windows' own strips are laid from the windows' edges, a finger in: held in from the skin besides, their corners went different ways and the Golf's pillar came to pieces)
     let own = k.m.p.len(); k.reveals(); let own = own..k.m.p.len();
     k.bay();
-    let mut mesh = k.m; let stay: Vec<V> = mesh.p[own.clone()].to_vec();
-    tuck(&mut mesh, body, f); mesh.p[own].copy_from_slice(&stay);
+    let laid = k.laid.clone(); let mut mesh = k.m; let stay = [(own, 0.0f32), (laid, 0.05)].map(|(r, by)| (r.clone(), mesh.p[r].to_vec(), by));
+    // (the strip along the windscreen's foot is held in by a few centimetres where it needs it; further than that, what it was held in from is no skin of its own)
+    tuck(&mut mesh, body, f); for (r, p, by) in stay { for (q, p) in mesh.p[r].iter_mut().zip(p) { let d = sub(*q, p); if dot(d, d) > by * by { *q = p; } } }
     let mut shade = bake(&mesh, body);
     // (a post between two doors is baked with both shut; it is looked at with one of them open)
     for s in &mut shade[post] { *s = s.max(0.45); }
@@ -66,17 +69,11 @@ pub fn make(body: &Body, f: &Fit, d: &Design, seats: &[u8], light: bool) -> Made
 /// cabs came through the glass): each corner well to a side is held in from the skin beside it, each one ahead of the seats from the skin ahead of it. The skin: the first face met on the
 /// way out that is seen from its back. A small thing (a mirror) goes back whole, or it would be pressed flat
 fn tuck(m: &mut Mesh, body: &Body, f: &Fit) {
-    const IN: f32 = 0.012; const MOST: f32 = 0.32; const SMALL: f32 = 0.45; const BY: f32 = 0.05;
-    // (`face`: how squarely it must be met. A windscreen's corner lies along the ray to the side: millimetres of depth were a third of a metre that way, and the pillar's lining hung across the glass)
-    let skin = |s: &Scene, o: V, d: V, face: f32| -> f32 { let (mut o, mut z) = (o, 0.0); for _ in 0..16 { let Some(h) = s.hit(o, d, 2.5, 0, false) else { break }; z += h.t; let n = s.face[h.tri as usize].0; if dot(n, d) > face * dot(n, n).sqrt() { return z; } o = mad(o, d, h.t + 1e-4); z += 1e-4; } f32::MAX };
-    // (what lies against a pane comes right up to it, or a slit is left along the window's foot)
-    let one = |o: V, d: V| (skin(&body.solid, o, d, 0.02) - IN).min(skin(&body.glass, o, d, if d[2].abs() > 0.9 { 0.3 } else { 0.02 }) - 0.003);
-    // (a crack between the glass and the roof or the wing lets a ray out: the skin on either side of it, then)
-    let out = |o: V, d: V, a: usize, b: usize| { let x = one(o, d); if x < 9.0 { return x; } let mut x = f32::MAX; for (k, by) in [(a, BY), (a, -BY), (b, BY), (b, -BY), (a, 2.0 * BY), (a, -2.0 * BY)] { let mut q = o; q[k] += by; x = x.min(one(q, d)); } x };
+    const SMALL: f32 = 0.45; let w = Within { body, f };
     // behind the seats: what stands as far back as the body goes (a cab's wall)
     for v in 0..m.p.len() {
         let p = m.p[v]; let from = f.hip[0] - 0.25; if m.st[v].when != 0 || m.st[v].panel > 0 || p[0] > from - 0.1 { continue; }
-        let x = from - p[0] - out([from, p[1], p[2] * 0.93], [-1.0, 1e-4, 1e-4], 1, 2); if x > 0.0 && x < MOST { m.p[v][0] += x; }
+        let x = from - p[0] - w.out([from, p[1], p[2] * 0.93], [-1.0, 1e-4, 1e-4], 1, 2); if x > 0.0 && x < MOST { m.p[v][0] += x; }
     }
     // ahead: by pieces
     let mut up: Vec<u32> = (0..m.p.len() as u32).collect();
@@ -87,21 +84,20 @@ fn tuck(m: &mut Mesh, body: &Body, f: &Fit) {
     // (the inside mirror's glass goes with its housing: moved each by its own need, the C63's was 3 mm behind it and the mirror black)
     for v in (0..m.p.len()).filter(|&v| m.st[v].part == 9) { let q = m.p[v]; let by = (0..m.p.len()).filter(|&o| m.st[o].part != 9).map(|o| { let d = sub(m.p[o], q); (dot(d, d), o) }).min_by(|a, b| a.0.total_cmp(&b.0));
         if let Some((d, o)) = by { if d < 0.03 * 0.03 { let (a, b) = (top(&mut up, o as u32), top(&mut up, v as u32)); up[b as usize] = a; } } }
-    let mut size: std::collections::HashMap<u32, (V, V, f32)> = Default::default(); let mut over = vec![0.0f32; m.p.len()];
+    let mut size: std::collections::HashMap<u32, (V, V, f32)> = Default::default(); let mut over = vec![0.0f32; m.p.len()]; let (mut aside, mut lower): (Vec<(usize, f32)>, Vec<(usize, f32)>) = (vec![], vec![]);
     for v in 0..m.p.len() {
         let p = m.p[v]; let q = size.entry(top(&mut up, v as u32)).or_insert(([f32::MAX; 3], [f32::MIN; 3], 0.0)); for k in 0..3 { q.0[k] = q.0[k].min(p[k]); q.1[k] = q.1[k].max(p[k]); }
-        let from = f.hip[0] + 0.25; if m.st[v].when == 2 || p[1] < f.belt - 0.25 || p[0] < from + 0.1 { continue; }
-        let x = p[0] - (from + out([from, p[1], p[2]], [1.0, 1e-4, 1e-4], 1, 2)); if x > 0.0 && x < MOST { over[v] = x; q.2 = q.2.max(x); }
+        let a = w.ahead(p, &m.st[v]); if a.aside != 0.0 { aside.push((v, a.aside)); } if a.lower > 0.0 { lower.push((v, a.lower)); }
+        over[v] = a.back; q.2 = q.2.max(a.back);
     }
+    // (the dash's corners as one: within.rs `eased`)
+    let dash: Vec<usize> = (0..m.p.len()).filter(|&v| { let st = &m.st[v]; st.part == DASH.part && st.panel == 0 && st.when != 2 && !st.wheel }).collect();
+    let ease = |m: &Mesh, by: &mut Vec<f32>| { let at: Vec<V> = dash.iter().map(|&v| m.p[v]).collect(); let mut b: Vec<f32> = dash.iter().map(|&v| by[v]).collect(); eased(&at, &mut b); for (&v, b) in dash.iter().zip(b) { by[v] = b; } };
+    let mut side = vec![0.0f32; m.p.len()]; for &(v, d) in &aside { side[v] = d.abs(); } ease(m, &mut over); ease(m, &mut side);
+    for v in 0..m.p.len() { m.p[v][2] -= m.p[v][2].signum() * side[v]; } for (v, d) in lower { m.p[v][1] -= d; }
     for v in 0..m.p.len() { let q = size[&top(&mut up, v as u32)]; let small = (0..3).all(|k| q.1[k] - q.0[k] < SMALL); m.p[v][0] -= if small { q.2 } else if m.st[v].wheel { 0.0 } else { over[v] }; }
-    for v in 0..m.p.len() {
-        let (p, st) = (m.p[v], m.st[v]); let from = 0.45 * f.half; if st.when == 2 || st.wheel || p[2].abs() < from + 0.05 { continue; }
-        let s = p[2].signum(); let (o, d) = ([p[0], p[1], from * s], [1e-4, 1e-4, s]);
-        // (a door's panel by its own door, seen from outside, and its glass: the Range Rover has an old lining 30 cm in, and its panel was pressed in behind that)
-        let own = f.doors.iter().find(|q| q.panel + 1 == st.panel && q.side == s).and_then(|q| q.out(p[0], p[1]).or_else(|| [(BY, 0.0), (-BY, 0.0), (0.0, BY), (0.0, -BY)].iter().filter_map(|b| q.out(p[0] + b.0, p[1] + b.1)).reduce(f32::min)));
-        let far = match own { Some(z) => (z - IN).min(from + skin(&body.glass, o, d, 0.3) - 0.003), None => from + out(o, d, 0, 1) };
-        let z = p[2].abs() - far; if z > 0.0 && z < MOST { m.p[v][2] -= s * z; }
-    }
+    let mut side: Vec<f32> = (0..m.p.len()).map(|v| { let (p, st) = (m.p[v], m.st[v]); if st.when == 2 || st.wheel { return 0.0; } w.beside(p, &st).filter(|z| *z > 0.0 && *z < MOST).unwrap_or(0.0) }).collect();
+    ease(m, &mut side); for v in 0..m.p.len() { m.p[v][2] -= m.p[v][2].signum() * side[v]; }
 }
 
 /// how much of what is round each corner is open: rays the way it faces, what they meet near by counting for more; the doors open, the glass out

@@ -246,11 +246,13 @@ impl Game {
     }
 
     /// The nearest of the page's placed craft within `within` m, made one of the game's: its slot
-    pub(crate) fn craft_take(&mut self, me: Vector, within: f32) -> Option<i32> {
+    pub(crate) fn craft_take(&mut self, me: Vector, within: f32) -> Option<i32> { self.craft_take_of(me, within, None) }
+    /// (of one kind alone, or any)
+    pub(crate) fn craft_take_of(&mut self, me: Vector, within: f32, kind: Option<u32>) -> Option<i32> {
         let (x, z) = (me.x as f64 + self.ph.ox, me.z as f64 - self.ph.oy);
         let mut best: Option<(usize, f32)> = None;
         for (i, c) in self.crafts.iter().enumerate() {
-            let Some(k) = table::kind(c.kind) else { continue };
+            let Some(k) = table::kind(c.kind).filter(|_| kind.is_none_or(|o| o == c.kind)) else { continue };
             // (in her own axes: x ahead, z right)
             let (s, co) = c.heading.sin_cos();
             let (dx, dz) = ((x - c.at[0]) as f32, (z - c.at[2]) as f32);
@@ -263,6 +265,8 @@ impl Game {
         let slot = self.craft_spawn(c.kind, c.design, c.at[0], c.at[1], c.at[2], c.heading, c.water);
         if slot < 0 { return None; }
         self.whose[slot as usize] = Whose { on: true, placed: true, id: c.id, design: c.design };
+        // (one with an engine lies where she was made fast; a canoe is taken up and carried)
+        if let Some(b) = self.vehicles[slot as usize].as_mut().and_then(|v| v.boat.as_mut()).filter(|b| b.k.drive.is_some()) { b.berth = Some(([c.at[0], c.at[2]], Vector::new(c.heading.sin(), 0.0, -c.heading.cos()))); }
         self.crafts.swap_remove(best?.0);
         push_ev(&mut self.ev, [EV_CRAFT, c.id as f32, slot as f32, c.kind as f32, 0.0, 0.0, 0.0, 0.0]);
         Some(slot)
@@ -685,18 +689,7 @@ impl Game {
                     s.turn_to(to);
                     // (straight on; else along what is in the way, the side they went round last before the other: a door ajar, a crate, her rail
                     // are walked round by one key held. Square on to it they go along only where it ends within 60 cm)
-                    let (mut way, side) = (None, s.round);
-                    let on = want / go;
-                    for (turn, much) in [(0.0f32, 1.0f32), (0.45, 0.9), (0.9, 0.75), (1.3, 0.6), (-0.45, 0.9), (-0.9, 0.75), (-1.3, 0.6), (1.571, 0.6), (-1.571, 0.6)] {
-                        let to = Rotation::from_rotation_y(turn * side) * on;
-                        let free = |d: f32| deck_room(k, s.feet + to * d);
-                        let p = s.feet + want.length() * much * DT * to;
-                        if !deck_room(k, p) || (turn != 0.0 && !free(0.06)) { continue; }
-                        if turn.abs() > 1.5 && !(1..=6).map(|i| i as f32 * 0.1).take_while(|&d| free(d)).any(|d| deck_room(k, s.feet + to * d + on * 0.2)) { continue; }
-                        way = Some((p, turn));
-                        break;
-                    }
-                    if let Some((p, turn)) = way { s.feet = p; if turn < 0.0 { s.round = -side; } }
+                    (s.feet, s.round) = deck_step(k, s.feet, want, s.round);
                 }
                 strides(c, a, &self.gaits, &mut s, &pose, self.ph.w.bodies[v.body].linvel());
                 self.sailor = Some(s);
@@ -1066,7 +1059,7 @@ impl Game {
     }
 
     /// her numbers in her record (layout.rs BT_*)
-    pub(crate) fn craft_write(v: &Vehicle, pose: &Pose, s: Option<&Sailor>, design: u32, r: &mut [f32]) {
+    pub(crate) fn craft_write(v: &Vehicle, pose: &Pose, s: Option<&Sailor>, design: u32, lent: bool, r: &mut [f32]) {
         let Some(b) = v.boat.as_ref() else { return };
         (r[BT_ENGINE], r[BT_PLANE], r[BT_SKIN], r[BT_SLAM], r[BT_WATER]) = (b.engine, b.plane, b.skins, b.slam, b.water);
         r[BT_DESIGN] = design as f32;
@@ -1078,7 +1071,7 @@ impl Game {
         let line = b.line(pose);
         (r[BT_LEVEL], r[BT_ALONG], r[BT_ACROSS], r[BT_BENDS]) = (line[0], line[1], line[2], line[3]);
         let held = s.filter(|s| s.doing == Doing::At && b.k.drive.is_none());
-        r[8] = (r[8] as u32 | if b.screw_wet { BT_SCREW } else { 0 } | if held.is_some() { BT_HELD } else { 0 }) as f32;
+        r[8] = (r[8] as u32 | if b.screw_wet { BT_SCREW } else { 0 } | if held.is_some() { BT_HELD } else { 0 } | if lent { BT_LENT } else { 0 }) as f32;
         if let Some(s) = held {
             let (top, d) = s.held;
             r[BT_PADDLE..BT_PADDLE + 4].copy_from_slice(&[top.x, top.y, top.z, d.x]);
@@ -1154,8 +1147,22 @@ impl Sailor {
 
 /// (for examples/craft.rs)
 pub fn deck_free(k: &Kind, x: f32, z: f32) -> bool { deck_room(k, Vector::new(x, 0.0, z)) }
+/// one step over her deck the way asked (`want`, m/s in her own frame, not nothing), `side`: which way round they went last; where it takes them, and that again
+pub(crate) fn deck_step(k: &Kind, feet: Vector, want: Vector, side: f32) -> (Vector, f32) {
+    let on = want.normalize();
+    for (turn, much) in [(0.0f32, 1.0f32), (0.45, 0.9), (0.9, 0.75), (1.3, 0.6), (-0.45, 0.9), (-0.9, 0.75), (-1.3, 0.6), (1.571, 0.6), (-1.571, 0.6)] {
+        let to = Rotation::from_rotation_y(turn * side) * on;
+        let free = |d: f32| deck_room(k, feet + to * d);
+        let p = feet + want.length() * much * DT * to;
+        if !deck_room(k, p) || (turn != 0.0 && !free(0.06)) { continue; }
+        if turn.abs() > 1.5 && !(1..=6).map(|i| i as f32 * 0.1).take_while(|&d| free(d)).any(|d| deck_room(k, feet + to * d + on * 0.2)) { continue; }
+        return (p, if turn < 0.0 { -side } else { side });
+    }
+    (feet, side)
+}
+
 /// room to stand on her deck at `p`
-fn deck_room(k: &Kind, p: Vector) -> bool {
+pub(crate) fn deck_room(k: &Kind, p: Vector) -> bool {
     if p.x < -k.long * 0.42 || p.x > FORE { return false; }
     let s = k.section(p.x);
     p.z.abs() < s.half - 0.32 && HOUSE.iter().all(|b| p.x < b[0] || p.x > b[1] || p.z < b[2] || p.z > b[3])
@@ -1433,6 +1440,7 @@ const _: () = assert!(ABOARD >= 1);
 impl Game {
     pub fn pushed(&self) -> String { format!("{:?} gap {:?} vel {:?} player {:?}", self.pushing.map(|p| p.slot), self.standing().map(|m| (0..4).filter_map(|i| self.craft_gap(i, m.0)).next()), self.vehicles[0].as_ref().map(|v| self.ph.w.bodies[v.body].linvel()), self.standing().map(|m| m.0)) }
     pub fn sailor_now(&self) -> Option<Sailor> { self.sailor }
+    pub fn hull_at(&self, slot: i32) -> Vector { self.hull(slot as usize).map_or(Vector::ZERO, |h| h.2.translation) }
     pub fn hull_turn(&self, slot: i32) -> Rotation { self.hull(slot as usize).map_or(Rotation::IDENTITY, |h| h.2.rotation) }
     pub fn boat_of(&self, slot: i32) -> Option<&crate::boat::Boat> { self.vehicles.get(slot as usize)?.as_ref()?.boat.as_deref() }
     /// the player's hips and feet as drawn, and the way they face, in her axes

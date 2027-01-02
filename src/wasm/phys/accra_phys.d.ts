@@ -182,6 +182,15 @@ export class Game {
      */
     enter_vehicle(slot: number, now: boolean): boolean;
     /**
+     * 0 nothing, 1 on the way, 2 going down onto an edge or up from it, 3 sitting on it
+     */
+    errand_doing(): number;
+    /**
+     * The player taken through a tree of points (four numbers each: three.js x, how high, z, the one before it or -1) to point `to`, there to do `act` (STAND .. FISH), facing `heading` (as a
+     * person's: about up from +z); `kind`: which kind of craft (craft_table.rs; -1: any). False: they are not on their feet, or there is no way
+     */
+    errand_go(nodes: Float64Array, to: number, act: number, heading: number, kind: number): boolean;
+    /**
      * the events have been read
      */
     ev_clear(): void;
@@ -473,6 +482,10 @@ export class Game {
      * skinning matrices by rows with the hips' joint at the origin
      */
     set_seat_pose(m: Float32Array): void;
+    /**
+     * how they sit on an edge: a clip's number (-1: they do not)
+     */
+    set_sit_clip(at: number): void;
     /**
      * A skeleton's rest joints given outright (18 x 3, the rig's order; anim.rs set_heads): the main character's own,
      * as the next skeleton after the pack's. After set_anim, before set_player_look names it
@@ -997,6 +1010,8 @@ export interface InitOutput {
     readonly game_deform: (a: number, b: number) => number;
     readonly game_drop_at: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_enter_vehicle: (a: number, b: number, c: number) => number;
+    readonly game_errand_doing: (a: number) => number;
+    readonly game_errand_go: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly game_ev_clear: (a: number) => void;
     readonly game_ev_len: (a: number) => number;
     readonly game_ev_ptr: (a: number) => number;
@@ -1069,6 +1084,7 @@ export interface InitOutput {
     readonly game_set_riders: (a: number, b: number, c: number) => void;
     readonly game_set_rod_clips: (a: number, b: number, c: number) => void;
     readonly game_set_seat_pose: (a: number, b: number, c: number) => void;
+    readonly game_set_sit_clip: (a: number, b: number) => void;
     readonly game_set_skeleton: (a: number, b: number, c: number, d: number) => void;
     readonly game_set_skeletons: (a: number, b: number, c: number) => void;
     readonly game_set_trains: (a: number, b: number, c: number, d: number) => void;

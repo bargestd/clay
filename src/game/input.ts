@@ -103,6 +103,8 @@ function made(): void {
 }
 const isMeta = (code: string) => code === 'MetaLeft' || code === 'MetaRight';
 
+/** the gamepad's buttons a question on the screen listens for: A, the cross up and down */
+const ASKED: Readonly<Record<number, string>> = { 0: 'PadA', 12: 'PadUp', 13: 'PadDown' };
 
 export class GameInput {
   /** what the worker reads: axes and buttons as they are now */
@@ -120,6 +122,10 @@ export class GameInput {
   readonly keys = new Set<string>();
   private pads = 0;
   enabled = false;
+  /** something on the screen listens first: a key's code, or a gamepad's 'PadUp', 'PadDown', 'PadA'; true: it was its own, and the game does not hear it (src/game/kit/ask.ts) */
+  asks: ((code: string) => boolean) | null = null;
+  /** there is a gamepad */
+  get padded(): boolean { return this.pads > 0; }
   /** the player's settings: how fast the view turns, and 1 or -1 up and down (src/game/kit/settings.ts) */
   private look = 1;
   private flip = 1;
@@ -134,6 +140,7 @@ export class GameInput {
       const combo = (e.metaKey || e.ctrlKey) && MOVES.has(e.code);
       if (combo) { e.preventDefault(); this.guard = true; }
       if (e.repeat) return;
+      if (this.asks?.(e.code)) { e.preventDefault(); return; }
       playedWith('');
       this.down(e.code, e.shiftKey, e.metaKey || e.ctrlKey);
       // (the browser's own use of a key the game has: Space scrolls, / looks for a word)
@@ -195,14 +202,17 @@ export class GameInput {
           const b = PAD[i];
           if (!b) continue;
           const on = p.buttons[i]?.pressed ?? false;
-          if (on && !(this.padHeld & b)) this.pressed |= b;
+          // (a question on the screen has these three first; what it took is not the game's until it is let go and pressed again)
+          if (!on) this.padAsked &= ~(1 << i); else if (this.padAsked >> i & 1) continue;
+          if (on && !(this.padHeld & b)) { if (ASKED[i] && this.asks?.(ASKED[i]!)) { this.padAsked |= 1 << i; continue; } this.pressed |= b; }
           this.padHeld = on ? this.padHeld | b : this.padHeld & ~b;
         }
         for (let i = 0; i < PAD_HANDS.length; i++) {
           const b = PAD_HANDS[i];
           if (!b) continue;
           const on = p.buttons[i]?.pressed ?? false;
-          if (on && !(this.padHands & b)) this.handsPressed |= b;
+          if (!on) this.padAsked &= ~(1 << i); else if (this.padAsked >> i & 1) continue;
+          if (on && !(this.padHands & b)) { if (ASKED[i] && this.asks?.(ASKED[i]!)) { this.padAsked |= 1 << i; continue; } this.handsPressed |= b; }
           this.padHands = on ? this.padHands | b : this.padHands & ~b;
         }
       }
@@ -212,6 +222,8 @@ export class GameInput {
   }
   private padHeld = 0;
   private padHands = 0;
+  /** the gamepad's buttons a question took, still down */
+  private padAsked = 0;
   /** a direction was pressed with ⌘ or Ctrl down since they went down: leaving the page is asked about */
   private guard = false;
 

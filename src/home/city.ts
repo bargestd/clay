@@ -10,6 +10,7 @@ import type { SharedUniforms } from '../render/materials';
 import type { Roof } from '../render/rain';
 import type { Vegetation } from '../render/vegetation';
 import { Dock } from './dock';
+import { DockPlay, type DockGame } from './dockPlay';
 import { doorSounds } from '../rail/stationSounds';
 import { House, houseReach, PARTS, type Spot } from './house';
 import { HOME } from './place';
@@ -23,6 +24,8 @@ export interface HomeHost {
   veg(): Vegetation | null; doc(): Record<string, unknown> | undefined;
   /** the player: three's x and z, the way they face, their feet's height; 1 on foot, 0 not playing (src/game/game.ts `where`) */
   where(out: Float32Array): number;
+  /** the game, once there is one: what is asked at the dock (dockPlay.ts) */
+  game?(): DockGame | null;
 }
 export interface HomePlace { east: number; north: number; up: number; turn: number; hidden: string[] }
 const num = (v: unknown, or: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : or), deg = Math.PI / 180;
@@ -41,7 +44,7 @@ export const HOME_PARTS = PARTS;
 export class CityHome {
   house: House | null = null; dock: Dock | null = null; /** goes up when what is solid changed */ version = 0; roof: Roof | null = null; /** the eye is in its rooms */ inside = false;
   private coming: Promise<void> | null = null; private place = homePlaces(undefined); private veg: Vegetation | null = null; private turnNo = 0; private told = 0; private readonly asks: { v: number; done: () => void }[] = [];
-  private readonly at = new Float32Array(4); private moving = false; private readonly was = { x: 0, y: 0 }; private woken = false;
+  private readonly where4 = new Float32Array(4); private readonly at = new Float32Array(4); private moving = false; private readonly was = { x: 0, y: 0 }; private woken = false; private play: DockPlay | null = null;
   constructor(private readonly h: HomeHost) { this.place = homePlaces(h.doc()); }
 
   /** made, wherever one is */
@@ -74,6 +77,9 @@ export class CityHome {
     // (its doors, heard from a street's width; the recordings come once one is there and has touched a key: the browser lets no sound start before)
     if (h.work.heard()) { const l = h.work.take_heard(); if (d < 60 && this.h.q.sfxVoices > 0 && navigator.userActivation?.hasBeenActive) { const S = doorSounds(), e = camera.matrixWorld.elements; S.wake(); for (let i = 0; i < l.length; i += 5) { const w = h.world(l[i + 2], l[i + 3], l[i + 4] + 1), dx = w[0] - c.x, dz = -w[1] - c.z, far = Math.hypot(dx, w[2] - c.y, dz); S.play(l[i + 1] === 2 ? (l[i] === 1 ? 'slide_open' : 'slide_shut') : l[i] === 1 ? 'push' : 'latch', far, far > 0.3 ? (dx * e[0] + dz * e[2]) / far : 0); } } }
     else if (d < 25 && !this.woken && this.h.q.sfxVoices > 0 && navigator.userActivation?.hasBeenActive) { this.woken = true; doorSounds().wake(); }
+    // (on the dock he is asked what he will do)
+    if (!this.play) { const g = this.h.game?.(); if (g) this.play = new DockPlay(g); }
+    this.play?.frame(this.place.house.hidden.includes('dock') ? null : this.dock!.at, this.where4, this.h.where(this.where4), dt);
     // (who walks there opens its doors: the player, or the camera where nobody plays)
     if (d < 120) {
       const a = this.at, on = this.h.where(a), [x, y, z] = on ? h.local(a[0], -a[1], a[3]) : h.local(c.x, -c.z, c.y - 1.6), near = on <= 1 && Math.abs(x) < 24 && Math.abs(y) < 24, dx = x - this.was.x, dy = y - this.was.y, go = Math.hypot(dx, dy); this.was.x = x; this.was.y = y;

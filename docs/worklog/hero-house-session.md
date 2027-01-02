@@ -107,3 +107,20 @@ Kobina: "when a clay project opens, it shouldn't be in game play mode. it should
 screen staying until the editor is there; the view is where this project's editor was last left (`readLeft`, `src/core/resume.ts`), the first time the hero's house. `?game=1` is the game as before; a page driven by
 a script opens out of the editor as before unless it asks (`?edit=1`), as some forty checks press T themselves. `#hud` and what wrote it are taken out. Check: `tools/editor/opencheck.mjs`.
 The desktop app shows the city from this folder's `dist-editor`, so a change to the city's page needs that built, not the app.
+
+## 2 Jan 2027: what will you do at the dock
+
+Kobina: "I wan to be asked what to do when I get to the dock bridge at the hero house. choosing what to do takes that path partly like dive into water, climbs jet ski, enters boat, or sit on bridge and fish from there."
+
+- **The question** comes as he steps on the boards (`src/home/dockPlay.ts`; drawn by the kit's new `Ask`, `src/game/kit/ask.ts`: number keys, a click, or a gamepad's cross and A). Dive into the water, Get on the
+  jet ski, Board the boat, Sit and fish, Just look around. A craft that is not at its berth is not offered. Walking off takes it away; "Just look around" keeps it away till he has been off the dock.
+- **He then goes and does it himself** (`wasm/accra-phys/src/errand.rs`): along a small tree of points on the dock's floors, 19 to 22 s from the land's end, then the dive, the saddle, the wheel or the edge. Any
+  direction pressed gives it up, or gets him up when he sits.
+- **Floors no longer drop out**: when any of the city's lists changed (poles, signs, adverts), the game's worker took the old floors away before the new ones stood, for up to 0.25 s, and he sank to his waist in
+  the boards; the mall's and the stations' floors did the same. Old parts stay till they are replaced (`src/workers/game.worker.ts`, `stale`).
+- **Check**: `tools/home/dock.mjs` (ask, fish, dive, ski, boat, seats; `--ring` for pictures from all round). On High all of it, on Medium, Ultra and Low the ask and the boat, on Low fish, dive and ski too. On a
+  development server's very first page he can walk under the boards before they are there; the built page asks him at his first step, opened cold, twice of two.
+- **Cost**: one place turned into the dock's axes a frame within 60 m; the question nothing a frame; an errand two compares a step. Not timed.
+
+**Checks that start clay-host wrote into this checkout** (found by another session in the night and again here): without a home of its own it opens the city last opened in Clay. `samecheck`, `hostcheck`, `livecheck`
+and `manycheck` now give it one, and `tools/check.mjs` gives an empty one to every check. `dist-editor` and `dist-player` were built at 03:29 from the last commit and this session's files alone.

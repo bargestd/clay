@@ -73,6 +73,7 @@ export const craftmesh_bounds: (a: number) => [number, number];
 export const craftmesh_colours: (a: number) => [number, number];
 export const craftmesh_indices: (a: number) => [number, number];
 export const craftmesh_kit: (a: number) => [number, number];
+export const craftmesh_lent: (a: number) => [number, number];
 export const craftmesh_normals: (a: number) => [number, number];
 export const craftmesh_places: (a: number) => [number, number];
 export const craftmesh_steers: (a: number) => [number, number];

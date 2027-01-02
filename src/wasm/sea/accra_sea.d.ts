@@ -151,6 +151,10 @@ export class CraftMesh {
     colours(): Uint8Array;
     indices(): Uint16Array;
     kit(): Uint8Array;
+    /**
+     * what of it is taken out of her (a boat's rod): where in its indices that begins, how many, to the last (0: nothing)
+     */
+    lent(): Uint32Array;
     normals(): Float32Array;
     places(): Float32Array;
     /**
@@ -922,6 +926,7 @@ export interface InitOutput {
     readonly craftmesh_colours: (a: number) => [number, number];
     readonly craftmesh_indices: (a: number) => [number, number];
     readonly craftmesh_kit: (a: number) => [number, number];
+    readonly craftmesh_lent: (a: number) => [number, number];
     readonly craftmesh_normals: (a: number) => [number, number];
     readonly craftmesh_places: (a: number) => [number, number];
     readonly craftmesh_steers: (a: number) => [number, number];

@@ -1,5 +1,5 @@
-// The fishing boat's names and her stripe as shapes of their own, laid a few millimetres off her near level (tools/models/craftpack.mjs
-// packs them): in her picture, two centimetres a texel, they were steps. Her name on both bows and across her stern with her port, a line
+// The fishing boat's port, psalm and stripe as shapes of their own, laid a few millimetres off her near level (tools/models/craftpack.mjs
+// packs them): in her picture, two centimetres a texel, they were steps. Her port across her stern, a line
 // of a psalm over her wheelhouse windows, the flag's three colours along her sides under the rail, where shippaint.py paints them for her
 // far level.
 //
@@ -177,9 +177,8 @@ if (!sheer.lay) {
     lay([[x, lo(x)], [y, lo(y)], [y, hi(y)]], 2, sd, c); lay([[x, lo(x)], [y, hi(y)], [x, hi(x)]], 2, sd, c);
   }
   stripe = index.length / 3;
-  // (read from bow to stern on her left, which is +z with the bow at -x; from stern to bow on her right)
-  for (const sd of [1, -1]) words('NYAME ADOM', 0.33, 99, 2, sd, 0xfffdf6, (s, h) => { const x = sd * s - 2.4; return [x, rail(x) - 0.8 + h]; });
-  if (sheer.stern) { words('NYAME ADOM', 0.27, 2.3, 0, 1, 0xfffdf6, (s, h) => [sheer.stern - 0.56 + h, -s]); words('TEMA', 0.18, 99, 0, 1, 0xfffdf6, (s, h) => [sheer.stern - 0.82 + h, -s]); }
+  // (she has no name: Kobina, 2 Jan 2027, "the boat has Nyame Adom on it remove it. leave the scripture". Her port across her stern, as the law has it)
+  if (sheer.stern) words('TEMA', 0.2, 99, 0, 1, 0xfffdf6, (s, h) => [sheer.stern - 0.66 + h, -s]);
   if (sheer.brow) { const [lo, hi] = sheer.brow; words('PSALM 23', (hi - lo) * 0.62, 1.2, 0, -1, 0x1c1d20, (s, h) => [lo + (hi - lo) * 0.2 + h, s]); }
 }
 

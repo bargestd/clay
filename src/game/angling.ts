@@ -97,6 +97,8 @@ export class Angling {
       this.fish = await hook;
     })().catch((e: unknown) => { this.here = true; console.error('the rod', e); }));
   }
+  /** its model is wanted soon */
+  warm(): void { void this.make(); }
   /** the buttons pressed, on their way to the physics: the first time, the rod's is kept back until its model is here (nobody stands with their hands
    *  round nothing) */
   presses(bits: number): number {

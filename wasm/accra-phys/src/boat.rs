@@ -111,6 +111,10 @@ const SWEPT: f32 = 3.4;
 /// the blade's place ahead of the hip as it goes in and as it comes out (m), and how far outside her side
 const REACH: [f32; 2] = [0.62, -0.32];
 
+/// how far her lines let her go from where she is made fast (m), and how far off she is no longer there at all
+const SLACK: f32 = 0.12;
+const ADRIFT: f32 = 6.0;
+
 pub struct Boat {
     pub kind: u32,
     pub k: &'static Kind,
@@ -157,6 +161,8 @@ pub struct Boat {
     pub lash: f32,
     /// somebody pushes her along by hand (N, the way of it in the world)
     pub shove: Vector,
+    /// where she lay as the page had her, made fast (the city's metres east and south, and the way her bow points): she stays there until her engine is asked for something, or she is pushed off
+    pub berth: Option<([f64; 2], Vector)>,
 
     // ---- how she is
     /// water in her (m3)
@@ -269,7 +275,7 @@ impl Boat {
             // (wood is a good half as heavy as water: what of her is wood takes no water in)
             room: if k.open { (brim - k.mass / 600.0).max(brim * 0.3) } else { 0.0 },
             level: [[NO_WATER; 2]; ASKED], rises: [[0.0; 2]; ASKED], flow: Vector::ZERO, depth: 0.0, asked: 0, rests: 0.0, was: [[0.0; 2]; STRIPS], wind: Vector::ZERO,
-            waits: 0.0, beds: 0.0, falls: 0.0, helm: 0.0, engine: 0.0, paddle: Paddle { side: 1.0, ..Paddle::default() }, hard: false, aboard: [(Vector::ZERO, 0.0); ABOARD], balanced: false, lash: 0.0, shove: Vector::ZERO, heads: 0.0, turns: 0.0, course: None, jolt: 0.0, new_to: 0.0,
+            waits: 0.0, beds: 0.0, falls: 0.0, helm: 0.0, engine: 0.0, paddle: Paddle { side: 1.0, ..Paddle::default() }, hard: false, aboard: [(Vector::ZERO, 0.0); ABOARD], balanced: false, lash: 0.0, shove: Vector::ZERO, berth: None, heads: 0.0, turns: 0.0, course: None, jolt: 0.0, new_to: 0.0,
             water: 0.0, wet: 0.0, skins: 0.0, screw_wet: false, plane: 0.0, through: 0.0, slips: 0.0, slam: 0.0, in_air: 0.0, over: 0.0,
         };
         // how much of her is wet at rest, and the friction that lets her go as fast as her table says and no faster
@@ -814,6 +820,25 @@ impl Boat {
     }
     /// baled by whoever is in her, `litres` a second
     pub fn bale(&mut self, litres: f32) { self.water = (self.water - litres * 0.001 * DT).max(0.0); }
+    /// Made fast where she lay: slack lines that let her ride the water and bring her back, never with a jerk. Gone once she goes by herself or by hand, or is somewhere else altogether
+    pub fn lines(&mut self, ph: &mut Phys, body: RigidBodyHandle) {
+        let Some((at, way)) = self.berth else { return };
+        let (ox, oy) = (ph.ox, ph.oy);
+        let b = &mut ph.w.bodies[body];
+        let p = b.translation();
+        let to = Vector::new((at[0] - ox - p.x as f64) as f32, 0.0, (at[1] + oy - p.z as f64) as f32);
+        let far = to.length();
+        if self.engine.abs() > 0.05 || self.shove.length() > 1.0 || far > ADRIFT { self.berth = None; return; }
+        let ex = *b.rotation() * Vector::X;
+        let off = ex.cross(way).y.atan2(ex.dot(way));
+        let turn = ((off * 0.5).clamp(-0.25, 0.25) - b.angvel().y).clamp(-0.5, 0.5);
+        b.apply_torque_impulse(Vector::Y * (turn * 2.0 * DT * b.mass() * self.k.long * self.k.long / 12.0), true);
+        if far < SLACK { return; }
+        let to = to / far;
+        // (taut enough for a swell's push along her, which moves her a metre and more each way: a rope gives a hand or two)
+        let f = (((far - SLACK) * 2.0).min(0.8) - b.linvel().dot(to)).clamp(0.0, 1.5) * 4.0 * b.mass();
+        b.apply_impulse(to * (f * DT), true);
+    }
     /// put back as she was made: dry, still, nobody at the helm
     pub fn reset(&mut self) {
         (self.water, self.helm, self.engine, self.slam, self.over, self.in_air, self.lash) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);

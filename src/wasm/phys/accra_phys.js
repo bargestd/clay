@@ -529,6 +529,30 @@ export class Game {
         return ret !== 0;
     }
     /**
+     * 0 nothing, 1 on the way, 2 going down onto an edge or up from it, 3 sitting on it
+     * @returns {number}
+     */
+    errand_doing() {
+        const ret = wasm.game_errand_doing(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * The player taken through a tree of points (four numbers each: three.js x, how high, z, the one before it or -1) to point `to`, there to do `act` (STAND .. FISH), facing `heading` (as a
+     * person's: about up from +z); `kind`: which kind of craft (craft_table.rs; -1: any). False: they are not on their feet, or there is no way
+     * @param {Float64Array} nodes
+     * @param {number} to
+     * @param {number} act
+     * @param {number} heading
+     * @param {number} kind
+     * @returns {boolean}
+     */
+    errand_go(nodes, to, act, heading, kind) {
+        const ptr0 = passArrayF64ToWasm0(nodes, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.game_errand_go(this.__wbg_ptr, ptr0, len0, to, act, heading, kind);
+        return ret !== 0;
+    }
+    /**
      * the events have been read
      */
     ev_clear() {
@@ -1249,6 +1273,13 @@ export class Game {
         const ptr0 = passArrayF32ToWasm0(m, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.game_set_seat_pose(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * how they sit on an edge: a clip's number (-1: they do not)
+     * @param {number} at
+     */
+    set_sit_clip(at) {
+        wasm.game_set_sit_clip(this.__wbg_ptr, at);
     }
     /**
      * A skeleton's rest joints given outright (18 x 3, the rig's order; anim.rs set_heads): the main character's own,

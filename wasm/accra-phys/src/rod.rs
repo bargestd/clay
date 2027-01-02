@@ -72,6 +72,8 @@ const CARRIED: f32 = 7.0;
 const BALED: f32 = 1.5;
 const SPOOL: f32 = 60.0;
 const REELS: f32 = 1.35;
+/// and by so much faster where the line is slack
+const SLACKER: f32 = 1.2;
 const TURNS: f32 = 1.25;
 /// line out when a tired fish is lifted (m)
 const LIFTS: f32 = 3.6;
@@ -149,7 +151,9 @@ pub struct Rod {
     moor: Option<(usize, Vector, Vector)>,
     /// on the way from her wheel out to where one fishes from her: which corner of AFT is next, and for how long already (s); and there
     walk: Option<(usize, f32)>,
-    there: bool,
+    pub(crate) there: bool,
+    /// asked for before they stood in her
+    soon: bool,
     /// where whoever holds it was a step ago (physics)
     seen: Vector,
     rnd: u32,
@@ -158,7 +162,7 @@ impl Default for Rod {
     fn default() -> Self {
         Rod { doing: Doing::Away, t: 0.0, w: 0.0, cast_w: 0.0, twist: 0.0, clips: [-1; CLIPS], idle_t: 0.0, frame: 0.0, power: 0.0, at: Pose::IDENTITY, tip: Vector::ZERO, straight: Vector::ZERO,
             whips: Vector::ZERO, bend: [0.0; 2], bends: [0.0; 2], crank: 0.0, end: Vector::ZERO, vel: Vector::ZERO, out: HANGS, wet: false, lies: false, under: 0.0, comes: None, next: 0.0,
-            asked: 0.0, asked_at: Vector::ZERO, fish: None, pull: 0.0, strain: 0.0, slack: 0.0, moor: None, walk: None, there: false, seen: Vector::ZERO, rnd: 0x2545_f491 }
+            asked: 0.0, asked_at: Vector::ZERO, fish: None, pull: 0.0, strain: 0.0, slack: 0.0, moor: None, walk: None, there: false, soon: false, seen: Vector::ZERO, rnd: 0x2545_f491 }
     }
 }
 
@@ -181,6 +185,8 @@ impl Rod {
     fn go(&mut self, d: Doing) { self.doing = d; self.t = 0.0; }
     /// it is out, or on its way back
     pub fn out(&self) -> bool { self.doing != Doing::Away }
+    /// it is drawn in their hands
+    pub fn shown(&self) -> bool { !(self.w < 0.35 && !self.out() || self.w < 0.12) }
     /// whoever holds it stands where they are for it
     pub fn stands(&self) -> bool { matches!(self.doing, Doing::Wind | Doing::Cast) }
     pub fn shift(&mut self, d: Vector) {
@@ -222,9 +228,15 @@ impl Rod {
 }
 
 /// from the fishing boat's wheel out through her door, round it where it stands open, to her after deck by the rail (her own axes, m: ahead, right): in her
-/// wheelhouse the rod went through its wall and its roof (craft_ride.rs HOUSE)
-const AFT: [[f32; 2]; 5] = [[0.15, 0.15], [-0.3, 0.4], [-0.92, 0.45], [-0.95, -0.1], [-1.45, -0.75]];
-fn housed(p: Vector) -> bool { p.x > -0.5 && p.z.abs() < 1.08 }
+/// wheelhouse, and between it and her rail, the rod went through its wall and its roof (craft_ride.rs HOUSE). The first: from her right side round the wall's end
+/// before the nets
+const AFT: [[f32; 2]; 6] = [[-0.35, 1.2], [0.15, 0.15], [-0.3, 0.4], [-0.92, 0.45], [-0.95, -0.1], [-1.45, -0.75]];
+fn housed(p: Vector) -> bool { p.x > -0.5 }
+/// which of AFT they begin with from `p`: on her left, beside the wall and behind it, clear of the door, it is straight there
+fn aft_from(p: Vector) -> usize {
+    if p.z < if p.x > -0.1 { -0.85 } else { -0.26 } { 5 } else if p.x > -0.1 && p.z > 0.85 { 0 } else if p.x > 0.15 { 1 } else if p.x > -0.3 { 2 } else { 3 }
+}
+fn aft_next(k: usize) -> usize { if k == 0 { 2 } else { k + 1 } }
 
 /// what the water is where the line's end is: its level, its bed, how it runs
 #[derive(Clone, Copy, Default)]
@@ -251,6 +263,8 @@ impl Game {
         if let Some(s) = self.sailor {
             return matches!(s.doing, Aboard::At | Aboard::Deck) && c.shown && self.rod_housed().is_none() && self.vehicles.get(s.slot).and_then(|v| v.as_ref()).and_then(|v| v.boat.as_ref()).is_some_and(|b| b.kind != table::JET);
         }
+        // (sitting on an edge, its legs over it: errand.rs)
+        if let Some(p) = &self.perch { return p.sits() && c.shown; }
         self.possessed < 0 && self.board.is_none() && c.state == State::Animated && !c.swim.on() && !c.crawl && !c.trav.whole() && c.gesture.is_none()
     }
 
@@ -266,7 +280,7 @@ impl Game {
         let Some((slot, at)) = self.rod_housed() else { return };
         self.craft_leave(false);
         if let Some(b) = self.vehicles[slot].as_mut().and_then(|v| v.boat.as_mut()) { b.lash = 0.0; }
-        self.rod.walk = Some((if at.x > 0.15 { 0 } else if at.x > -0.3 { 1 } else { 2 }, 0.0));
+        self.rod.walk = Some((aft_from(at), 0.0));
     }
     /// which way the keys send whoever walks her deck (lib.rs deck_want), before she is stepped
     pub(crate) fn rod_walks(&mut self) {
@@ -277,7 +291,7 @@ impl Game {
         let to = flat(Vector::new(AFT[k][0], 0.0, AFT[k][1]) - feet);
         let near = to.length() < 0.12;
         if near && k + 1 == AFT.len() { self.rod.there = true; return; }
-        self.rod.walk = Some((k + near as usize, t + DT));
+        self.rod.walk = Some((if near { aft_next(k) } else { k }, t + DT));
         self.deck_want = q * to.normalize_or_zero() * 1.4;
     }
 
@@ -311,6 +325,8 @@ impl Game {
             })
         });
         let Some((slot, body, bow, long)) = held else { self.rod.moor = None; return };
+        // (made fast where she lay: her own lines hold her, boat.rs)
+        if let Some(b) = self.vehicles[slot].as_mut().and_then(|v| v.boat.as_mut()).filter(|b| b.berth.is_some()) { b.bale(BALED); self.rod.moor = None; return; }
         let (at, out) = match self.rod.moor {
             Some((i, at, out)) if i == slot => (at, out),
             _ => { let out = self.rod_out_from(bow); self.rod.moor = Some((slot, bow + out * CARRIED, out)); (bow + out * CARRIED, out) }
@@ -338,7 +354,11 @@ impl Game {
     /// a step of it, after everybody is where they are drawn. `held`, `pressed`: the buttons
     pub(crate) fn rod_step(&mut self, held: u32, pressed: u32) {
         let there = std::mem::take(&mut self.rod.there);
-        let asks = pressed & B_ROD != 0 || there;
+        // (asked for while they climb aboard: taken once they stand in her)
+        let boards = self.sailor.is_some_and(|s| matches!(s.doing, Aboard::Walk | Aboard::In | Aboard::Along | Aboard::Sit));
+        let key = pressed & B_ROD != 0;
+        let soon = if boards { self.rod.soon |= key && !self.rod.out(); false } else { std::mem::take(&mut self.rod.soon) && self.sailor.is_some() };
+        let asks = key && !boards || there || soon;
         if self.rod.doing == Doing::Away && self.rod.w <= 0.0 && !asks { return; }
         if asks && !there && self.rod.walk.take().is_some() { return; }
         if asks && !self.rod.out() && self.rod_housed().is_some() { self.rod_goes_aft(); return; }
@@ -543,7 +563,8 @@ impl Game {
         self.rod.pull = pull;
         let gives = if held { DRAG_REELED } else { DRAG };
         if pull > gives { self.rod.out += (pull - gives) / BREAKS * 7.0 * DT; }
-        if held { let by = REELS * (1.0 - pull / (BREAKS * 1.05)).clamp(0.0, 1.0); self.rod.reel(by, 1.4); }
+        // (nothing on the line, the handle goes round twice as fast: a fish that swims at them is kept up with by who winds)
+        if held { let by = REELS * (1.0 - pull / (BREAKS * 1.05)).clamp(0.0, 1.0) * (1.0 + SLACKER * (1.0 - pull).clamp(0.0, 1.0)); self.rod.reel(by, 1.4); }
         self.rod.strain = if pull > BREAKS { self.rod.strain + DT * (0.8 + 7.0 * (pull / BREAKS - 1.0)) } else { (self.rod.strain - DT * 0.8).max(0.0) };
         if self.rod.strain >= 1.0 || far > SPOOL {
             self.rod.bare();
@@ -614,7 +635,9 @@ impl Game {
             f.splash = 0.35 + 0.9 * self.rod.next();
             self.rod_splash(f.at, w.level, 1.2 + 1.6 * f.surge * (1.0 - 0.6 * tired), 0.6 * f.kg.min(6.0), (0.35 * f.long).clamp(0.05, 0.4));
         }
-        let lift = (self.rod.out < LIFTS || (here.is_none_or(|_| deep < 0.4) && self.rod.out < 9.0)) && f.left < 0.3;
+        // (from a deck high over the water there is never so little out while it is in it: as near as it comes)
+        let lifts = LIFTS.max(tip.y - w.level + 1.3);
+        let lift = (self.rod.out < lifts || (here.is_none_or(|_| deep < 0.4) && self.rod.out < 9.0)) && f.left < 0.3;
         self.rod.fish = Some(f);
         if lift { self.rod.out = self.rod.out.min(far); self.rod.go(Doing::Land); self.rod_splash(f.at, w.level, 2.0, 0.6 * f.kg.min(6.0), (0.35 * f.long).clamp(0.05, 0.4)); }
         along * pull
@@ -720,7 +743,7 @@ impl Game {
     pub(crate) fn rod_write(&mut self) {
         let r = &self.rod;
         let o = &mut self.out[ROD_OFF..ROD_OFF + ROD_REC];
-        o[0] = if r.w < 0.35 && !r.out() || r.w < 0.12 { 0.0 } else { r.doing as u32 as f32 };
+        o[0] = if r.shown() { r.doing as u32 as f32 } else { 0.0 };
         if o[0] == 0.0 { return; }
         let (p, q) = (r.at.translation, r.at.rotation);
         o[1..11].copy_from_slice(&[p.x, p.y, p.z, q.x, q.y, q.z, q.w, r.bend[0], r.bend[1], r.crank]);
@@ -798,4 +821,31 @@ impl Game {
 #[cfg(not(target_arch = "wasm32"))]
 impl Game {
     pub fn rod_pose(&self) -> [f32; 9] { let (p, q, b) = (self.rod.at.translation, self.rod.at.rotation, self.rod.bend); [p.x, p.y, p.z, q.x, q.y, q.z, q.w, b[0], b[1]] }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// from wherever one can stand in her wheelhouse or beside it, the way aft is open (walked as the deck is: a step that has no room slides along what is in its way)
+    #[test]
+    fn the_rod_comes_out_of_her_wheelhouse_from_anywhere() {
+        let k = table::kind(table::FISHING_BOAT).unwrap();
+        let (mut n, mut stuck) = (0, vec![]);
+        for i in 0..95 { for j in -40..=40 {
+            let from = Vector::new(-0.5 + i as f32 * 0.03, 0.0, j as f32 * 0.04);
+            if !crate::craft_ride::deck_room(k, from) || !housed(from) { continue; }
+            n += 1;
+            let (mut p, mut a, mut side) = (from, aft_from(from), 1.0);
+            for _ in 0..(6.0 / DT) as usize {
+                let to = flat(Vector::new(AFT[a][0], 0.0, AFT[a][1]) - p);
+                if to.length() < 0.12 { if a + 1 == AFT.len() { a = 99; break; } a = aft_next(a); continue; }
+                (p, side) = crate::craft_ride::deck_step(k, p, to.normalize() * 1.4, side);
+            }
+            if a != 99 { stuck.push((from.x, from.z)); }
+        } }
+        assert!(n > 60, "{n} places");
+        assert!(stuck.is_empty(), "stuck from {} of {n}: {:?}", stuck.len(), &stuck[..stuck.len().min(12)]);
+        // (and where they end up the rod may be out)
+        assert!(!housed(Vector::new(AFT[5][0], 0.0, AFT[5][1])) && crate::craft_ride::deck_room(k, Vector::new(AFT[5][0], 0.0, AFT[5][1])));
+    }
 }
