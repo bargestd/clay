@@ -47,8 +47,8 @@ export class RailPlay {
     // (the panels' code fetched on the way in, so that the first one opens at once)
     if (st !== this.st) { this.st = st; this.y = w[1]; if (st) void import('../ui/screens'); }
     if (st) this.gates(st, w); if ((this.wait -= dt) > 0) return; this.wait = 0.2; this.door = r.doorBy(this.at); this.spot = -1; let say = '';
-    if (this.door >= 0) say = 'F: board the train';
-    else if (st) { const [fx, fy] = this.facing(st), k = st.work.near(w[0], w[1], fx, fy), what = k >= 0 ? st.spots[k].what : -1; if (USES[what]) { this.spot = k; say = `F: ${USES[what]}`; } }
+    if (this.door >= 0) say = '{key:use}: board the train';
+    else if (st) { const [fx, fy] = this.facing(st), k = st.work.near(w[0], w[1], fx, fy), what = k >= 0 ? st.spots[k].what : -1; if (USES[what]) { this.spot = k; say = `{key:use}: ${USES[what]}`; } }
     if (say !== this.told) { this.told = say; if (say) this.h.tell(say, 2.5); }
   }
   /** the way they look, in the station's own axes */
@@ -70,7 +70,7 @@ export class RailPlay {
     if (bits & BTN.camera && this.riding) { const o = this.h.rail()!.outside; o.next(); this.h.tell(SEEN[o.mode] || 'Your seat', 1.5); bits &= ~BTN.camera; }
     if (!(bits & BTN.use)) return bits; const r = this.h.rail(); if (!r) return bits; r.stations.sounds?.wake();
     if (this.riding) { this.off(r); return bits & ~BTN.use; }
-    if (this.door >= 0) { r.outside.to(0); r.aboard = this.door; this.door = -1; this.used = true; this.yaw = this.pitch = 0; this.next = ''; this.nextT = 0; this.told = ''; this.h.tell(this.ticket ? `Aboard, to ${cap(this.ticket)}. The mouse looks round; F gets off at a stop` : 'Aboard. The mouse looks round; F gets off at a stop', 6); return bits & ~BTN.use; }
+    if (this.door >= 0) { r.outside.to(0); r.aboard = this.door; this.door = -1; this.used = true; this.yaw = this.pitch = 0; this.next = ''; this.nextT = 0; this.told = ''; this.h.tell(this.ticket ? `Aboard, to ${cap(this.ticket)}. The mouse looks round; {key:use} gets off at a stop` : 'Aboard. The mouse looks round; {key:use} gets off at a stop', 6); return bits & ~BTN.use; }
     if (this.spot >= 0 && this.st) { this.open(this.st, this.st.spots[this.spot].what); this.told = ''; this.wait = 0.4; return bits & ~BTN.use; }
     return bits;
   }

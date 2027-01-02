@@ -51,7 +51,7 @@ export class MallPlay {
     const fx = Math.sin(this.at[2]), fy = -Math.cos(this.at[2]);   // (the record's turn is about up, from the south)
     const [leaf, open] = core.door_near(p.x, p.y, p.z, fx, fy), ahead = core.shop_at(p.x + fx * 1.2, p.y + fy * 1.2, p.z), d = ahead >= 0 && c.isDown(ahead) ? -1 : leaf /* (behind a shutter: none) */, t = c.shut ? -1 : core.till_near(p.x, p.y, p.z);
     this.near = d >= 0 ? 'door' : (this.button = core.lift_near(p.x, p.y, p.z)) >= 0 ? 'lift' : t >= 0 ? 'till' : ''; this.till = t;
-    const say = this.near === 'door' ? (open ? '' : 'F: open the door') : this.near === 'lift' ? (this.button < GO ? 'F: call the lift' : this.button > GO ? 'F: go up' : 'F: go down') : this.near === 'till' ? 'F: buy something' : '';
+    const say = this.near === 'door' ? (open ? '' : '{key:use}: open the door') : this.near === 'lift' ? (this.button < GO ? '{key:use}: call the lift' : this.button > GO ? '{key:use}: go up' : '{key:use}: go down') : this.near === 'till' ? '{key:use}: buy something' : '';
     if (say !== this.told) { this.told = say; if (say) this.game.tell(say, 2.5); }
   }
 
@@ -61,7 +61,7 @@ export class MallPlay {
     if (!(bits & BTN.use) || !c || !core || !c.player.on) return bits;
     const p = c.player, a = c.alive, loose = a?.loose;
     if (loose?.holding) { loose.letGo(a!.hand); return bits & ~BTN.use; }
-    if (!this.near) { if (!loose?.ready || core.from_in(p.x, p.y) > 0) return bits; void a!.take().then((on) => { if (on) this.game.tell('Click: throw it.  F: put it down', 3); }); return bits & ~BTN.use; }
+    if (!this.near) { if (!loose?.ready || core.from_in(p.x, p.y) > 0) return bits; void a!.take().then((on) => { if (on) this.game.tell('Click: throw it.  {key:use}: put it down', 3); }); return bits & ~BTN.use; }
     if (this.near === 'door') { const [i] = core.door_near(p.x, p.y, p.z, Math.sin(this.at[2]), -Math.cos(this.at[2])); if (i >= 0) core.use_door(i, p.x, p.y); }
     else if (this.near === 'lift') core.lift_press(this.button);
     else this.open(this.till);

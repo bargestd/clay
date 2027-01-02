@@ -10,7 +10,9 @@
 // check of the snapshot's slot and, when a new one is there, a 16 kB copy; then the matrices of what it draws (the
 // dev boxes: up to 128). Allocation: none per frame. Per collision chunk (a few a minute while driving) a message on
 // and a job submitted.
+import './screens';
 import { shaking } from '../camera/shake';
+import { keyText } from './kit/keys';
 import type { ChunkMesh } from '../gen/buildings';
 import * as THREE from 'three';
 import type { GenPool, Job } from '../workers/pool';
@@ -767,7 +769,7 @@ export class GameMode {
       document.body.appendChild(d);
       this.hudEl = d;
     }
-    this.hudEl.textContent = text;
+    this.hudEl.textContent = keyText(text);
     this.hudEl.style.opacity = text ? '1' : '0';
     clearTimeout(this.hudTimer);
     this.hudTimer = window.setTimeout(() => { if (this.hudEl) this.hudEl.style.opacity = '0'; }, seconds * 1000);

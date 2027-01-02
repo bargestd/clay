@@ -8,6 +8,7 @@ import type { Console } from '../../ui/console';
 import type { GameMode } from '../game';
 import { getParam, setParam } from '../params';
 import type { TriggerRec } from './areas';
+import { waiting } from './keys';
 import { savesToo } from './saves';
 import { screenOf } from './screens';
 
@@ -82,7 +83,7 @@ export function wireKit(o: Around): Wired {
     if (playing() && !kit.holding && !kit.under && !up?.open) kit.escape();
   });
   addEventListener('keydown', (e) => {
-    if (up?.open || o.editing()) return;
+    if (up?.open || o.editing() || waiting()) return;
     if (kit.holding) { if (e.code !== 'Escape' || performance.now() - freed > 250) kit.key(e); e.stopPropagation(); return; }
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;

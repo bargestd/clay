@@ -4,6 +4,14 @@
 import * as THREE from 'three';
 import type { TerrainSampler } from '../gen/terrainSampler';
 import type { Bounds } from '../geo/frame';
+import { padInHand } from '../core/pad';
+import { boundPad, defineKeys, isDown, isKey } from '../game/kit/keys';
+
+const FLY = 'Free camera', free = (id: string, label: string, pad: number, ...keys: string[]) => ({ id: `free.${id}`, label, group: FLY, where: 'free', keys, pad });
+defineKeys([free('forward', 'Forward', -1, 'KeyW', 'ArrowUp'), free('back', 'Back', -1, 'KeyS', 'ArrowDown'), free('left', 'Left', -1, 'KeyA', 'ArrowLeft'), free('right', 'Right', -1, 'KeyD', 'ArrowRight'),
+  free('up', 'Up', 7, 'KeyE', 'Space'), free('down', 'Down', 6, 'KeyQ', 'KeyC'), free('fast', 'Faster while held', 10, 'ShiftLeft', 'ShiftRight'), free('quicker', 'Speed up', -1, 'Equal', 'NumpadAdd'), free('slower', 'Speed down', -1, 'Minus', 'NumpadSubtract')], true);
+/** the buttons on the screen by the key each is named after in the page */
+const TOUCH: Record<string, string> = { KeyW: 'free.forward', KeyS: 'free.back', KeyA: 'free.left', KeyD: 'free.right', KeyE: 'free.up', Space: 'free.up', KeyQ: 'free.down', KeyC: 'free.down' };
 
 export interface View { x: number; y: number; z: number; yaw: number; pitch: number }
 
@@ -22,6 +30,8 @@ export class FreeCamera {
   readonly stick = { x: 0, y: 0 };
   readonly velocity = new THREE.Vector3();
   private readonly keys = new Set<string>();
+  /** what the buttons on the screen do, held: the actions, whatever keys those have */
+  private readonly touched = new Set<string>();
   private drag: { id: number; x: number; y: number } | null = null;
   private flight: { from: THREE.Vector3; to: THREE.Vector3; yaw0: number; yaw1: number; pitch0: number; pitch1: number; t: number; dur: number } | null = null;
   private readonly fwd = new THREE.Vector3();
@@ -37,13 +47,25 @@ export class FreeCamera {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'SELECT' || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       this.keys.add(e.code);
-      if (e.code === 'Equal' || e.code === 'NumpadAdd') this.speedScale = Math.min(8, this.speedScale * 1.25);
-      if (e.code === 'Minus' || e.code === 'NumpadSubtract') this.speedScale = Math.max(0.125, this.speedScale / 1.25);
+      if (isKey(e.code, 'free.quicker')) this.speedScale = Math.min(8, this.speedScale * 1.25);
+      if (isKey(e.code, 'free.slower')) this.speedScale = Math.max(0.125, this.speedScale / 1.25);
       this.onKey(e.code, e.shiftKey, e.repeat);
       if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
+    // (no gamepad is asked after until the browser says there is one)
+    addEventListener('gamepadconnected', () => { this.pads = true; });
+  }
+  private pads = false;
+  /** the gamepad's sticks: the left one moves, the right one looks; up, down and faster are its buttons (`free.*`) */
+  private gamepad(s: number, dt: number): void {
+    const p = this.pads && !this.editorKeys ? padInHand() : null;
+    if (!p) return;
+    const ax = (i: number): number => { const v = p.axes[i] ?? 0; return Math.abs(v) < 0.15 ? 0 : (v - Math.sign(v) * 0.15) / 0.85; }, b = (id: string): number => p.buttons[boundPad(id)]?.value ?? 0;
+    const q = this.camera.position, m = b('free.fast') > 0.5 ? s * 5 : s;
+    q.addScaledVector(this.fwd, -ax(1) * m).addScaledVector(this.right, ax(0) * m); q.y += (b('free.up') - b('free.down')) * m;
+    this.yaw -= ax(2) * 2 * dt; this.pitch = Math.max(-1.55, Math.min(1.2, this.pitch - ax(3) * 1.5 * dt));
   }
 
   /** Bind the on-screen touch buttons (data-k = key code, or Boost / Slow toggles). */
@@ -59,8 +81,8 @@ export class FreeCamera {
         });
         return;
       }
-      btn.addEventListener('pointerdown', (e) => { e.preventDefault(); this.keys.add(k); btn.setPointerCapture(e.pointerId); this.flight = null; });
-      const up = () => this.keys.delete(k);
+      btn.addEventListener('pointerdown', (e) => { e.preventDefault(); this.touched.add(TOUCH[k] ?? k); btn.setPointerCapture(e.pointerId); this.flight = null; });
+      const up = () => this.touched.delete(TOUCH[k] ?? k);
       btn.addEventListener('pointerup', up); btn.addEventListener('pointercancel', up); btn.addEventListener('lostpointercapture', up);
     });
   }
@@ -119,13 +141,16 @@ export class FreeCamera {
       this.camera.getWorldDirection(this.fwd);
       this.right.crossVectors(this.fwd, THREE.Object3D.DEFAULT_UP).normalize();
       const s = this.flySpeed * dt;
-      if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) p.addScaledVector(this.fwd, s);
-      if (this.keys.has(this.editorKeys ? 'KeyX' : 'KeyS') || this.keys.has('ArrowDown')) p.addScaledVector(this.fwd, -s);
-      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) p.addScaledVector(this.right, s);
-      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) p.addScaledVector(this.right, -s);
+      // (in the editor they are the editor's: as they came, but for the two it needs itself)
+      const E = this.editorKeys, k = this.keys, on = (id: string, a: string, b: string): boolean => this.touched.has(id) || (E ? k.has(a) || k.has(b) : isDown(k, id));
+      if (on('free.forward', 'KeyW', 'ArrowUp')) p.addScaledVector(this.fwd, s);
+      if (on('free.back', 'KeyX', 'ArrowDown')) p.addScaledVector(this.fwd, -s);
+      if (on('free.right', 'KeyD', 'ArrowRight')) p.addScaledVector(this.right, s);
+      if (on('free.left', 'KeyA', 'ArrowLeft')) p.addScaledVector(this.right, -s);
       if (this.stick.x || this.stick.y) p.addScaledVector(this.fwd, s * this.stick.y).addScaledVector(this.right, s * this.stick.x);
-      if ((!this.editorKeys && this.keys.has('KeyE')) || this.keys.has('Space')) p.y += s;
-      if (this.keys.has('KeyQ') || this.keys.has('KeyC')) p.y -= s;
+      if (on('free.up', 'Space', 'Space')) p.y += s;
+      if (on('free.down', 'KeyQ', 'KeyC')) p.y -= s;
+      this.gamepad(s, dt);
     }
     const L = this.limits;
     p.x = Math.max(L[0], Math.min(L[2], p.x));
@@ -155,7 +180,7 @@ export class FreeCamera {
   waterFloor: ((x: number, y: number) => number) | null = null;
 
   get speedMult(): number {
-    const shift = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.boost;
+    const shift = (this.editorKeys ? this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') : isDown(this.keys, 'free.fast')) || this.boost;
     return (shift ? 5 : 1) * (this.slow ? 0.25 : 1);
   }
 

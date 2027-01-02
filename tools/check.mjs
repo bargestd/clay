@@ -131,6 +131,7 @@ const TABLE = [
   ['stands', 'editor', 'node tools/trade/editcheck.mjs {out} --base={base}', 240],
   ['play', 'game', 'node tools/playcheck.mjs --base={base}', 240, 1],
   ['kit', 'game', 'node tools/kitcheck.mjs --base={base}', 240, 1],
+  ['keys', 'game', 'node tools/game/keyscheck.mjs --base={host}', 60, 1],
   ['camera', 'game', 'node tools/game/cameracheck.mjs --base={host}', 120, 1],
   ['hear', 'game', 'node tools/hearcheck.mjs --url={base}', 240],
   ['playground', 'game', 'node tools/pgcheck.mjs --base={host}', 240],

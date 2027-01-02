@@ -2,6 +2,7 @@
 // left alone: only a pad that was moved or pressed lately shakes, by the browser's own note of when it last changed.
 //
 // Cost: nothing but while something shakes; then the pads are read and the motors told at most twelve times a second.
+import { hearPads, waiting } from '../game/kit/keys';
 import { defineSetting, setting } from '../game/kit/settings';
 
 defineSetting({ key: 'pad.shake', label: 'Gamepad shakes', doc: 'the gamepad shakes with crashes, blasts and hard landings, where the browser and the gamepad can', kind: 'switch', def: 1 });
@@ -27,3 +28,14 @@ export function rumble(strong: number, weak: number): void {
 }
 /** still at once (a menu came up) */
 export function quiet(): void { void on?.reset?.().catch(() => { /* none */ }); on = null; }
+
+/** what is pressed through a menu: up (1), down (2), yes (4), back (8) */
+export function menuPad(): number {
+  // (a button that is waited for, as a new one for something, is not the menu's, and not until it is let go)
+  if (waiting()) { mute = true; hearPads(); return 0; }
+  const p = padInHand(), b = p?.buttons, y = p?.axes[1] ?? 0;
+  const n = b ? +(b[12]?.pressed || y < -0.6) | (+(b[13]?.pressed || y > 0.6) << 1) | (+!!b[0]?.pressed << 2) | (+!!b[1]?.pressed << 3) : 0;
+  if (!n) mute = false;
+  return mute ? 0 : n;
+}
+let mute = false;

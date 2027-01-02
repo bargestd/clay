@@ -20,7 +20,7 @@
 | 2 | Missions | missing | L |
 | 2 | A maker for on-screen panels and menus | **done** | M |
 | 2 | Pause menu and settings | **done** | S |
-| 2 | Changing the keys, and a gamepad that shakes | half | S |
+| 2 | Changing the keys, and a gamepad that shakes | **done** | S |
 | 2 | Subtitles | missing | S |
 | 3 | Named versions of the world, with what changed | missing | M |
 | 3 | A check for broken links between things | missing | S |
@@ -61,7 +61,7 @@ are built since: work kept by itself, the guard against old tabs, and one comman
 | | Feature | Why now |
 |---|---|---|
 | 1 | Camera shake and camera areas, **done** 2 Jan 2027 | Crashes, blasts and hard landings felt; the gamepad shakes with them. Trigger areas now exist, so an area can also set the camera. With a switch in Settings. |
-| 2 | Changing the keys, and a gamepad that shakes | The keys are fixed in `src/game/input.ts`. The Settings panel and the editor's key window are there to build on. |
+| 2 | Changing the keys, and a gamepad that shakes, **done** 2 Jan 2027 | Settings, Keys and buttons: every key and gamepad button can be changed, clashes are named, and prompts show the key as it is. Exported games have it too, with a pause menu. |
 | 3 | Photo mode | Freezing and the free camera exist. Missing: a way in from the pause menu, and saving the picture. |
 | 4 | Choosing the right quality by itself | Today a touch screen gets Low and everything else High. A short test at the first start would choose among all four. |
 | 5 | A check for broken links between things | Tables, panels, areas and graphs now name one another, so a renamed one can break another quietly. A list of what points nowhere. |

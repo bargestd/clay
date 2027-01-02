@@ -1,6 +1,7 @@
 // The driver's seat, the browser's side of it: events in, the camera out. What a key or the mouse does, what is under the pointer and where the eye is are
 // decided in Rust (wasm/accra-train hands.rs; it was all here until 29 Dec 2026). The keys drive from the seat and from outside; the mouse works the desk in
 // the seat: a lever is dragged, a switch turned a step by a click or the wheel, a button is in while it is held.
+import { trainKey } from './keys';
 import * as THREE from 'three';
 import * as K from '../wasm/train/accra_train.js';
 import { floats, type PesaDesk } from './pesaDesk';
@@ -46,12 +47,12 @@ export class CabHands {
   private readonly wheel = (ev: WheelEvent): void => { if (!this.seated) return; ev.preventDefault(); this.core.wheel(this.drive, -Math.sign(ev.deltaY)); };
   private readonly key = (ev: KeyboardEvent): void => {
     const t = ev.target as HTMLElement; if (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
-    const k = this.codes.get(ev.code); if (k === undefined) return;
+    const k = this.codes.get(trainKey(ev.code)); if (k === undefined) return;
     // (taken before the page's own keys: in the game W walks and I takes the phone out)
     ev.preventDefault(); ev.stopImmediatePropagation(); if (ev.repeat) return;
     const does = this.core.key(this.drive, k, true); if (does === DOES.seat) this.asks('seat'); else if (does === DOES.ends) this.asks('ends'); else if (does === DOES.rerail) this.asks('rerail');
   };
-  private readonly unkey = (ev: KeyboardEvent): void => { const k = this.codes.get(ev.code); if (k !== undefined) this.core.key(this.drive, k, false); };
+  private readonly unkey = (ev: KeyboardEvent): void => { const k = this.codes.get(trainKey(ev.code)); if (k !== undefined) this.core.key(this.drive, k, false); };
   private readonly blur = (): void => this.core.blur(this.drive);
 
   /** a frame on: the levers the keys move, then the eye put in the cab (`frame`: the car's place) */

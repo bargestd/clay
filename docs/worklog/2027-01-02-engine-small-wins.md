@@ -26,3 +26,24 @@ Not measured: other machines. High and Ultra are over their gates at this place 
 ```
 
 Not checked: a real gamepad's motors (the check has one of its own), the graph's node in a running game, the jets' shake by eye.
+
+## 2. Keys and buttons the player can change
+
+- `src/game/kit/keys.ts` holds what a game can do, each with its keys and its gamepad button; `src/ui/keys.ts` draws the list in Settings. `src/game/input.ts`,
+  the free camera, jets, trains, the map, the radio and the mall ask for an action by name. Prompts say `{key:use}` and show the key as it is now.
+- The menus are out of `kit/index.ts` and in `kit/menus.ts`, so an exported game has them (Esc, a button at the top left), fetched when first opened.
+  Accra's own panels are in `src/game/screens/index.ts`, and none of them goes into another game's export.
+- Reused: the panels, the settings' store, the key names and the "press the new key" way of the editor's key window (`src/editor/frame/Keymap.tsx`). That window
+  itself was not used: it is React, and knows key chords of an editor, not a gamepad or when a key counts.
+- Checks: `tools/game/keyscheck.mjs` (24), and the menu and a changed key in `tools/host/exportcheck.mjs`. In the city by hand: use on P, the map on J.
+
+```
+Perf: changeable keys
+Scales with: nothing; a table of about 50 rows made again when a key is changed
+Frame: nothing is drawn. Reading the keys once a frame: 0.16 us on all four presets (M3 Pro, Chromium, median of 5 x 100,000)
+Draws / triangles / GPU MB: the same   Worker: none
+Per preset: the same on all four, so no Quality field; the list is only there while it is open
+Not measured: the same read before the change; a whole-frame A/B (0.16 us cannot show in one)
+```
+
+Not checked: a real gamepad (the check has one of its own), keyboards that are not laid out as QWERTY. Still fixed: the train's help table (`src/rail/cab.ts`).

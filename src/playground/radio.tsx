@@ -4,6 +4,7 @@
 // page in place of the map's worker, at the preset's rates and only when it would.
 //   ?q=<preset>   &tones=1  stations made of test tones (radioTones.ts: the game has no songs yet)   &design=H1   &ui=0  the pictures alone   &night=1
 // window.__radio: { radio, library, state, set(o), tick(s), design(id), show(panel), level(), pass(kind), map }
+import '../game/screens';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowLeft, ChevronLeft, ChevronRight, Music, Power, Radio as RadioIcon, Volume1, Volume2 } from 'lucide-react';

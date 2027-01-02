@@ -1,5 +1,7 @@
 // What the player sees at a pump and in a workshop's bay: the pump's reading, the workshop's panel with its paints, and the covered moment while it is done. Page elements alone, made the first
 // time each is wanted; the numbers are src/services/play.ts's. Cost: nothing while none shows; a reading is written only where a figure of it is another.
+import '../game/screens';
+import { nameOf as keyOf } from '../game/kit/keys';
 import './services.css';
 import { dress } from '../ui/screens';
 import { menuSays } from '../sound/menu';
@@ -22,7 +24,7 @@ export class PumpPanel {
   show(o: { place: string; what: string; n: number | null; unit: string; share: number; say: string; cap: boolean }): void {
     if (!this.el) { this.make(); void this.el!.offsetWidth; }
     this.put('place', o.place); this.put('what', o.what); this.put('n', o.n === null ? '' : o.n.toFixed(1)); this.put('unit', o.unit); this.put('pc', o.share >= 0 ? `${Math.round(o.share * 100)}%` : ''); this.put('say', o.say);
-    this.read.hidden = o.n === null; this.tank.hidden = o.share < 0; this.cap.hidden = !o.cap; if (o.share >= 0) { this.bar.style.transform = `scaleX(${o.share.toFixed(3)})`; this.tank.className = `svc-tank ${o.share > 0.995 ? 'full' : o.share < 0.15 ? 'low' : ''}`; }
+    this.read.hidden = o.n === null; this.tank.hidden = o.share < 0; this.cap.hidden = !o.cap; if (o.cap) this.cap.textContent = [...new Set([keyOf('horn'), keyOf('lid')])].join(' or '); if (o.share >= 0) { this.bar.style.transform = `scaleX(${o.share.toFixed(3)})`; this.tank.className = `svc-tank ${o.share > 0.995 ? 'full' : o.share < 0.15 ? 'low' : ''}`; }
     this.el!.classList.remove('off');
   }
   hide(): void { this.el?.classList.add('off'); }

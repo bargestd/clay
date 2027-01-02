@@ -109,7 +109,7 @@ export class Angling {
   said(m: Said): void {
     this.last = m;
     switch (m.what) {
-      case 1: void this.make(); this.none = 0; this.tell('Hold the left mouse button and let go to cast. Y puts the rod away', 5); break;
+      case 1: void this.make(); this.none = 0; this.tell('Hold the left mouse button and let go to cast. {key:rod} puts the rod away', 5); break;
       case 4: void this.asked(m.x, m.y, m.z); break;
       case 5: this.tell('Something is at the bait: wait for it', 1.4); break;
       case 6: this.tell('It has taken it: strike!', 1.6); break;

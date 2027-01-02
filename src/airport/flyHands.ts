@@ -1,5 +1,7 @@
 // The mouse and the keys on a jet one is in: shared by the jet's own page and the terminal's. On foot the mouse looks (locked after a click); in the seat it points: a control under it is taken by a press and a
 // drag, turned by the wheel, and anywhere else a drag looks round. What each does is decided in Rust (wasm/accra-flight hands.rs).
+import { isKey } from '../game/kit/keys';
+import { jetKey } from './keys';
 import type { Flying } from './fly';
 
 /** only words being typed keep the keys: a list or a slider that was touched last must not swallow E or W */
@@ -12,13 +14,14 @@ export function flyHands(canvas: HTMLCanvasElement, get: () => Flying | null, o:
   addEventListener('keydown', (e) => {
     if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return; const f = on(); if (!f) return;
     // (M is the city's map's: the page's own, and the stick let go of while one looks at it)
-    if (first && e.code === 'KeyM') { f.let(); return; }
+    if (first && isKey(e.code, 'map')) { f.let(); return; }
+    const code = jetKey(e.code);
     if (first) e.stopImmediatePropagation();
-    if (e.code === 'Enter') { if (!e.repeat && !(e.target as HTMLElement).closest('button')) { o.enter(); e.preventDefault(); } return; }
+    if (code === 'Enter') { if (!e.repeat && !(e.target as HTMLElement).closest('button')) { o.enter(); e.preventDefault(); } return; }
     if (e.code === 'Escape') { if (!f.walking) o.escape(); else if (!document.pointerLockElement) f.let(); return; }
-    if (!(e.repeat && /Key[EGFVZ]/.test(e.code)) && f.key(e.code, true, e.shiftKey)) { e.preventDefault(); if (!f.walking && document.pointerLockElement === canvas) document.exitPointerLock(); }
+    if (!(e.repeat && /Key[EGFVZ]/.test(code)) && f.key(code, true, e.shiftKey)) { e.preventDefault(); if (!f.walking && document.pointerLockElement === canvas) document.exitPointerLock(); }
   }, first);
-  addEventListener('keyup', (e) => { on()?.key(e.code, false, e.shiftKey); }); addEventListener('blur', () => { on()?.let(); });
+  addEventListener('keyup', (e) => { on()?.key(jetKey(e.code), false, e.shiftKey); }); addEventListener('blur', () => { on()?.let(); });
   const place = (f: Flying, e: PointerEvent | WheelEvent): number => { const r = canvas.getBoundingClientRect(); return f.point(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2, r.width / r.height); };
   canvas.addEventListener('pointerdown', (e) => { const f = on(); if (!f || f.walking || e.button) return; place(f, e); if (f.grab()) canvas.style.cursor = 'grabbing'; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener('pointermove', (e) => {

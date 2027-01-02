@@ -1,5 +1,7 @@
 // What the driver of a train in the city is shown, and how they get in and out (src/rail/city.ts): F beside a train that stands, or flying low by one, takes its desk; F again leaves it.
 // Everything else is the desk's own (src/rail/cab.ts KEYS). Written ten times a second while a train is driven; else one look round four times a second.
+import './keys';
+import { isKey, keyText } from '../game/kit/keys';
 import * as THREE from 'three';
 import './cabHud.css';
 import type { CityRail } from './city';
@@ -21,9 +23,9 @@ export class CabHud {
     this.row.innerHTML = '<div class="cab-kmh"><b></b><span></span></div><div class="cab-lever"><span></span><i><u></u></i></div><div class="cab-next"><span></span><b></b></div>';
     this.cells = Array.from(this.row.querySelectorAll<HTMLElement>('b,span,u'));
     const button = (label: string, go: () => void): void => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = () => { go(); b.blur(); }; this.row.append(b); };
-    button('View (C)', () => h.rail()?.nextView()); button('Other end (B)', () => h.rail()?.ends()); button('Get out (F)', () => void this.go());
+    button('View', () => h.rail()?.nextView()); button('Other end', () => h.rail()?.ends()); button('Get out', () => void this.go());
     this.root.append(this.say, this.row); h.over.append(this.root);
-    addEventListener('keydown', (e) => { if (e.code !== 'KeyF' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || h.busy() || (e.target as HTMLElement | null)?.closest?.('input,textarea,select,[contenteditable]')) return; if ((this.near < 0 || h.taken?.()) && !h.rail()?.hands) return; e.preventDefault(); e.stopImmediatePropagation(); void this.go(); }, true);
+    addEventListener('keydown', (e) => { if (!isKey(e.code, 'use') || e.repeat || e.metaKey || e.ctrlKey || e.altKey || h.busy() || (e.target as HTMLElement | null)?.closest?.('input,textarea,select,[contenteditable]')) return; if ((this.near < 0 || h.taken?.()) && !h.rail()?.hands) return; e.preventDefault(); e.stopImmediatePropagation(); void this.go(); }, true);
   }
   /** in, or out */
   async go(): Promise<void> {
@@ -33,7 +35,7 @@ export class CabHud {
       const x = q.x + Math.sin(a) * side, z = q.z + Math.cos(a) * side; this.h.free(true); this.seat = false; this.h.camera.fov = 60; this.h.camera.updateProjectionMatrix();
       if (this.walked) this.h.down(x, q.y + 1.2, z, (s.heading * Math.PI) / 180); else { this.h.camera.position.set(q.x + Math.sin(a) * 16, q.y + 4, q.z + Math.cos(a) * 16); this.h.camera.lookAt(q); } return;
     }
-    if (this.near < 0) return; this.walked = this.h.walker(this.at); if (await r.take(this.near)) { if (this.walked) r.aboard = r.driven; } else return; r.say('W or \u2191 goes, S or \u2193 stops. F gets out', 6);
+    if (this.near < 0) return; this.walked = this.h.walker(this.at); if (await r.take(this.near)) { if (this.walked) r.aboard = r.driven; } else return; r.say(keyText('{key:train.go} goes, {key:train.stop} stops. {key:use} gets out'), 6);
   }
   /** after the railway has moved */
   update(dt: number): void {
@@ -43,7 +45,7 @@ export class CabHud {
       const b = T.block, c = this.cells, pc = Math.round(Math.abs(T.power) * 100), stop = b[OUT.toStop]; said = T.hint; c[0].textContent = b[OUT.kmh].toFixed(0); c[1].textContent = `km/h\nlimit ${b[OUT.limit]}`;
       c[2].textContent = T.power > 0.04 ? `${T.reverse ? 'Back' : 'Power'} ${pc} %` : T.power < -0.04 ? `Brake ${pc} %` : 'Rolling'; const u = c[3].style; u.width = `${pc / 2}%`; u.left = T.power >= 0 ? '50%' : `${50 - pc / 2}%`; u.background = T.power >= 0 ? '#6fcf7a' : '#e8834a';
       c[4].textContent = T.next || 'End of the line'; c[5].textContent = T.next && stop < 9e4 ? (stop > 995 ? `${(stop / 1000).toFixed(1)} km` : `${stop.toFixed(0)} m`) : '';
-    } else { const on = this.h.walker(this.at), eye = on ? this.at : this.h.camera.position, k = this.h.busy() || this.h.taken?.() ? -1 : r.within(eye, on ? 4.5 : 14); this.near = k >= 0 && Math.abs(r.trains[k].v) < 0.6 ? k : -1; said = this.near >= 0 ? 'F: drive the train' : r.said; }
+    } else { const on = this.h.walker(this.at), eye = on ? this.at : this.h.camera.position, k = this.h.busy() || this.h.taken?.() ? -1 : r.within(eye, on ? 4.5 : 14); this.near = k >= 0 && Math.abs(r.trains[k].v) < 0.6 ? k : -1; said = this.near >= 0 ? keyText('{key:use}: drive the train') : r.said; }
     if (this.row.hidden !== !T) this.row.hidden = !T; if (said !== this.wasSaid) this.say.textContent = this.wasSaid = said;
   }
 }

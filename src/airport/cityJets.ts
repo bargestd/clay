@@ -213,7 +213,7 @@ export class CityJets {
   private ask(dt: number): void {
     if ((this.wait -= dt) > 0) return; this.wait = 0.1; this.by = -1; if (!this.h.walker(this.at)) return; const p = this.at;
     for (let k = 0; k < this.stood.length; k++) { if (this.stood[k].hidden) continue; const [x, y] = this.spot(this.stood[k], FOOT_AT[0], FOOT_AT[1]); if (Math.hypot(p.x - x, p.y - y) < REACH && Math.abs(p.z - this.stood[k].z) < 4) this.by = k; }
-    if (this.by !== this.said) { this.said = this.by; if (this.by >= 0) this.h.tell('F: board the jet', 3); }
+    if (this.by !== this.said) { this.said = this.by; if (this.by >= 0) this.h.tell('{key:use}: board the jet', 3); }
   }
   /** the jets near the player as what carries and what is solid (wasm/accra-phys train.rs: two boxes, here the body before its middle and behind); null: as they were */
   solid(now = false): { r: Float64Array; aboard: number } | null {

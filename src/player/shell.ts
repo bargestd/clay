@@ -17,6 +17,19 @@ export function opened(): void {
 /** it will not start: no bar that looks as if it might */
 export function failed(): void { document.querySelector<HTMLElement>('#loading [role=progressbar]')?.setAttribute('hidden', ''); }
 
+/** the menu's button, and Esc: `go` opens it */
+export function menuButton(go: () => void): void {
+  const b = by('menu'); b.hidden = false; resting(b);
+  b.addEventListener('click', () => { b.blur(); go(); });
+  addEventListener('keydown', (e) => { if (e.code === 'Escape' && !e.repeat && !e.defaultPrevented) go(); });
+}
+/** a button over the picture goes while the mouse rests, so it is not in the picture */
+function resting(b: HTMLElement): void {
+  let rest = 0;
+  const wake = (): void => { b.classList.remove('still'); clearTimeout(rest); rest = window.setTimeout(() => b.classList.add('still'), 2500); };
+  addEventListener('pointermove', wake, { passive: true }); addEventListener('pointerdown', wake, { passive: true }); wake();
+}
+
 export function fullScreen(): void {
   const b = by('full') as HTMLButtonElement;
   // (an iPhone's browser has none: there the game is put on the Home Screen, and opens without the browser's bars)
@@ -27,10 +40,7 @@ export function fullScreen(): void {
     const on = !!document.fullscreenElement, what = on ? 'Leave full screen' : 'Full screen';
     b.classList.toggle('on', on); b.setAttribute('aria-label', what); b.title = what;
   });
-  // (it goes while the mouse rests, so it is not in the picture)
-  let rest = 0;
-  const wake = (): void => { b.classList.remove('still'); clearTimeout(rest); rest = window.setTimeout(() => b.classList.add('still'), 2500); };
-  addEventListener('pointermove', wake, { passive: true }); addEventListener('pointerdown', wake, { passive: true }); wake();
+  resting(b);
 }
 
 /** the stick and its buttons, from the first finger on (or at once where fingers are all there is). A finger on the picture then looks round */

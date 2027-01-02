@@ -6,7 +6,7 @@
 // What a part shows can change as the game runs: {name} in a text, and a bar's `bind`, take the value a graph gave that
 // name ("Set panel text", "Set panel number"), or one the engine gives (LIVE). A slider, switch or choice sets a player's
 // setting ("set:volume.effects", ./settings.ts) or one of the game's values ("value:wind.speed", ../params.ts).
-export type PartKind = 'box' | 'text' | 'button' | 'bar' | 'slider' | 'switch' | 'choice' | 'image' | 'line' | 'space' | 'saves' | 'page';
+export type PartKind = 'box' | 'text' | 'button' | 'bar' | 'slider' | 'switch' | 'choice' | 'image' | 'line' | 'space' | 'saves' | 'page' | 'keys';
 export interface Part {
   kind: PartKind;
   /** a button's or a part's name, for the graphs */
@@ -47,10 +47,9 @@ export interface ScreenFile {
 /** how every panel of the game looks: src/game/screens/theme.json */
 export interface Theme { font: string; ink: string; panel: string; soft: string; accent: string; onAccent: string; round: number; text: number; outline: string }
 
-const files = import.meta.glob<ScreenFile>('../screens/*.screen.json', { eager: true, import: 'default' });
-const themes = import.meta.glob<Theme>('../screens/theme.json', { eager: true, import: 'default' });
 export const THEME0: Theme = { font: 'Inter, system-ui, sans-serif', ink: '#ffffff', panel: '#101317e0', soft: '#ffffff14', accent: '#ffc83d', onAccent: '#17130a', round: 10, text: 16, outline: '#ffffff1f' };
-let now = Object.values(files), theme: Theme = { ...THEME0, ...Object.values(themes)[0] };
+/** (a game says what it has: src/game/screens/index.ts, and src/player/menu.ts for an exported one) */
+let now: ScreenFile[] = [], theme: Theme = THEME0;
 const subs = new Set<() => void>();
 export const screens = (): readonly ScreenFile[] => now;
 export const screenOf = (id: string): ScreenFile | undefined => now.find((s) => s.screen === id);
@@ -80,6 +79,7 @@ export const KINDS: Record<PartKind, { name: string; icon: string; made: Part }>
   line: { name: 'Line', icon: 'sc.line', made: { kind: 'line' } },
   space: { name: 'Space', icon: 'sc.space', made: { kind: 'space', h: 12 } },
   saves: { name: 'Saved games', icon: 'save', made: { kind: 'saves', action: 'load:', h: 260 } },
+  keys: { name: 'Keys and buttons', icon: 'sc.switch', made: { kind: 'keys', w: 600, h: 420 } },
   page: { name: 'Page of text', icon: 'text', made: { kind: 'page', src: '', text: 'Text', w: 560, h: 360 } },
 };
 

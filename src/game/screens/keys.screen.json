@@ -1,0 +1,16 @@
+{
+  "screen": "keys",
+  "title": "Keys and buttons",
+  "doc": "What each key and gamepad button does, for the player to change.",
+  "at": "middle",
+  "hold": true,
+  "esc": true,
+  "dim": 0.7,
+  "parts": [
+    { "kind": "box", "way": "down", "gap": 8, "pad": 20, "w": 680, "fill": "panel", "parts": [
+      { "kind": "text", "text": "Keys and buttons", "size": "big", "bold": true },
+      { "kind": "keys", "h": 540 },
+      { "kind": "button", "name": "back", "text": "Back", "action": "close" }
+    ] }
+  ]
+}

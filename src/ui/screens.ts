@@ -8,6 +8,8 @@ import type { Part, ScreenFile, Theme } from '../game/kit/screens';
 import { getParam, setParam } from '../game/params';
 import { PARAM_BY_KEY } from '../game/graph/params';
 import { setSetting, setting, settingOf } from '../game/kit/settings';
+import { keyText } from '../game/kit/keys';
+import { keyList } from './keys';
 import { slotName, type SaveFile } from '../game/kit/saves';
 import { heard } from '../sound/menu';
 
@@ -53,7 +55,7 @@ export function drawScreen(s: ScreenFile, t: Theme, env: Env): Drawn {
     let e: HTMLElement;
     const text = (host: HTMLElement): void => {
       const src = p.text ?? '';
-      if (src.includes('{')) watch(() => src.replace(/\{([\w.]+)\}/g, (_, n: string) => say(env.value(n))), (v) => { host.textContent = v; }); else host.textContent = src;
+      if (src.includes('{')) watch(() => keyText(src).replace(/\{([\w.]+)\}/g, (_, n: string) => say(env.value(n))), (v) => { host.textContent = v; }); else host.textContent = src;
     };
     switch (p.kind) {
       case 'box': {
@@ -108,6 +110,7 @@ export function drawScreen(s: ScreenFile, t: Theme, env: Env): Drawn {
         }).catch(none);
         break;
       }
+      case 'keys': { const k = keyList(); e = k.el; live.push(k.refresh); break; }
       case 'line': e = mk('hr', 'gs-line'); break;
       case 'space': e = mk('div', ''); break;
       case 'saves': {
@@ -138,7 +141,7 @@ export function drawScreen(s: ScreenFile, t: Theme, env: Env): Drawn {
       default: e = mk('div', `gs-text gs-${p.size ?? 'text'} ${p.bold ? 'gs-bold' : ''} ${p.quiet ? 'gs-quiet' : ''}`); text(e);
     }
     if (p.w) e.style.width = `${p.w}px`;
-    if (p.h) e.style[p.kind === 'saves' || p.kind === 'page' ? 'maxHeight' : 'height'] = `${p.h}px`;
+    if (p.h) e.style[p.kind === 'saves' || p.kind === 'page' || p.kind === 'keys' ? 'maxHeight' : 'height'] = `${p.h}px`;
     if (p.when) watch(() => on(env.value(p.when!)), (v) => { e.hidden = !v; });
     at.set(id, e); e.dataset.part = id;
     return e;

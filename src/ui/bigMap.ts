@@ -6,6 +6,7 @@
 // straight to it, as Enter does (Kobina, 1 Jan 2027): who goes, and how, is the page's (src/main.ts). While it is open
 // the page's and the game's keys are held back and the view behind it is not drawn (src/main.ts). Shut, its canvas is
 // emptied and its tiles go back to the minimap's bound: it costs nothing until it is opened again.
+import { isKey, nameOf } from '../game/kit/keys';
 import { memory } from '../stream/memory';
 import { BIG_MPP, TILE, bigTileCap, type MinimapRequest } from './minimapWire';
 import { waypoint } from './waypoint';
@@ -24,6 +25,8 @@ export class BigMap {
   readonly el: HTMLDivElement;
   private readonly cv: HTMLCanvasElement;
   private readonly left: HTMLSpanElement;
+  /** the key that shuts it, as it is now */
+  private readonly key: HTMLElement;
   private readonly bar: HTMLElement;
   private readonly barText: HTMLElement;
   private handed = false;
@@ -51,11 +54,12 @@ export class BigMap {
     el.hidden = true;
     el.innerHTML = `<canvas aria-label="Map: click to set the waypoint"></canvas><div class="bm-bar"><span class="bm-left"></span>`
       + `<span class="bm-scale"><i></i><b></b></span><span class="bm-keys">Click: set the waypoint · Enter: go straight there · Right-click: clear it · `
-      + `Drag: move · Wheel: zoom · M or Esc: close</span></div>`;   // (the map's credit is behind the pause menu's Credits: Kobina, 2 Jan 2027, "it's noisy")
+      + `Drag: move · Wheel: zoom · <span></span> or Esc: close</span></div>`;   // (the map's credit is behind the pause menu's Credits: Kobina, 2 Jan 2027, "it's noisy")
     document.body.appendChild(el);
     this.el = el;
     this.cv = el.querySelector('canvas')!;
     this.left = el.querySelector('.bm-left')!;
+    this.key = el.querySelector('.bm-keys span')!;
     this.bar = el.querySelector('.bm-scale i')!;
     this.barText = el.querySelector('.bm-scale b')!;
     const tip = this.tip = document.createElement('div'); tip.hidden = true; tip.setAttribute('role', 'tooltip');
@@ -200,6 +204,7 @@ export class BigMap {
   private tell(): void {
     if (!this.open) return;
     this.stand();
+    this.key.textContent = nameOf('map');
     const w = waypoint.get(), r = waypoint.route;
     const far = (m: number) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`);
     this.left.textContent = !w ? 'No waypoint' : !r ? `${w.name ?? 'Waypoint'}: finding the way…`
@@ -209,7 +214,7 @@ export class BigMap {
   /** while open: M and Escape shut it, Enter goes to the waypoint, + and - zoom, the arrows move it; no other key reaches the page or the game */
   private onKey(e: KeyboardEvent): void {
     const r = this.cv.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, step = 120 * this.mpp;
-    if (e.code === 'KeyM' || e.code === 'Escape') { if (!e.repeat) this.hide(); }
+    if (isKey(e.code, 'map') || e.code === 'Escape') { if (!e.repeat) this.hide(); }
     else if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (!e.repeat) void this.take(); }
     else if (e.key === '+' || e.key === '=') this.zoom(1 / 1.5, cx, cy);
     else if (e.key === '-' || e.key === '_') this.zoom(1.5, cx, cy);

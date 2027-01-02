@@ -21,6 +21,7 @@ A new game calls `wireKit` once (`src/game/kit/wire.ts`; `src/main.ts` shows it)
 | Pause menu and settings | ＋ ▸ Panels ▸ Paused, Settings | as any panel | `defineSetting(…)`, `onSetting(key, f)` |
 | Command line | ` while playing | | `command({name, args, help, run})` |
 | Camera shake, and areas that set the camera | a trigger area's Properties ▸ The camera in it | Shake the camera | `kit.shake(0 .. 1, where?)`; in a script `this.world.shake(0 .. 1)` |
+| Keys and buttons the player can change | ＋ ▸ Panels ▸ a part **Keys and buttons** | `{key:use}` in any text | `defineKeys([…])`, `isDown(keys, id)`, `keyText('{key:use}: get in')` |
 | Sound behind walls | | | `Quality.hearing` |
 
 ## 1. Saved games
@@ -113,6 +114,22 @@ Ultra, 0 for off. Street cars' engines are dulled only by how shut in the ear is
   rest needs somebody to follow.
 - `Quality.cameraShake` is how strong it is, 1 on every preset; 0 and none of it is fetched.
 
+## 13. Keys and buttons the player can change
+
+**In Settings** of every game, exported ones too: Keys and buttons. Press one, then the new key, mouse button or gamepad button. What is on it
+already at the same moment is named, to swap or to leave; Delete takes a key away, Esc leaves it as it was, and one button puts all back.
+
+- **Say what your game does**, once, where its code starts (`src/game/kit/keys.ts`):
+  `defineKeys([{ id: 'jump', label: 'Jump', group: 'On foot', where: 'foot', keys: ['Space'], pad: 0 }])`. It is then in the list. Keys are by their
+  place on the board (`KeyW`), two at most; `pad` is the button's number. `where` says when it can be done: two things clash only where they share a word.
+- **Ask for it by name**: `isDown(held, 'jump')` with the keys that are down, `isKey(e.code, 'jump')` for one just pressed, `boundPad('jump')` for the button.
+  Code written for fixed keys keeps them: what was pressed goes through `asKey(e.code, 'jet')` once, and comes out as the key it knows.
+- **Name it on the screen**: `{key:jump}` in a panel's text or a line said in play becomes the key as it is now, or the button while a gamepad is played with.
+- **The list itself** is a part for any panel (`keys`); Accra's is `src/game/screens/keys.screen.json`, an exported game's `src/player/screens/keys.screen.json`.
+- Esc, F5, F11 and F12 stay the browser's. Kept in the player's browser (`clay.keys`).
+
+**An exported game has a pause menu** since then: Esc, or the button at the top left. Its panels are in `src/player/screens`, fetched the first time.
+
 ## What it costs
 
 Nothing in the frame for any piece that is not in use. Areas: a look ten times a second, none with no areas. Shapes and watching: only while
@@ -121,4 +138,5 @@ switched on. Camera: 27 KB fetched once; under 0.01 ms a frame while it shakes, 
 ## Checks
 
 `node tools/kitcheck.mjs` (the kit in a playground), `node tools/playcheck.mjs` (playing from the editor in the city),
-`node tools/editor/enginecheck.mjs` (the windows), `node tools/game/cameracheck.mjs` (the camera). Each about a minute or less, against the dev server.
+`node tools/editor/enginecheck.mjs` (the windows), `node tools/game/cameracheck.mjs` (the camera), `node tools/game/keyscheck.mjs`
+(the keys). Each about a minute or less, against the dev server.

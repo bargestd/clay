@@ -166,7 +166,6 @@
   "src/editor/ui/VehiclesLibrary.tsx": 3,
   "src/editor/ui/look/preview.ts": 2,
   "src/editor/ui/panel/Panel.tsx": 2,
-  "src/game/kit/index.ts": 1,
   "src/human/pictures.ts": 2,
   "src/human/spawn.ts": 2,
   "src/main.ts": 2,

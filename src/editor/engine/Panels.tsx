@@ -2,6 +2,7 @@
 // draws them (src/ui/screens.ts, the same code), on the screens it is played on. A part is picked in the picture or in the
 // list of parts, and dragged there. The running game has each change at once; Save writes src/game/screens/<id>.screen.json,
 // and the look every panel shares goes into theme.json.
+import '../../game/screens';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Icon } from '@sculptor/ui/icons';
 import { useEditor } from '@sculptor/state/store';

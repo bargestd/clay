@@ -114,6 +114,17 @@ try {
   check(seen.turned > 0.3 && seen.turned < 12, `a script shakes the picture (${seen.turned.toFixed(2)} degrees)`);
   await g.evaluate(() => window.__clay.camera.camera.position.set(3, 5, 16));
   await wait(1500); await shot(g, '4-game');
+  // (its menus: Esc stands it still, a key is changed in its settings and flies, and the game goes on)
+  await g.keyboard.press('Escape'); await g.getByText('Paused').waitFor(); await wait(200); await shot(g, '4-paused');
+  const still = await turn(); await wait(500); check(still === await turn(), 'Esc: paused, and the thing stands still');
+  await g.getByRole('button', { name: 'Settings' }).click(); await g.getByRole('button', { name: 'Keys and buttons' }).click(); await wait(200); await shot(g, '4-keys');
+  check(!/Kick|Horn|train|jet/i.test(await g.locator('.gs-keylist').innerText()), 'its keys are its own: nothing of another game');
+  await g.locator('[data-key="free.forward:0"]').click(); await g.keyboard.press('t'); check(await g.locator('[data-key="free.forward:0"]').innerText() === 'T', 'a key is changed');
+  for (let k = 0; k < 3; k++) await g.keyboard.press('Escape');
+  check(!(await g.locator('.gs-hold').count()) && await until(async () => still !== await turn()), 'Esc back out, and it goes on');
+  const z = () => g.evaluate(() => window.__clay.camera.camera.position.z), fly = async (k) => { const a = await z(); await g.keyboard.down(k); await wait(300); await g.keyboard.up(k); return a - await z(); };
+  const [t, w0] = [await fly('t'), await fly('w')]; check(t > 0.3 && Math.abs(w0) < 0.01, `the new key flies forward and the old one does not (${t.toFixed(2)}, ${w0.toFixed(2)})`);
+  await g.evaluate(() => window.__clay.camera.camera.position.set(3, 5, 16));
   // (it is drawn: not one colour)
   const { data } = await g.evaluate(async (png) => { const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob()), c = new OffscreenCanvas(64, 64).getContext('2d'); c.drawImage(i, 0, 0, 64, 64); return { data: [...c.getImageData(0, 0, 64, 64).data] }; }, (await g.screenshot()).toString('base64'));
   check(new Set(data.map((v, i) => (i % 4 === 0 ? v >> 4 : -1))).size > 5, 'something is drawn');

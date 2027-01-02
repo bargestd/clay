@@ -20,7 +20,8 @@ import { Run } from '../script/run';
 import { stageOn } from '../script/stage';
 import { measureView, viewRect } from '../ui/viewport';
 import { canvasFor, flatGround, floorOf, frameOf, packsIn, plainUniforms, projectScene } from './scene';
-import { failed, fullScreen, opened, step, touch } from './shell';
+import { frozen } from '../core/freeze';
+import { failed, fullScreen, menuButton, opened, step, touch } from './shell';
 import './player.css';
 
 const line = document.getElementById('said')!;
@@ -67,6 +68,9 @@ async function start(): Promise<void> {
   const cam = new FreeCamera(camera, terrain, frame.ring);
   const nav = new MouseNav(cam, canvas, { pick: (_: THREE.PerspectiveCamera, x: number, y: number) => pick(x, y) } as Picker, terrain);
   fullScreen(); touch(cam, nav);
+  // (Esc or its button: paused, the settings, the keys: ./menu.ts, fetched then)
+  let menus: Promise<import('../game/kit/menus').Menus> | null = null;
+  menuButton(() => void (menus ??= import('./menu').then((m) => m.menus({ over: document.body, hold: (on) => { cam.enabled = nav.enabled = !on; } }))).then((m) => m.escape()));
   cam.set(file.start ?? cam.viewOf(0, 0, 20, 25, 60));
 
   // (things are drawn by code of their own, fetched where there are any, or a script to move them)
@@ -94,10 +98,12 @@ async function start(): Promise<void> {
     const now = performance.now(), dt = Math.min((now - last) / 1000, 0.1);
     last = now;
     cam.update(dt);
-    run?.frame(dt);
+    // (behind a menu the game stands still)
+    const went = frozen() ? 0 : dt;
+    if (went) run?.frame(dt);
     seen.frame(dt);
     if (placed && (tick++ & 7) === 0) placed.update(camera.position);
-    w.frame(dt);
+    w.frame(went);
     renderer.clear();
     w.draw();
     // (the first one is seen as the second begins)

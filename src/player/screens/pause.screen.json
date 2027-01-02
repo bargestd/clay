@@ -1,0 +1,17 @@
+{
+  "screen": "pause",
+  "title": "Paused",
+  "at": "left",
+  "away": 56,
+  "hold": true,
+  "esc": true,
+  "dim": 0.55,
+  "parts": [
+    { "kind": "box", "way": "down", "gap": 6, "w": 260, "parts": [
+      { "kind": "text", "text": "Paused", "size": "title" },
+      { "kind": "space", "h": 14 },
+      { "kind": "button", "name": "resume", "text": "Play on", "action": "resume" },
+      { "kind": "button", "name": "settings", "text": "Settings", "action": "open:settings" }
+    ] }
+  ]
+}

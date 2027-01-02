@@ -23,6 +23,7 @@
       { "kind": "switch", "bind": "set:look.flip" },
       { "kind": "switch", "bind": "set:camera.shake" },
       { "kind": "switch", "bind": "set:pad.shake" },
+      { "kind": "button", "name": "keys", "text": "Keys and buttons", "action": "open:keys" },
       { "kind": "line" },
       { "kind": "text", "text": "Picture and saving", "size": "small", "quiet": true },
       { "kind": "choice", "bind": "set:picture.quality", "text": "Quality (loads the game again)" },

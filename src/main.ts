@@ -127,6 +127,9 @@ import { Touchers } from './shore/touch';
 import { Waders } from './render/shore/waders';
 import { Sky } from './render/sky';
 import { shaking } from './camera/shake';
+import { defineKeys, isKey, taken } from './game/kit/keys';
+import './airport/keys';
+import './rail/keys';
 import { FreeCamera, type View } from './camera/freecam';
 import { MouseNav } from './camera/mouseNav';
 import { GameMode } from './game/game';
@@ -1469,24 +1472,32 @@ async function main(): Promise<void> {
   let barInPlay = navigator.webdriver;
   const setBar = (on: boolean): void => { barInPlay = on; document.body.classList.toggle('overlays', on); };
   setBar(barInPlay);
+  defineKeys([
+    { id: 'map', label: 'Map', group: 'Anywhere', where: 'all', keys: ['KeyM'] }, { id: 'waypoint', label: 'Mark a place to go to', group: 'Anywhere', where: 'all', keys: ['KeyK'] },
+    { id: 'radio.next', label: 'Next station (with Shift: louder)', group: 'Driving', where: 'drive', keys: ['Period'] }, { id: 'radio.back', label: 'Station before (with Shift: softer)', group: 'Driving', where: 'drive', keys: ['Comma'] },
+    { id: 'radio.off', label: 'Radio on or off', group: 'Driving', where: 'drive', keys: ['Slash'] },
+  ]);
   cam.onKey = (code, shift, again) => {
     // (in a vehicle: the station before, the next one, off or on; with Shift softer and louder, for as long as it is held)
-    if (radio && game?.running && (code === 'Comma' || code === 'Period' || code === 'Slash')) {
-      if (code === 'Slash') { if (!again) radio.toggle(); } else if (shift) radio.volume(code === 'Period' ? 0.05 : -0.05); else if (!again) radio.tune(code === 'Period' ? 1 : -1);
+    const next = isKey(code, 'radio.next');
+    if (radio && game?.running && (next || isKey(code, 'radio.back') || isKey(code, 'radio.off'))) {
+      if (isKey(code, 'radio.off')) { if (!again) radio.toggle(); } else if (shift) radio.volume(next ? 0.05 : -0.05); else if (!again) radio.tune(next ? 1 : -1);
       return;
     }
-    if (code === 'KeyN') setNight(!sky.night);
     // (while the editor is open P and L are its brushes, Clay's keys: ` still shows the perf, the Debug drop-up the labels)
     const editor = api.editor?.open === true;
+    // (the waypoint where the view is aimed; the full-screen map: src/ui/waypoint.ts, src/ui/bigMap.ts)
+    if (isKey(code, 'waypoint') && !editor) markWaypoint();
+    if (isKey(code, 'map') && !editor) minimap?.big?.toggle();
+    // (the rest is the page's own and not the player's to change: one they gave to something in the game is the game's)
+    if (game?.running && taken(code)) return;
+    if (code === 'KeyN') setNight(!sky.night);
     if (code === 'Backquote' || (code === 'KeyP' && !editor)) perf.toggle();
     if (code === 'KeyL' && !editor) setLabels(!labels.on);
     // (the drivers at the wheel of the near vehicles, Quality.lifeDriver: src/npc/driver.ts)
     if (code === 'KeyV' && !editor) life?.setDrivers(!life.drivers);
     if (code === 'KeyT') void api.editor?.setOpen(!api.editor.open);
     if (code === 'KeyG' && game && !editor) { if (game.running) game.stop(); else play(); }
-    // (the waypoint where the view is aimed; the full-screen map: src/ui/waypoint.ts, src/ui/bigMap.ts)
-    if (code === 'KeyK' && !editor) markWaypoint();
-    if (code === 'KeyM' && !editor) minimap?.big?.toggle();
     // (the status bar in play)
     if (code === 'KeyU') setBar(!barInPlay);
   };

@@ -34,29 +34,75 @@
 //   - (Ctrl with the arrow keys is macOS's Mission Control; with W A S D it is free. On Windows and Linux Ctrl+W closes
 //     the tab as ⌘W does here, and is asked about the same way.)
 //
+// Every one of these but the (dev) ones can be changed by the player (Settings, Keys and buttons: src/game/kit/keys.ts); above is how they come.
+//
 // Cost: event handlers set numbers; per frame a dozen stores and, with a gamepad connected, one getGamepads() read.
+import { menuPad } from '../core/pad';
+import { bound, boundPad, defineKeys, isDown, onKeys, playedWith } from './kit/keys';
 import { onSetting } from './kit/settings';
 import { BTN, HAND, IN, IN_LEN } from './shared';
 
-const KEYS: Record<string, number> = {
-  Space: BTN.jump, KeyF: BTN.use, KeyE: BTN.horn | BTN.lid, KeyH: BTN.lights, KeyC: BTN.camera, KeyR: BTN.reset, KeyQ: BTN.rage,
-  ShiftLeft: BTN.sprint, ShiftRight: BTN.sprint, KeyZ: BTN.crouch, KeyB: BTN.drop, KeyX: BTN.shove,
-  ControlLeft: BTN.walk, ControlRight: BTN.walk, MetaLeft: BTN.walk, MetaRight: BTN.walk,
+// What can be done, and its keys and gamepad buttons (standard mapping) to begin with: the player changes them in Settings (src/game/kit/keys.ts),
+// and every list below is made from what they are now. (Of Shift, Ctrl and ⌘ the right one does what the left one does, unless it was given something of its own.)
+const FOOT = 'On foot', DRIVE = 'Driving', BOTH = 'On foot and driving';
+defineKeys([
+  { id: 'foot.forward', label: 'Forward', group: FOOT, where: 'foot', keys: ['KeyW', 'ArrowUp'] },
+  { id: 'foot.back', label: 'Back', group: FOOT, where: 'foot', keys: ['KeyS', 'ArrowDown'] },
+  { id: 'foot.left', label: 'Left', group: FOOT, where: 'foot', keys: ['KeyA', 'ArrowLeft'] },
+  { id: 'foot.right', label: 'Right', group: FOOT, where: 'foot', keys: ['KeyD', 'ArrowRight'] },
+  { id: 'jump', label: 'Jump', group: FOOT, where: 'foot', keys: ['Space'], pad: 0 },
+  { id: 'walk', label: 'Walk while held', group: FOOT, where: 'foot', keys: ['ControlLeft', 'MetaLeft'] },
+  { id: 'crouch', label: 'Crouch', group: FOOT, where: 'foot', keys: ['KeyZ'] },
+  { id: 'dive', label: 'Dive and roll', group: FOOT, where: 'foot', keys: ['KeyX'] },
+  { id: 'lid', label: 'Open or shut a bonnet or a boot', group: FOOT, where: 'foot', keys: ['KeyE'], pad: 3 },
+  { id: 'hand.next', label: 'Next thing in the hands', group: FOOT, where: 'foot', keys: ['Tab'], pad: 15 },
+  { id: 'hand.back', label: 'The one before', group: FOOT, where: 'foot', keys: [], pad: 14 },
+  { id: 'hit', label: 'Hit, shoot, use what is held', group: FOOT, where: 'foot', keys: ['Mouse0'], pad: 5 },
+  { id: 'guard', label: 'Guard, aim', group: FOOT, where: 'foot', keys: ['Mouse2'], pad: 4 },
+  { id: 'kick', label: 'Kick, load a gun', group: FOOT, where: 'foot', keys: ['KeyR'], pad: 11 },
+  { id: 'phone', label: 'Phone', group: FOOT, where: 'foot', keys: ['KeyI'], pad: 13 },
+  { id: 'side', label: 'In which hand', group: FOOT, where: 'foot', keys: ['KeyO'] },
+  { id: 'rod', label: 'Fishing rod', group: FOOT, where: 'foot', keys: ['KeyY'], pad: 12 },
+  { id: 'cast', label: 'Cast, reel', group: FOOT, where: 'foot', keys: ['Mouse0'], pad: 4 },
+  { id: 'use', label: 'Get in or out, use', group: BOTH, where: 'foot drive train', keys: ['KeyF'], pad: 1 },
+  { id: 'sprint', label: 'Run, paddle harder', group: BOTH, where: 'foot drive', keys: ['ShiftLeft'] },
+  { id: 'camera', label: 'Camera', group: BOTH, where: 'foot drive', keys: ['KeyC'], pad: 3 },
+  { id: 'rage', label: 'Road rage', group: BOTH, where: 'foot drive', keys: ['KeyQ'], pad: 2 },
+  { id: 'drive.go', label: 'Drive', group: DRIVE, where: 'drive', keys: ['KeyW', 'ArrowUp'], pad: 7 },
+  { id: 'drive.brake', label: 'Brake, reverse', group: DRIVE, where: 'drive', keys: ['KeyS', 'ArrowDown'], pad: 6 },
+  { id: 'drive.left', label: 'Steer left', group: DRIVE, where: 'drive', keys: ['KeyA', 'ArrowLeft'] },
+  { id: 'drive.right', label: 'Steer right', group: DRIVE, where: 'drive', keys: ['KeyD', 'ArrowRight'] },
+  { id: 'drive.handbrake', label: 'Handbrake', group: DRIVE, where: 'drive', keys: ['Space'], pad: 2 },
+  { id: 'horn', label: 'Horn', group: DRIVE, where: 'drive', keys: ['KeyE'], pad: 5 },
+  { id: 'lights', label: 'Lights', group: DRIVE, where: 'drive', keys: ['KeyH'] },
+  { id: 'reset', label: 'Put the vehicle upright', group: DRIVE, where: 'drive', keys: ['KeyR'] },
+]);
+const BITS: Record<string, number> = { jump: BTN.jump, walk: BTN.walk, crouch: BTN.crouch, dive: BTN.shove, lid: BTN.lid, rod: BTN.rod, cast: BTN.cast, use: BTN.use, sprint: BTN.sprint,
+  camera: BTN.camera, rage: BTN.rage, horn: BTN.horn, lights: BTN.lights, reset: BTN.reset };
+const HAND_BITS: Record<string, number> = { 'hand.next': HAND.next, 'hand.back': HAND.back, hit: HAND.hit, guard: HAND.guard, kick: HAND.kick, phone: HAND.phone, side: HAND.side };
+const DIRECTIONS = ['foot.forward', 'foot.back', 'foot.left', 'foot.right', 'drive.go', 'drive.brake', 'drive.left', 'drive.right'];
+
+/** the keys as buttons, and the hands' own (Tab is with Shift the one before), and the gamepad's as each: made anew when the player changes one */
+let KEYS: Record<string, number> = {}, HANDS: Record<string, number> = {}, PAD: number[] = [], PAD_HANDS: number[] = [];
+/** the direction keys: what ⌘ or Ctrl held with them must not do in the browser, and what ⌘ let go lets go of */
+const MOVES = new Set<string>();
+/** (dev) keys that stay as they are, and are not listed */
+const DEV: Record<string, number> = { KeyB: BTN.drop,
   Digit1: BTN.spawnCar, Digit2: BTN.spawnBike, Digit3: BTN.spawnFoot,
   Digit4: BTN.spawnQuad, Digit5: BTN.spawnSki, Digit6: BTN.spawnPaddle, Digit7: BTN.spawnCanoe, Digit8: BTN.spawnBoat,
-  KeyY: BTN.rod,
 };
-/** the hands' own (Tab is with Shift the one before) */
-const HANDS: Record<string, number> = { KeyR: HAND.kick, KeyI: HAND.phone, KeyO: HAND.side, Tab: HAND.next };
-
-/** the direction keys: what ⌘ or Ctrl held with them must not do in the browser, and what ⌘ let go lets go of */
-const MOVES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+function made(): void {
+  KEYS = {}; HANDS = {}; PAD = Array<number>(17).fill(0); PAD_HANDS = Array<number>(17).fill(0); MOVES.clear();
+  const put = (from: Record<string, number>, keys: Record<string, number>, pads: number[]): void => {
+    for (const [id, b] of Object.entries(from)) { for (const k of bound(id)) if (k) keys[k] = (keys[k] ?? 0) | b; const p = boundPad(id); if (p >= 0) pads[p] = (pads[p] ?? 0) | b; }
+  };
+  put(BITS, KEYS, PAD); put(HAND_BITS, HANDS, PAD_HANDS);
+  for (const id of DIRECTIONS) for (const k of bound(id)) if (k) MOVES.add(k);
+  for (const [k, b] of Object.entries(DEV)) if (!KEYS[k] && !HANDS[k] && !MOVES.has(k)) KEYS[k] = b;
+  for (const l of ['ShiftLeft', 'ControlLeft', 'MetaLeft', 'AltLeft']) { const r = l.replace('Left', 'Right'); if (!KEYS[r] && !HANDS[r] && !MOVES.has(r)) { if (KEYS[l]) KEYS[r] = KEYS[l]!; if (HANDS[l]) HANDS[r] = HANDS[l]!; } }
+}
 const isMeta = (code: string) => code === 'MetaLeft' || code === 'MetaRight';
 
-/** gamepad buttons (standard mapping: A, B, X, Y, LB, RB, then up on the pad's cross, the thirteenth) as actions: the rod out or away by the cross, cast and reeled by LB */
-const PAD = [BTN.jump, BTN.use, BTN.rage, BTN.camera | BTN.lid, BTN.cast, BTN.horn, 0, 0, 0, 0, 0, 0, BTN.rod] as const;
-/** and as the hands': RB strikes or fires, LB guards or aims, the right stick pressed kicks or loads, the cross's sides change what is held, its foot the phone */
-const PAD_HANDS = [0, 0, 0, 0, HAND.guard, HAND.hit, 0, 0, 0, 0, 0, HAND.kick, 0, HAND.phone, HAND.back, HAND.next] as const;
 
 export class GameInput {
   /** what the worker reads: axes and buttons as they are now */
@@ -79,6 +125,7 @@ export class GameInput {
   private flip = 1;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
+    onKeys(() => { made(); this.keys.clear(); this.held = this.hands = this.padHeld = this.padHands = 0; });
     addEventListener('keydown', (e) => {
       if (!this.enabled) return;
       const t = e.target as HTMLElement | null;
@@ -87,12 +134,10 @@ export class GameInput {
       const combo = (e.metaKey || e.ctrlKey) && MOVES.has(e.code);
       if (combo) { e.preventDefault(); this.guard = true; }
       if (e.repeat) return;
-      this.keys.add(e.code);
-      const b = KEYS[e.code];
-      if (b) { this.held |= b; this.pressed |= b; }
-      const h = e.code === 'Tab' && e.shiftKey ? HAND.back : HANDS[e.code];
-      if (h && !e.metaKey && !e.ctrlKey) { this.hands |= h; this.handsPressed |= h; }
-      if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault();
+      playedWith('');
+      this.down(e.code, e.shiftKey, e.metaKey || e.ctrlKey);
+      // (the browser's own use of a key the game has: Space scrolls, / looks for a word)
+      if (MOVES.has(e.code) || e.code === 'Tab' || ((KEYS[e.code] || HANDS[e.code]) && !e.metaKey && !e.ctrlKey)) e.preventDefault();
     });
     // (walking with ⌘ or Ctrl and a direction: W with it closes the tab, which no page can stop, so the browser asks)
     addEventListener('beforeunload', (e) => {
@@ -101,14 +146,7 @@ export class GameInput {
     // (a release is heard first, before the page's own handlers can stop it on the way: a key the game missed letting
     // go of would drive on by itself)
     addEventListener('keyup', (e) => {
-      this.keys.delete(e.code);
-      const b = KEYS[e.code];
-      // (a button two keys hold, Ctrl and ⌘ or the two Shifts, stays held while the other is down)
-      if (b && !this.other(e.code, b)) this.held &= ~b;
-      this.hands &= ~(e.code === 'Tab' ? HAND.next | HAND.back : HANDS[e.code] ?? 0);
-      // (macOS never said which keys were let go while ⌘ was down: the directions are let go with it)
-      if (isMeta(e.code)) for (const k of MOVES) this.keys.delete(k);
-      if (b === BTN.walk && !(this.held & BTN.walk)) this.guard = false;
+      this.up(e.code);
     }, true);
     addEventListener('blur', () => { this.keys.clear(); this.held = this.hands = 0; });
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.keys.clear(); this.held = this.hands = 0; } });
@@ -119,12 +157,10 @@ export class GameInput {
     });
     // (the button with which the rod is cast and reeled: only while the pointer is the game's, whose first click takes it)
     canvas.addEventListener('mousedown', (e) => {
-      if (!this.enabled || (e.button !== 0 && e.button !== 2) || document.pointerLockElement !== canvas) return;
-      if (e.button === 0) { this.held |= BTN.cast; this.pressed |= BTN.cast; }
-      const h = e.button === 0 ? HAND.hit : HAND.guard;
-      this.hands |= h; this.handsPressed |= h;
+      if (!this.enabled || document.pointerLockElement !== canvas) return;
+      playedWith(''); this.down(`Mouse${e.button}`, false, false);
     });
-    addEventListener('mouseup', (e) => { if (e.button === 0) this.held &= ~BTN.cast; this.hands &= ~(e.button === 0 ? HAND.hit : e.button === 2 ? HAND.guard : 0); }, true);
+    addEventListener('mouseup', (e) => this.up(`Mouse${e.button}`), true);
     canvas.addEventListener('contextmenu', (e) => { if (this.enabled) e.preventDefault(); });
     canvas.addEventListener('wheel', (e) => { if (this.enabled) this.zoom += Math.sign(e.deltaY); }, { passive: true });
     onSetting('look.speed', (v) => { this.look = v; });
@@ -142,18 +178,17 @@ export class GameInput {
   /** the axes from the keys and the gamepad; call once a frame before the input is handed over */
   poll(dt: number): void {
     const k = this.keys, a = this.axes;
-    const fwd = +(k.has('KeyW') || k.has('ArrowUp')), back = +(k.has('KeyS') || k.has('ArrowDown'));
-    const left = +(k.has('KeyA') || k.has('ArrowLeft')), right = +(k.has('KeyD') || k.has('ArrowRight'));
-    let mx = right - left, my = fwd - back, thr = fwd, brk = back, steer = right - left, hand = +k.has('Space');
+    const on = (id: string): number => +isDown(k, id);
+    let mx = on('foot.right') - on('foot.left'), my = on('foot.forward') - on('foot.back'), thr = on('drive.go'), brk = on('drive.brake'), steer = on('drive.right') - on('drive.left'), hand = on('drive.handbrake');
     if (this.pads) {
       const p = navigator.getGamepads?.()[0];
       if (p) {
         const dz = (v: number) => (Math.abs(v) < 0.15 ? 0 : (v - Math.sign(v) * 0.15) / 0.85);
         const lx = dz(p.axes[0] ?? 0), ly = dz(p.axes[1] ?? 0), rx = dz(p.axes[2] ?? 0), ry = dz(p.axes[3] ?? 0);
+        if (lx || ly || rx || ry || p.buttons.some((b) => b.pressed)) playedWith(p.id);
         if (lx || ly) { mx = lx; my = -ly; steer = lx; }
-        thr = Math.max(thr, p.buttons[7]?.value ?? 0);
-        brk = Math.max(brk, p.buttons[6]?.value ?? 0);
-        hand = Math.max(hand, +(p.buttons[2]?.pressed ?? 0));
+        const pull = (id: string): number => p.buttons[boundPad(id)]?.value ?? 0;
+        thr = Math.max(thr, pull('drive.go')); brk = Math.max(brk, pull('drive.brake')); hand = Math.max(hand, +(pull('drive.handbrake') > 0.5));
         this.lookX += rx * 2.5 * dt * this.look;
         this.lookY -= ry * 2.0 * dt * this.look * this.flip;
         for (let i = 0; i < PAD.length; i++) {
@@ -180,10 +215,23 @@ export class GameInput {
   /** a direction was pressed with ⌘ or Ctrl down since they went down: leaving the page is asked about */
   private guard = false;
 
-  /** another key of button `b` than `code` is still down */
-  private other(code: string, b: number): boolean {
-    for (const k of this.keys) if (k !== code && KEYS[k] === b) return true;
-    return false;
+  /** a key or a button of the mouse went down, or came up */
+  private down(code: string, shift: boolean, combo: boolean): void {
+    this.keys.add(code);
+    const b = KEYS[code] ?? 0, h = code === 'Tab' && shift && HANDS.Tab === HAND.next ? HAND.back : HANDS[code] ?? 0;
+    this.held |= b; this.pressed |= b;
+    if (h && !combo) { this.hands |= h; this.handsPressed |= h; }
+  }
+  private up(code: string): void {
+    this.keys.delete(code);
+    // (what two keys do, Ctrl and ⌘ or the two Shifts, stays held while the other is down)
+    let b = KEYS[code] ?? 0, h = code === 'Tab' ? HAND.next | HAND.back : HANDS[code] ?? 0;
+    const walk = b & BTN.walk;
+    for (const k of this.keys) { b &= ~(KEYS[k] ?? 0); h &= ~(HANDS[k] ?? 0); }
+    this.held &= ~b; this.hands &= ~h;
+    // (macOS never said which keys were let go while ⌘ was down: the directions are let go with it)
+    if (isMeta(code)) for (const k of MOVES) this.keys.delete(k);
+    if (walk && !(this.held & BTN.walk)) this.guard = false;
   }
 
   get buttons(): number { return this.held | this.padHeld; }
@@ -191,8 +239,7 @@ export class GameInput {
 
   /** a menu's directions on the gamepad: 1 up, 2 down, 4 yes, 8 back (src/game/kit/index.ts; with none, nothing is asked) */
   menuPad(): number {
-    const p = this.pads ? navigator.getGamepads?.()[0] : null, b = p?.buttons, y = p?.axes[1] ?? 0;
-    return b ? +(b[12]?.pressed || y < -0.6) | (+(b[13]?.pressed || y > 0.6) << 1) | (+!!b[0]?.pressed << 2) | (+!!b[1]?.pressed << 3) : 0;
+    return this.pads ? menuPad() : 0;
   }
 
   /** what accumulated since the last call, and start again */

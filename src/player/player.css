@@ -22,13 +22,14 @@ body { font: 500 15px/1.4 system-ui, sans-serif; color: #fff; -webkit-user-selec
 #loading span[hidden] { display: none; }
 #bar { display: block; height: 100%; background: #fff; transform: scaleX(0); transform-origin: 0 0; transition: transform .25s; }
 
-#full, #pad button { display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: #0006; color: #fff; cursor: pointer; touch-action: none; }
-#full[hidden], #pad[hidden] { display: none; }
-#full { position: fixed; top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); width: 44px; height: 44px; transition: opacity .3s; }
-#full.still:not(:hover, :focus-visible) { opacity: 0; }
-.fingers #full.still { opacity: .5; }
-#full:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-#full svg, #pad svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.15; stroke-linecap: round; stroke-linejoin: round; }
+#full, #menu, #pad button { display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: #0006; color: #fff; cursor: pointer; touch-action: none; }
+#full[hidden], #menu[hidden], #pad[hidden] { display: none; }
+#menu { right: auto !important; left: calc(12px + env(safe-area-inset-left)); }
+#full, #menu { position: fixed; top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); width: 44px; height: 44px; transition: opacity .3s; }
+#full.still:not(:hover, :focus-visible), #menu.still:not(:hover, :focus-visible) { opacity: 0; }
+.fingers #full.still, .fingers #menu.still { opacity: .5; }
+#full:focus-visible, #menu:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#full svg, #menu svg, #pad svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.15; stroke-linecap: round; stroke-linejoin: round; }
 #full .out, #full.on .in { display: none; }
 #full.on .out { display: inline; }
 
@@ -39,4 +40,4 @@ body { font: 500 15px/1.4 system-ui, sans-serif; color: #fff; -webkit-user-selec
 #pad button:active { background: #fff5; }
 /* (what is said goes over the thumbs, not under them) */
 .fingers #said { bottom: auto; top: calc(68px + env(safe-area-inset-top)); }
-@media (prefers-reduced-motion: reduce) { #loading, #bar, #full { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #loading, #bar, #full, #menu { transition: none; } }
