@@ -30,6 +30,8 @@ similar strategy for windows as well. on mac os the slider and some tools should
 
 ## Checks
 
+Two of `npm run check` fail with and without this change: `merge` (every edit undone) and `blank-tools` (never ends, 240 s).
+
 `node apps/desktop/menucheck.mjs` on the packed apps (`--dev`: as they stand in the folder). Tauri's bar is read from AppKit itself, and keys are
 pressed as the system hands them over. TypeScript left: menus and events of the page, which wasm cannot reach.
 
