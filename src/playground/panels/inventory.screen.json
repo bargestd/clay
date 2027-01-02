@@ -1,0 +1,491 @@
+{
+  "screen": "inventory",
+  "title": "What you carry",
+  "doc": "A grid of what the player has, with what is known of the chosen one beside it.",
+  "at": "middle",
+  "hold": true,
+  "esc": true,
+  "dim": 0.5,
+  "values": [
+    {
+      "name": "item",
+      "kind": "text",
+      "value": ""
+    },
+    {
+      "name": "kind",
+      "kind": "text",
+      "value": "all"
+    }
+  ],
+  "move": {
+    "in": {
+      "how": "grow"
+    },
+    "out": {
+      "how": "fade",
+      "secs": 0.14
+    }
+  },
+  "parts": [
+    {
+      "kind": "box",
+      "way": "down",
+      "gap": 14,
+      "pad": 20,
+      "fill": "panel",
+      "w": 860,
+      "wMax": 860,
+      "parts": [
+        {
+          "kind": "box",
+          "way": "across",
+          "level": "middle",
+          "gap": 16,
+          "w": "fill",
+          "parts": [
+            {
+              "kind": "text",
+              "text": "What you carry",
+              "size": "title",
+              "narrow": {
+                "size": "big",
+                "bold": true
+              }
+            },
+            {
+              "kind": "space",
+              "w": "fill"
+            },
+            {
+              "kind": "text",
+              "text": "{sum(game.bag, item.many * item.weight) | kg} of {game.most | kg}",
+              "style": "label",
+              "look": {
+                "if": [
+                  {
+                    "when": "sum(game.bag, item.many * item.weight) > game.most * 0.9",
+                    "look": {
+                      "ink": "warn"
+                    }
+                  }
+                ]
+              },
+              "one": true
+            }
+          ],
+          "narrow": {
+            "way": "down",
+            "gap": 4
+          }
+        },
+        {
+          "kind": "box",
+          "way": "across",
+          "gap": 18,
+          "w": "fill",
+          "level": "fill",
+          "narrow": {
+            "way": "down"
+          },
+          "parts": [
+            {
+              "kind": "box",
+              "way": "down",
+              "gap": 12,
+              "w": "fill 3",
+              "narrow": {
+                "w": "fill"
+              },
+              "parts": [
+                {
+                  "kind": "box",
+                  "way": "wrap",
+                  "gap": 6,
+                  "parts": [
+                    {
+                      "kind": "button",
+                      "name": "show-all",
+                      "text": "All",
+                      "on": "panel.kind == 'all'",
+                      "logic": [
+                        {
+                          "when": "press",
+                          "do": [
+                            {
+                              "do": "set",
+                              "name": "panel.kind",
+                              "to": "'all'"
+                            }
+                          ]
+                        }
+                      ],
+                      "narrow": {
+                        "look": {
+                          "pad": [
+                            8,
+                            10
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "kind": "button",
+                      "name": "show-tool",
+                      "text": "Tools",
+                      "on": "panel.kind == 'tool'",
+                      "logic": [
+                        {
+                          "when": "press",
+                          "do": [
+                            {
+                              "do": "set",
+                              "name": "panel.kind",
+                              "to": "'tool'"
+                            }
+                          ]
+                        }
+                      ],
+                      "narrow": {
+                        "look": {
+                          "pad": [
+                            8,
+                            10
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "kind": "button",
+                      "name": "show-food",
+                      "text": "Food",
+                      "on": "panel.kind == 'food'",
+                      "logic": [
+                        {
+                          "when": "press",
+                          "do": [
+                            {
+                              "do": "set",
+                              "name": "panel.kind",
+                              "to": "'food'"
+                            }
+                          ]
+                        }
+                      ],
+                      "narrow": {
+                        "look": {
+                          "pad": [
+                            8,
+                            10
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "kind": "button",
+                      "name": "show-wear",
+                      "text": "Clothes",
+                      "on": "panel.kind == 'wear'",
+                      "logic": [
+                        {
+                          "when": "press",
+                          "do": [
+                            {
+                              "do": "set",
+                              "name": "panel.kind",
+                              "to": "'wear'"
+                            }
+                          ]
+                        }
+                      ],
+                      "narrow": {
+                        "look": {
+                          "pad": [
+                            8,
+                            10
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": "list",
+                  "rows": "game.bag",
+                  "only": "panel.kind == 'all' or item.kind == panel.kind",
+                  "sort": "item.name",
+                  "pick": "panel.item",
+                  "first": true,
+                  "follow": true,
+                  "start": true,
+                  "colMin": 112,
+                  "gap": 10,
+                  "pad": 4,
+                  "h": 356,
+                  "sit": "middle",
+                  "each": "card",
+                  "parts": [
+                    {
+                      "kind": "image",
+                      "path": "{item.icon}",
+                      "w": 44,
+                      "h": 44
+                    },
+                    {
+                      "kind": "text",
+                      "text": "{item.name}",
+                      "look": {
+                        "align": "middle",
+                        "font": 16
+                      }
+                    },
+                    {
+                      "kind": "text",
+                      "text": "× {item.many}",
+                      "when": "item.many > 1",
+                      "style": "label"
+                    }
+                  ],
+                  "empty": [
+                    {
+                      "kind": "text",
+                      "text": "Nothing of this kind",
+                      "quiet": true
+                    }
+                  ],
+                  "narrow": {
+                    "h": 236
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "box",
+              "way": "down",
+              "gap": 12,
+              "w": "fill 2",
+              "pad": 16,
+              "fill": "soft",
+              "when": "panel.item",
+              "narrow": {
+                "w": "fill"
+              },
+              "parts": [
+                {
+                  "kind": "image",
+                  "path": "{panel.item.icon}",
+                  "w": 72,
+                  "h": 72,
+                  "tint": "accent",
+                  "narrow": {
+                    "w": 40,
+                    "h": 40
+                  }
+                },
+                {
+                  "kind": "text",
+                  "text": "{panel.item.name}",
+                  "size": "big",
+                  "bold": true
+                },
+                {
+                  "kind": "text",
+                  "text": "{panel.item.says}"
+                },
+                {
+                  "kind": "box",
+                  "way": "down",
+                  "gap": 6,
+                  "w": "fill",
+                  "parts": [
+                    {
+                      "kind": "text",
+                      "text": "Condition",
+                      "style": "label"
+                    },
+                    {
+                      "kind": "bar",
+                      "bind": "panel.item.wear",
+                      "h": 10,
+                      "w": "fill",
+                      "ease": 0.4,
+                      "look": {
+                        "if": [
+                          {
+                            "when": "panel.item.wear < 0.25",
+                            "look": {
+                              "ink": "bad"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": "space",
+                  "h": "fill"
+                },
+                {
+                  "kind": "box",
+                  "way": "across",
+                  "gap": 8,
+                  "parts": [
+                    {
+                      "kind": "button",
+                      "name": "use",
+                      "text": "Use",
+                      "style": "main",
+                      "logic": [
+                        {
+                          "when": "press",
+                          "do": [
+                            {
+                              "do": "tell",
+                              "name": "use",
+                              "to": "panel.item"
+                            },
+                            {
+                              "do": "sound",
+                              "name": "done"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "button",
+                      "name": "drop",
+                      "text": "Drop",
+                      "logic": [
+                        {
+                          "when": "press",
+                          "do": [
+                            {
+                              "do": "tell",
+                              "name": "drop",
+                              "to": "panel.item"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "sample": {
+    "values": {
+      "most": 14
+    },
+    "lists": {
+      "bag": [
+        {
+          "id": "torch",
+          "icon": "M9 9h6v11H9zM9 9L7 4h10l-2 5M12 13v2",
+          "name": "Torch",
+          "kind": "tool",
+          "many": 1,
+          "weight": 0.4,
+          "says": "Lights the way for three hours. Shake it when it dims.",
+          "wear": 0.72
+        },
+        {
+          "id": "rope",
+          "icon": "M12 5a7 3 0 1 0 0 6 7 3 0 1 0 0-6zM5 8v8a7 3 0 0 0 14 0V8M5 12a7 3 0 0 0 14 0",
+          "name": "Rope, 20 m",
+          "kind": "tool",
+          "many": 1,
+          "weight": 2.1,
+          "says": "Strong enough for two people, if neither of them jumps.",
+          "wear": 1
+        },
+        {
+          "id": "map",
+          "icon": "M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14",
+          "name": "Folded map",
+          "kind": "paper",
+          "many": 1,
+          "weight": 0.1,
+          "says": "Somebody has marked a door that is not on the wall.",
+          "wear": 1
+        },
+        {
+          "id": "key",
+          "icon": "M8 15a4 4 0 1 1 3.5-6H20v3h-2v3h-3v-3h-3.5A4 4 0 0 1 8 15zM8 11v0",
+          "name": "Brass key",
+          "kind": "key",
+          "many": 3,
+          "weight": 0.05,
+          "says": "Warm to the touch. It fits something old.",
+          "wear": 1
+        },
+        {
+          "id": "bread",
+          "icon": "M4 11c0-4 4-5 8-5s8 1 8 5c0 1.5-1 2-2 2v5H6v-5c-1 0-2-.5-2-2zM10 10v3M14 10v3",
+          "name": "Butter bread",
+          "kind": "food",
+          "many": 4,
+          "weight": 0.3,
+          "says": "Gives back a little strength.",
+          "wear": 1
+        },
+        {
+          "id": "water",
+          "icon": "M9 3h6v3l1.5 2v12h-9V8L9 6zM7.5 12h9",
+          "name": "Bottle of water",
+          "kind": "food",
+          "many": 2,
+          "weight": 0.75,
+          "says": "Clean, and still cold.",
+          "wear": 1
+        },
+        {
+          "id": "boots",
+          "icon": "M8 4h5v9l6 3v3H8zM8 16h5",
+          "name": "Walking boots",
+          "kind": "wear",
+          "many": 1,
+          "weight": 1.2,
+          "says": "Worn in by somebody with your feet.",
+          "wear": 0.35
+        },
+        {
+          "id": "coat",
+          "icon": "M9 4l3 2 3-2 5 4-2 4-2-1v9H8v-9l-2 1-2-4zM12 6v14",
+          "name": "Rain coat",
+          "kind": "wear",
+          "many": 1,
+          "weight": 0.9,
+          "says": "Keeps the rain off and the wind out.",
+          "wear": 0.9
+        },
+        {
+          "id": "radio",
+          "icon": "M4 9h16v10H4zM7 9l9-5M8.5 14a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M16.5 12.5v3",
+          "name": "Small radio",
+          "kind": "tool",
+          "many": 1,
+          "weight": 0.6,
+          "says": "Hears more than it should at night.",
+          "wear": 0.15
+        },
+        {
+          "id": "tools",
+          "icon": "M14 7a4 4 0 0 1 5-3l-2.5 3 1.5 2 3.5-.5a4 4 0 0 1-5.5 3.5L8 20l-3-3 8-8z",
+          "name": "Spanner",
+          "kind": "tool",
+          "many": 1,
+          "weight": 0.8,
+          "says": "For loose bolts and stuck doors.",
+          "wear": 0.8
+        }
+      ]
+    }
+  }
+}

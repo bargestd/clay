@@ -80,6 +80,8 @@ export class Kit {
       case 'animal': this.graphs.fire(m.inside ? 'areaEntered' : 'areaLeft', m.name, -1, -1, 0, m.animal); if (__EDITOR__ || this.scripts?.areas) this.post({ type: 'kit', op: 'area', name: m.name, inside: m.inside, player: false, person: -1, vehicle: -1, animal: m.animal, kind: m.kind }); break;
       case 'listen': this.scripts = m.events.length || m.areas ? { events: new Set(m.events), areas: m.areas } : null; break;
       case 'button': this.graphs.fire('button', `${m.screen}:${m.button}`); break;
+      case 'says': this.ctx.heard(m.text, m.row); this.graphs.fire('panelSays', `${m.screen}:${m.message}`, m.number); break;
+      case 'asks': this.ctx.heard(m.text, m.row); if (this.graphs.has('panelAsks', `${m.screen}:${m.message}`)) this.graphs.fire('panelAsks', `${m.screen}:${m.message}`, m.number, m.id); else this.post({ type: 'kit', op: 'answer', id: m.id, yes: false, words: '' }); break;
       case 'vars': this.post({ type: 'kit', op: 'vars', id: m.id, vars: this.vars(false) }); break;
       case 'setVar': this.set(m.graph, m.name, m.value); break;
       case 'tunes': {

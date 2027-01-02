@@ -390,7 +390,7 @@ impl Host {
         let which = r.path["/__engine".len()..].trim_start_matches('/').to_string();
         let bad = |code: u16, e: &str| Ok(Res::json(code, format!("{{\"error\":{}}}", quote(e))));
         let ok = |f: &str| {
-            let stem = match which.as_str() { "tables" => f.strip_suffix(".table.json"), _ if f == "theme.json" => return true, _ => f.strip_suffix(".screen.json") };
+            let stem = match which.as_str() { "tables" => f.strip_suffix(".table.json"), _ if f == "theme.json" => return true, _ => f.strip_suffix(".screen.json").or_else(|| f.strip_suffix(".piece.json")) };
             stem.is_some_and(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'-')))
         };
         if which != "tables" && which != "screens" { return bad(404, "tables or screens"); }

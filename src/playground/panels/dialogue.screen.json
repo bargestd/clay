@@ -1,0 +1,203 @@
+{
+  "screen": "dialogue",
+  "title": "Talking",
+  "doc": "Somebody speaks and waits for an answer. The game goes on behind it; with no answer in time, the one marked as silence is given.",
+  "at": "bottom",
+  "away": 28,
+  "hold": false,
+  "keys": true,
+  "mouse": true,
+  "values": [
+    {
+      "name": "left",
+      "kind": "number",
+      "value": 8
+    },
+    {
+      "name": "done",
+      "kind": "yesno",
+      "value": false
+    }
+  ],
+  "move": {
+    "in": {
+      "how": "slide up",
+      "secs": 0.25
+    },
+    "out": {
+      "how": "fade"
+    }
+  },
+  "logic": [
+    {
+      "when": "every",
+      "secs": 0.1,
+      "if": "not panel.done",
+      "do": [
+        {
+          "do": "set",
+          "name": "panel.left",
+          "to": "max(0, panel.left - 0.1)"
+        }
+      ]
+    },
+    {
+      "when": "true",
+      "is": "panel.left <= 0",
+      "if": "not panel.done",
+      "do": [
+        {
+          "do": "set",
+          "name": "panel.done",
+          "to": "yes"
+        },
+        {
+          "do": "tell",
+          "name": "silence"
+        },
+        {
+          "do": "wait",
+          "secs": 2
+        },
+        {
+          "do": "close"
+        }
+      ]
+    }
+  ],
+  "parts": [
+    {
+      "kind": "box",
+      "way": "down",
+      "gap": 10,
+      "pad": 20,
+      "fill": "panel",
+      "w": 680,
+      "wMax": 680,
+      "parts": [
+        {
+          "kind": "text",
+          "text": "{game.who}",
+          "style": "label",
+          "look": {
+            "ink": "accent",
+            "weight": 700
+          }
+        },
+        {
+          "kind": "text",
+          "text": "{game.says}",
+          "size": "big",
+          "move": {
+            "change": {
+              "how": "blink"
+            }
+          }
+        },
+        {
+          "kind": "bar",
+          "bind": "panel.left",
+          "max": 8,
+          "h": 6,
+          "w": "fill",
+          "ease": 0.1,
+          "when": "not panel.done",
+          "look": {
+            "if": [
+              {
+                "when": "panel.left < 2.5",
+                "look": {
+                  "ink": "warn"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "kind": "list",
+          "name": "answers",
+          "rows": "game.choices",
+          "gap": 6,
+          "pad": 4,
+          "w": "fill",
+          "when": "not panel.done",
+          "start": true,
+          "each": "card",
+          "eachLook": {
+            "pad": [
+              10,
+              16
+            ]
+          },
+          "parts": [
+            {
+              "kind": "text",
+              "text": "{item.n}.  {item.text}"
+            }
+          ],
+          "logic": [
+            {
+              "when": "press",
+              "do": [
+                {
+                  "do": "set",
+                  "name": "panel.done",
+                  "to": "yes"
+                },
+                {
+                  "do": "tell",
+                  "name": "answer",
+                  "to": "item.id"
+                },
+                {
+                  "do": "wait",
+                  "secs": 2.5
+                },
+                {
+                  "do": "close"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "sample": {
+    "values": {
+      "who": "The night guard",
+      "says": "The yard is closed. What is in the bag?"
+    },
+    "lists": {
+      "choices": [
+        {
+          "id": "truth",
+          "text": "A torch and some rope.",
+          "reply": "Then you know where you are going. Be quick."
+        },
+        {
+          "id": "lie",
+          "text": "Only my lunch.",
+          "reply": "At two in the morning? Go round by the gate."
+        },
+        {
+          "id": "ask",
+          "text": "Who wants to know?",
+          "reply": "The one with the keys. Good night."
+        }
+      ]
+    },
+    "answers": {
+      "answer": {
+        "set": {
+          "says": "item.reply"
+        }
+      },
+      "silence": {
+        "set": {
+          "says": "'Nothing to say? Then the gate stays shut.'"
+        }
+      }
+    }
+  }
+}

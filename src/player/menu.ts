@@ -16,6 +16,6 @@ export interface Player {
 export function menus(o: Player): Menus {
   setScreens(Object.values(import.meta.glob<ScreenFile>('./screens/*.screen.json', { eager: true, import: 'default' })));
   const m = new Menus({ running: () => true, hold: (on) => { setFrozen(on); o.hold(on); }, grab: () => { /* (this game's mouse is never taken) */ }, letGo: () => { /* nor let go */ }, over: o.over, live: () => undefined, pad: menuPad, photo: o.photo });
-  addEventListener('keydown', (e) => { if (waiting() || !m.holding) return; m.key(e); e.stopPropagation(); }, true);
+  addEventListener('keydown', (e) => { if (waiting() || !(m.holding || m.keyed)) return; m.key(e); e.stopPropagation(); }, true);
   return m;
 }

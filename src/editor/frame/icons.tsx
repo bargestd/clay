@@ -55,6 +55,13 @@ export function registerFrameIcons(): void {
   registerIcon('sc.switch', glyph('M8 7h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 7zM16 12v0'));
   registerIcon('sc.choice', glyph('M3 7h18v10H3zM14.500 11l2 2 2-2'));
   registerIcon('sc.space', glyph('M4 5h16M4 19h16M12 8.500v7M10 10.500l2-2 2 2M10 13.500l2 2 2-2'));
+  registerIcon('sc.list', glyph('M8.5 6.5H20M8.5 12H20M8.5 17.5H20M4.5 6.5v0M4.5 12v0M4.5 17.5v0'));
+  registerIcon('sc.scroll', glyph('M4 4h10v16H4zM19 5v14M17 7.5 19 5l2 2.500M17 16.500l2 2.500 2-2.500'));
+  registerIcon('sc.tabs', glyph('M3 20V5h6.500l1.500 4H21v11zM12.500 5H17'));
+  registerIcon('sc.input', glyph('M3 8h18v8.500H3zM6.500 10.500v3.500'));
+  registerIcon('sc.ring', glyph('M6.300 18.200a8.300 8.300 0 1 1 11.400 0M12 12.200l3.600-4.200'));
+  registerIcon('sc.piece', glyph('M12 3.500 19.500 7.800v8.400L12 20.500l-7.500-4.300V7.800zM4.500 7.800 12 12l7.500-4.200M12 12v8.500'));
+  registerIcon('en.wrap', glyph('M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 9h6v6H9z'));
   registerIcon('fr.next', glyph('M5 12h14M13 6l6 6-6 6'));
   registerIcon('gx.watch', glyph('M2 12s3.600-6.500 10-6.500S22 12 22 12s-3.600 6.500-10 6.500S2 12 2 12zM12 9.300a2.700 2.700 0 1 0 0 5.400 2.700 2.700 0 0 0 0-5.400'));
   registerIcon('gx.step', glyph('M5 5.500v13l9-6.500zM18.500 5.500v13'));

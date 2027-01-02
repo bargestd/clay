@@ -54,8 +54,35 @@
 .en-screen .gs-root { animation: none; pointer-events: auto; }
 .en-screen .gs-root [data-part] { pointer-events: auto; cursor: default; }
 .en-mark { position: absolute; border: 2px solid var(--accent); border-radius: 4px; pointer-events: none; z-index: 50; }
-.en-mark[hidden] { display: none; }
-.en-tree { padding: 0 0 8px; }
+.en-stage.trying .en-screen { box-shadow: 0 0 0 2px var(--accent); }
+.clay .en-btn.on, .clay .en-btn.on:hover { background: color-mix(in srgb, var(--accent) 26%, var(--fr-f)); color: #fff; }
+.en-tree { max-height: 34vh; overflow: auto; overscroll-behavior: contain; margin: 0 0 6px; padding: 0 0 6px; border-bottom: 1px solid var(--fr-ln); scrollbar-width: thin; }
+.en-part.inner > :is(span, svg) { opacity: .72; }
+.en-has { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.en-what { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; padding: 0 12px; height: 28px; font-size: 12px; font-weight: 550; color: var(--text-strong); } .en-what > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.en-sub { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 4px; padding: 0 2px 0 8px; font-size: 11px; font-weight: 500; color: var(--fr-t3); }
+
+/* its fields: a formula with its menu, a line of a rule */
+.en-fx { position: relative; display: flex; flex: 1; min-width: 0; }
+.clay .en-fx > :is(input, textarea), .clay .en-num > input, .clay .en-area textarea { flex: 1; min-width: 0; width: 100%; height: 26px; box-sizing: border-box; padding: 0 9px; border: 0; border-radius: 6px; background: var(--fr-f); color: var(--text-strong); font: inherit; outline: 0; }
+.clay .en-fx.en-fx.en-fx:has(.en-fx-add) > :is(input, textarea):not([type='color'], [type='checkbox']) { padding-right: 26px; }
+.clay .fr-props.fr-props .en-fx > textarea:not([type='x'], [type='y'], [type='z']) { height: auto; min-height: 46px; padding: 5px 26px 5px 9px; resize: vertical; }
+.clay .en-fx > :is(input, textarea):is(:hover, :focus), .clay .en-num > input:is(:hover, :focus), .clay .en-area textarea:is(:hover, :focus) { background: var(--fr-f2); }
+.clay .en-fx.bad > :is(input, textarea) { box-shadow: inset 0 0 0 1px #ff6b6b; }
+.en-fx-add { position: absolute; right: 2px; top: 2px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 5px; color: var(--fr-t3); } .en-fx-add:hover { background: var(--fr-f2); color: #fff; }
+.clay .en-fx-add select { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; padding: 0; opacity: 0; cursor: pointer; } .en-fx-add:focus-within { outline: 2px solid #ffb27d; }
+.en-fx-of { flex: 1; min-width: 0; } .en-wrong { display: block; padding: 2px 0 4px; color: #ff8d8d; font-size: 11px; line-height: 1.4; text-align: right; }
+.en-num { position: relative; flex: 0 0 64px; display: flex; } .en-num > i { position: absolute; right: 8px; top: 5px; font-style: normal; color: var(--fr-t3); font-size: 11px; pointer-events: none; }
+.en-kept { display: flex; gap: 2px; } .en-kept > div { flex: 1; min-width: 0; } .clay .en-kept > .fr-ib { flex: none; width: 20px; height: 26px; margin: 1px -6px 0 0; }
+.clay .en-rules, .clay .en-own { display: flex; flex-direction: column; gap: 8px; padding: 2px 0 6px; }
+.en-rule { display: flex; flex-direction: column; gap: 5px; padding: 8px; border-radius: 8px; background: rgb(255 255 255 / .03); box-shadow: inset 0 0 0 1px var(--fr-ln); } .en-rule b { font-weight: 550; color: var(--text-strong); font-size: 12px; white-space: nowrap; }
+.en-line { display: flex; align-items: center; gap: 5px; min-width: 0; } .en-line > b { flex: 0 0 44px; } .en-line > em { font-style: normal; color: var(--fr-t3); font-size: 11px; white-space: nowrap; }
+.clay .fr-props :is(.en-line, .en-step-head) > select { flex: 1; min-width: 0; width: 0; } .clay :is(.en-line, .en-step-head) > .fr-ib { flex: none; width: 20px; height: 24px; }
+.clay .fr-props :is(.en-step > select, .en-addrule, .en-add select) { width: 100%; } .clay .fr-props :is(.en-add select, .en-addrule) { background-color: transparent; box-shadow: inset 0 0 0 1px var(--fr-ln); color: var(--fr-t2); }
+.en-steps { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; } .en-steps .en-steps { padding-left: 8px; border-left: 1px solid var(--fr-ln); }
+.en-step { display: flex; flex-direction: column; gap: 4px; } .en-step-head { display: flex; align-items: center; gap: 2px; } .en-step h6 { margin: 2px 0 0; font-size: 11px; font-weight: 500; color: var(--fr-t3); }
+.en-own .en-line > .en-fx-of { flex: 1.2; } .en-own .en-line > :is(.en-num, .en-fx) { flex: 1; } .en-own > .en-btn { align-self: flex-start; }
+.en-area { display: block; font-size: 12px; color: var(--fr-t2); } .clay .fr-props.fr-props .en-area textarea:not([type='x'], [type='y'], [type='z']) { display: block; height: auto; margin-top: 4px; padding: 6px 9px; resize: vertical; white-space: pre; overflow: auto; tab-size: 12; }
 .clay .en-part { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 12px; border: 0; background: none; color: var(--fr-t2); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
 .clay .en-part:hover { background: var(--fr-f); }
 .clay .en-part.on { background: color-mix(in srgb, var(--accent) 15%, var(--bg)); color: var(--text-strong); }

@@ -7,5 +7,25 @@
   "onAccent": "#17130a",
   "round": 10,
   "text": 16,
-  "outline": "#ffffff1f"
+  "outline": "#ffffff1f",
+  "colours": {
+    "short": "#ff9a8c"
+  },
+  "formats": {
+    "money": {
+      "way": "number",
+      "before": "₵",
+      "places": 2,
+      "whole": true
+    }
+  },
+  "styles": {
+    "row": {
+      "bg": "soft",
+      "pad": [
+        10,
+        16
+      ]
+    }
+  }
 }

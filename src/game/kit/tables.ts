@@ -25,7 +25,10 @@ reindex();
 export const tables = (): readonly TableFile[] => now;
 export const tableOf = (id: string): TableFile | undefined => index.get(id)?.file;
 /** all of them anew (one saved in the editor while the game runs) */
-export function setTables(t: TableFile[]): void { now = t; reindex(); }
+export function setTables(t: TableFile[]): void { now = t; reindex(); for (const f of subs) f(); }
+const subs = new Set<() => void>();
+/** told when they are (the panels that show a table's rows) */
+export function onTables(f: () => void): () => void { subs.add(f); return () => { subs.delete(f); }; }
 
 export const emptyCell = (c: Column): Cell => (c.type === 'yesno' ? false : c.type === 'text' ? '' : c.type === 'choice' ? c.values?.[0] ?? '' : 0);
 /** a cell; what its column holds when it is empty (0, no, nothing) for a row, a column or a table that is not there */

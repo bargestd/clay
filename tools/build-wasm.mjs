@@ -128,6 +128,7 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   words: ['wasm/clay-text', 'src/wasm/words', 'clay_text'],
   // what is done to any camera: the shake, and what the area it is in sets (the page: src/camera/shake.ts; accra-phys holds the same crate)
   camera: ['wasm/clay-camera', 'src/wasm/camera', 'clay_camera'],
+  panel: ['wasm/clay-panel', 'src/wasm/panel', 'clay_panel'],
   // the model editor's files (src/editor/model/glb.ts): a model's objects read, the edited ones written as a GLB
   model: ['wasm/accra-model', 'src/wasm/model', 'accra_model'] };
 const run = (cmd, opts = {}) => execSync(cmd, { stdio: 'inherit', ...opts });

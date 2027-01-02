@@ -1,6 +1,7 @@
 // What the page's kit (src/game/kit/index.ts) and the game worker's (src/workers/kit.ts) say to each other: saved games,
 // starting at a place, the physics' shapes, areas, tables, the panels a graph shows, and a graph watched as it runs.
 import type { Value } from '../graph/types';
+import type { Row } from './panel/formula';
 import type { TableFile } from './tables';
 
 /** a vehicle as it is kept: by its model's name (its number may change), where, which way (radians clockwise from north) */
@@ -42,6 +43,9 @@ export type KitRequest = { type: 'kit' } & (
   | { op: 'cameras'; areas: Float64Array; views: Float64Array }
   | { op: 'tables'; tables: TableFile[] }
   | { op: 'button'; screen: string; button: string }
+  /** a panel's rule tells the graphs something, or asks them (answered with `answer`) */
+  | { op: 'says'; screen: string; message: string; number: number; text: string; row: string }
+  | { op: 'asks'; screen: string; message: string; number: number; text: string; row: string; id: number }
   /** every graph's variables */
   | { op: 'vars'; id: number }
   | { op: 'setVar'; graph: string; name: string; value: Value }
@@ -65,6 +69,8 @@ export type KitResponse = { type: 'kit' } & (
   | { op: 'ask'; what: 'save' | 'load'; slot: string }
   | { op: 'screen'; screen: string; show: boolean }
   | { op: 'screenSet'; screen: string; name: string; value: string | number }
+  | { op: 'screenList'; screen: string; name: string; rows: Row[] }
+  | { op: 'answer'; id: number; yes: boolean; words: string }
   | { op: 'vars'; id: number; vars: Record<string, Record<string, Value>> }
   | { op: 'tunes'; id: number; values: Record<string, number> }
   | { op: 'watch'; word: WatchWord }

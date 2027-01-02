@@ -16,7 +16,7 @@ import shops from './shops.json';
 const START = 500;
 /** the court's own till and the kiosks come after the shops (accra-mall city.rs till_near), each with what it sells and its name */
 const MORE: [string, string][] = [['food court', 'The food court'], ['make-up', 'Make-up kiosk'], ['phone cases', 'Phone cases'], ['phones', 'African Star'], ['perfume', 'Perfume kiosk'], ['toys', 'Toys and books'], ['electronics', 'Speakers']];
-const PANEL = 'till', ROWS = 6, /** the lift's buttons from here on are in its cabin, the lower floor's first (accra-mall lift.rs) */ GO = 2, /** m/s */ THROW = 8;
+const PANEL = 'till', /** the lift's buttons from here on are in its cabin, the lower floor's first (accra-mall lift.rs) */ GO = 2, /** m/s */ THROW = 8;
 const money = (n: number): string => `₵${n.toLocaleString('en', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 export class MallPlay {
@@ -30,13 +30,13 @@ export class MallPlay {
   private wait = 0; private told = ''; private till = -1; private button = -1;
   /** the hand's buttons are the mall's until they are let go */
   private grip = false;
-  private stock: { name: string; price: number }[] = [];
+  private stock: { id: string; name: string; price: number }[] = [];
 
   constructor(private readonly city: () => CityMall | null, private readonly game: { where(o: Float32Array): number; kit: GameKit; tell(text: string, seconds: number): void }) {
     savesToo('mall', () => ({ cash: this.cash, bag: { ...this.bag } }), (v: { cash?: number; bag?: Record<string, number> }) => {
       this.cash = Number.isFinite(v?.cash) ? v.cash! : START; for (const k of Object.keys(this.bag)) delete this.bag[k]; Object.assign(this.bag, v?.bag);
     });
-    game.kit.onPress((screen, name) => { if (screen === PANEL && name.startsWith('buy')) this.buy(Number(name.slice(3)) - 1); });
+    game.kit.onPress((screen, name, row) => { if (screen === PANEL && name === 'buy') this.buy(row); });
   }
 
   /** once a frame, before the mall's own: where the player is, and what is in reach */
@@ -83,16 +83,15 @@ export class MallPlay {
 
   private open(i: number): void {
     const s = (shops as { name: string; trade: string }[])[i], [trade, name] = s ? [s.trade, s.name] : MORE[i - shops.length] ?? ['', ''];
-    this.stock = (tableOf('mall-goods')?.rows ?? []).filter((r) => r.cells.trade === trade).slice(0, ROWS).map((r) => ({ name: String(r.cells.name), price: Number(r.cells.price) }));
+    this.stock = (tableOf('mall-goods')?.rows ?? []).filter((r) => r.cells.trade === trade).map((r) => ({ id: r.id, name: String(r.cells.name), price: Number(r.cells.price) }));
     if (!this.stock.length) { this.game.tell('Nothing for sale at this counter', 2.5); return; }
     const k = this.game.kit; k.set(PANEL, 'shop', name); k.set(PANEL, 'note', '');
-    for (let j = 0; j < ROWS; j++) { const g = this.stock[j]; k.set(PANEL, `i${j + 1}`, g ? `${g.name}   ${money(g.price)}` : ''); }
-    k.set(PANEL, 'cash', money(this.cash)); k.show(PANEL);
+    k.list(PANEL, 'goods', this.stock); k.set(PANEL, 'cash', this.cash); k.show(PANEL);
   }
-  private buy(j: number): void {
-    const g = this.stock[j], k = this.game.kit; if (!g) return;
+  private buy(id: string | undefined): void {
+    const g = this.stock.find((x) => x.id === id), k = this.game.kit; if (!g) return;
     if (g.price > this.cash) { k.set(PANEL, 'note', `That is ${money(g.price - this.cash)} more than you have`); return; }
     this.cash = Math.round((this.cash - g.price) * 100) / 100; this.bag[g.name] = (this.bag[g.name] ?? 0) + 1;
-    k.set(PANEL, 'cash', money(this.cash)); k.set(PANEL, 'note', `Bought: ${g.name}${this.bag[g.name] > 1 ? ` (${this.bag[g.name]} now)` : ''}`);
+    k.set(PANEL, 'cash', this.cash); k.set(PANEL, 'note', `Bought: ${g.name}${this.bag[g.name] > 1 ? ` (${this.bag[g.name]} now)` : ''}`);
   }
 }

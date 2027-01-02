@@ -1,0 +1,6 @@
+/* playground/panels.html: a made-up view behind the panels, as wide as what is left beside the pane or as a phone */
+#pg-stage { position: fixed; left: 0; top: 0; bottom: 0; right: 408px; overflow: hidden; background: radial-gradient(120% 70% at 70% 20%, #e7c9a0 0, #b98f72 30%, #5d6f7c 62%, #2e3c46 100%); }
+#pg-stage::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 38%; background: linear-gradient(#3b4a45, #222b29); }
+#pg-stage.phone { left: calc(50% - 204px - 195px); right: auto; width: 390px; top: max(0px, calc(50% - 422px)); bottom: auto; height: min(100%, 844px); outline: 2px solid #ffffff2e; }
+.bare #pg-stage { left: 0; right: 0; width: auto; top: 0; bottom: 0; height: auto; } .bare #pg-panel { display: none; }
+.pg-log { margin: 0; padding: 4px 12px 10px; list-style: none; font-size: 12px; line-height: 1.6; color: var(--fr-t2); max-height: 160px; overflow: auto; }

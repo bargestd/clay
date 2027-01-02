@@ -29,12 +29,13 @@ export function rumble(strong: number, weak: number): void {
 /** still at once (a menu came up) */
 export function quiet(): void { void on?.reset?.().catch(() => { /* none */ }); on = null; }
 
-/** what is pressed through a menu: up (1), down (2), yes (4), back (8) */
+/** what is pressed through a menu: up (1), down (2), yes (4), back (8), left (16), right (32), the shoulders (64, 128), the right stick up and down (256, 512) */
 export function menuPad(): number {
   // (a button that is waited for, as a new one for something, is not the menu's, and not until it is let go)
   if (waiting()) { mute = true; hearPads(); return 0; }
-  const p = padInHand(), b = p?.buttons, y = p?.axes[1] ?? 0;
-  const n = b ? +(b[12]?.pressed || y < -0.6) | (+(b[13]?.pressed || y > 0.6) << 1) | (+!!b[0]?.pressed << 2) | (+!!b[1]?.pressed << 3) : 0;
+  const p = padInHand(), b = p?.buttons, x = p?.axes[0] ?? 0, y = p?.axes[1] ?? 0, r = p?.axes[3] ?? 0;
+  const n = b ? +(b[12]?.pressed || y < -0.6) | (+(b[13]?.pressed || y > 0.6) << 1) | (+!!b[0]?.pressed << 2) | (+!!b[1]?.pressed << 3)
+    | (+(b[14]?.pressed || x < -0.6) << 4) | (+(b[15]?.pressed || x > 0.6) << 5) | (+!!b[4]?.pressed << 6) | (+!!b[5]?.pressed << 7) | (+(r < -0.5) << 8) | (+(r > 0.5) << 9) : 0;
   if (!n) mute = false;
   return mute ? 0 : n;
 }

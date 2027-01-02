@@ -65,7 +65,7 @@ export function wireKit(o: Around): Wired {
         here: () => { const h = here(); return { x: h.x, y: null, z: -h.y, heading: h.turn }; } });
       const c = new m.Console(game.over, (open) => {
         // (what is typed is not driven with)
-        game.input.enabled = !open && game.running && game.view === 'game' && !kit.holding;
+        game.input.enabled = !open && game.running && game.view === 'game' && !kit.holding && !kit.keyed;
         if (open) { if (document.pointerLockElement) document.exitPointerLock(); } else if (game.input.enabled) game.input.lock();
       });
       up = c;
@@ -80,11 +80,11 @@ export function wireKit(o: Around): Wired {
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement) return;
     freed = performance.now();
-    if (playing() && !kit.holding && !kit.under && !up?.open) kit.escape();
+    if (playing() && !kit.loose && !kit.under && !up?.open) kit.escape();
   });
   addEventListener('keydown', (e) => {
     if (up?.open || o.editing() || waiting()) return;
-    if (kit.holding) { if (e.code !== 'Escape' || performance.now() - freed > 250) kit.key(e); e.stopPropagation(); return; }
+    if (kit.holding || kit.keyed) { if (e.code !== 'Escape' || performance.now() - freed > 250) kit.key(e); e.stopPropagation(); return; }
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
     if (e.code === 'Backquote' && __EDITOR__ && !e.metaKey && !e.ctrlKey) { e.preventDefault(); e.stopPropagation(); void console_().then((c) => c?.toggle()); return; }

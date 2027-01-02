@@ -595,6 +595,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "clay-panel"
+version = "0.1.0"
+dependencies = [
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "clay-roads"
 version = "0.1.0"
 dependencies = [

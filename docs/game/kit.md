@@ -75,12 +75,28 @@ not what has been drawn since. Stopping needs a page that may share memory with 
 ## 8. Panels and menus
 
 A panel is one file, `src/game/screens/<id>.screen.json`, made of parts: box, text, button, bar, slider, switch, choice, picture, line, space,
-saved games. The look they share is `theme.json` (the **Look** tab).
+saved games, list, scroll, tabs, text box, ring or dial, piece. The look they share is `theme.json` (the **Look** tab). Tried and proved on `/playground/panels.html`, with six
+panels that are files alone (an inventory, a shop, a talk, a quest log, a race, its results); open them in the window at `/playground/editor.html?panels=samples`.
+
+- **Layout**: a part pinned to a corner or stretched along an edge of the screen, or in a box: down, across, wrapped, a grid, one over another. Each part is as wide and high as
+  what is in it, a share of the room left, or so many pixels, with a least and a most. What differs on a narrow screen is kept apart (`narrow`).
+- **Looks**: a part's own, over a named style, over the theme. Pointed at, pressed, focused, chosen and greyed out keep only what differs, and so does **If** (`health < 0.25`: red).
+- **Values**: `game.` (what code and graphs gave; the plain name does too), `table.`, `setting.`, `panel.` (the panel's own), `item.` (the row), `in.` (a piece's setting). In braces they
+  may be a sum: `{item.price * panel.amount | money}`, with `+ - * /`, comparisons, `and or not`, `if min max round sum count`. After the bar is the way it is written.
+- **Ways of writing** are the game's own, made in the **Look** tab: a sign before or after, how many places. The one called `money` is what prices use; with none, money is a plain number.
+- **Lists** repeat what is in them for each row of a table, or of a list a graph or code gave (`kit.list`): filtered, sorted, the first so many, one chosen, something else when empty.
+  Of more than 50 rows only those in view are made.
+- **Rules**, on any part and on the panel: **When** (pressed, pointed at, left, changed, opened, closed, every so often, becomes true), **Only if**, **Do** in order, with If and Else: set a
+  value, open, close, show, hide, a menu sound, wait, tell the game, ask the game. A panel never changes the game's money: it asks, and the game answers (`kit.on`, or the graph
+  nodes **When a panel asks** and **Answer the panel**).
+- **Pieces** (`<id>.piece.json`): a part kept once and placed in many panels, each copy given its own settings and keeping only what differs. **Keep as a piece** makes one of a part.
+- **Moves**: how a part comes, goes and changes (fade, slide, grow, count up), made and named in the **Look** tab. None where the player's computer asks for less movement.
 
 - **Text that changes**: write `{name}`. The engine fills in `speed`, `hour`, `place`, `energy`, `driving`. Any other name is given by a graph
   (**Set panel text**) or `kit.set`.
 - **A button** can do one thing by itself (close, open another panel, save, load, leave) and always tells the graphs too.
-- **A menu** (the switch on the Panel tab) holds the game still and takes the mouse, the keys and the gamepad.
+- **A menu** (the switch on the Panel tab) holds the game still and takes the mouse, the keys and the gamepad; each of the three can be had alone. The arrows or the stick go to the
+  nearest part that way, the shoulders (Page Up and Page Down) turn the page of tabs.
 - Two names mean something: `pause` opens on Esc, `start` opens as the game starts.
 - **Its sounds** come with it: a step, a press, a switch, a slider, opening and shutting (`src/sound/menu.ts`; the player's "Menus" slider sets how loud).
 
@@ -167,11 +183,11 @@ goes back to the pause menu, and the view is where it was.
 ## What it costs
 
 Nothing in the frame for any piece that is not in use. Areas: a look ten times a second, none with no areas. Shapes and watching: only while
-switched on. Camera: 27 KB fetched once; under 0.01 ms a frame while it shakes, nothing while it does not. Panels: texts looked at ten times a second while one shows. Numbers: [the worklog](../worklog/2026-12-27-engine-kit.md).
+switched on. Camera: 27 KB fetched once; under 0.01 ms a frame while it shakes, nothing while it does not. Panels: what the engine fills in is looked at ten times a second while a panel that shows it is open, the rest wakes only what reads it; no frame is asked for but by a dial or a move on its way. Numbers: [the worklog](../worklog/2026-12-27-engine-kit.md).
 
 ## Checks
 
-`node tools/kitcheck.mjs` (the kit in a playground), `node tools/playcheck.mjs` (playing from the editor in the city),
+`node tools/kitcheck.mjs` (the kit in a playground), `node tools/panelcheck.mjs` (panels and their window, and the old ones to the pixel), `node tools/playcheck.mjs` (playing from the editor in the city),
 `node tools/editor/enginecheck.mjs` (the windows), `node tools/game/cameracheck.mjs` (the camera), `node tools/game/keyscheck.mjs`
 (the keys), `node tools/game/photocheck.mjs` (photo mode), `node tools/game/qualitycheck.mjs`
 (the quality picked by itself). Each about a minute or less, against the dev server.

@@ -1,0 +1,326 @@
+{
+  "screen": "shop",
+  "title": "The shop",
+  "doc": "What is for sale, how many, and whether there is money for it. Buying asks the game (\"buy\"): it alone changes money, and its answer is what the panel says.",
+  "at": "middle",
+  "hold": true,
+  "esc": true,
+  "dim": 0.5,
+  "values": [
+    {
+      "name": "good",
+      "kind": "text",
+      "value": ""
+    },
+    {
+      "name": "amount",
+      "kind": "number",
+      "value": 1
+    },
+    {
+      "name": "said",
+      "kind": "text",
+      "value": ""
+    },
+    {
+      "name": "bought",
+      "kind": "yesno",
+      "value": true
+    }
+  ],
+  "move": {
+    "in": {
+      "how": "slide up"
+    },
+    "out": {
+      "how": "fade",
+      "secs": 0.14
+    }
+  },
+  "parts": [
+    {
+      "kind": "box",
+      "way": "down",
+      "gap": 12,
+      "pad": 20,
+      "fill": "panel",
+      "w": 620,
+      "parts": [
+        {
+          "kind": "box",
+          "way": "across",
+          "level": "middle",
+          "gap": 16,
+          "w": "fill",
+          "parts": [
+            {
+              "kind": "text",
+              "text": "{game.shop}",
+              "size": "title",
+              "narrow": {
+                "size": "big",
+                "bold": true
+              }
+            },
+            {
+              "kind": "space",
+              "w": "fill"
+            },
+            {
+              "kind": "piece",
+              "piece": "figure",
+              "name": "purse",
+              "set": {
+                "label": "You have",
+                "value": "{coins(game.cash)}"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "list",
+          "name": "goods",
+          "rows": "game.goods",
+          "sort": "item.price",
+          "pick": "panel.good",
+          "first": true,
+          "start": true,
+          "gap": 6,
+          "pad": 4,
+          "h": 320,
+          "w": "fill",
+          "each": "card",
+          "eachLook": {
+            "pad": [
+              8,
+              14
+            ]
+          },
+          "logic": [
+            {
+              "when": "change",
+              "do": [
+                {
+                  "do": "set",
+                  "name": "panel.amount",
+                  "to": "1"
+                },
+                {
+                  "do": "set",
+                  "name": "panel.said",
+                  "to": "''"
+                }
+              ]
+            }
+          ],
+          "parts": [
+            {
+              "kind": "box",
+              "way": "across",
+              "gap": 14,
+              "level": "middle",
+              "w": "fill",
+              "parts": [
+                {
+                  "kind": "image",
+                  "path": "{item.icon}",
+                  "w": 32,
+                  "h": 32
+                },
+                {
+                  "kind": "box",
+                  "way": "down",
+                  "gap": 0,
+                  "w": "fill",
+                  "parts": [
+                    {
+                      "kind": "text",
+                      "text": "{item.name}",
+                      "bold": true
+                    },
+                    {
+                      "kind": "text",
+                      "text": "{item.left} left",
+                      "style": "label"
+                    }
+                  ]
+                },
+                {
+                  "kind": "text",
+                  "text": "{item.price | coins}",
+                  "look": {
+                    "if": [
+                      {
+                        "when": "item.price > game.cash",
+                        "look": {
+                          "ink": "bad"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "line"
+        },
+        {
+          "kind": "box",
+          "way": "wrap",
+          "gap": 10,
+          "level": "middle",
+          "w": "fill",
+          "parts": [
+            {
+              "kind": "piece",
+              "piece": "amount",
+              "name": "many",
+              "set": {
+                "value": "{panel.amount}",
+                "most": "{panel.good.left}"
+              }
+            },
+            {
+              "kind": "space",
+              "w": "fill"
+            },
+            {
+              "kind": "button",
+              "name": "buy",
+              "style": "main",
+              "text": "Buy for {panel.good.price * panel.amount | coins}",
+              "off": "panel.good.price * panel.amount > game.cash or panel.good.left < 1",
+              "logic": [
+                {
+                  "when": "press",
+                  "do": [
+                    {
+                      "do": "ask",
+                      "name": "buy",
+                      "to": "panel.amount",
+                      "row": "panel.good",
+                      "into": "panel.bought",
+                      "say": "panel.said",
+                      "then": [
+                        {
+                          "do": "sound",
+                          "name": "done"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "button",
+              "name": "leave",
+              "text": "Leave",
+              "action": "close"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "{if(panel.said != '', panel.said, if(panel.good.price * panel.amount > game.cash, 'Not enough money', ' '))}",
+          "name": "said",
+          "look": {
+            "if": [
+              {
+                "when": "panel.good.price * panel.amount > game.cash or not panel.bought",
+                "look": {
+                  "ink": "warn"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "sample": {
+    "values": {
+      "shop": "Hill Road Stores",
+      "cash": 350
+    },
+    "lists": {
+      "goods": [
+        {
+          "id": "lamp",
+          "name": "Oil lamp",
+          "price": 45,
+          "left": 6,
+          "icon": "M14 7a4 4 0 0 1 5-3l-2.5 3 1.5 2 3.5-.5a4 4 0 0 1-5.5 3.5L8 20l-3-3 8-8z"
+        },
+        {
+          "id": "rope",
+          "name": "Rope, 20 m",
+          "price": 60,
+          "left": 3,
+          "icon": "M12 5a7 3 0 1 0 0 6 7 3 0 1 0 0-6zM5 8v8a7 3 0 0 0 14 0V8M5 12a7 3 0 0 0 14 0"
+        },
+        {
+          "id": "boots",
+          "name": "Walking boots",
+          "price": 180,
+          "left": 2,
+          "icon": "M8 4h5v9l6 3v3H8zM8 16h5"
+        },
+        {
+          "id": "bread",
+          "name": "Butter bread",
+          "price": 8,
+          "left": 20,
+          "icon": "M4 11c0-4 4-5 8-5s8 1 8 5c0 1.5-1 2-2 2v5H6v-5c-1 0-2-.5-2-2zM10 10v3M14 10v3"
+        },
+        {
+          "id": "water",
+          "name": "Bottle of water",
+          "price": 5,
+          "left": 24,
+          "icon": "M9 3h6v3l1.5 2v12h-9V8L9 6zM7.5 12h9"
+        },
+        {
+          "id": "coat",
+          "name": "Rain coat",
+          "price": 240,
+          "left": 1,
+          "icon": "M9 4l3 2 3-2 5 4-2 4-2-1v9H8v-9l-2 1-2-4zM12 6v14"
+        },
+        {
+          "id": "radio",
+          "name": "Small radio",
+          "price": 320,
+          "left": 2,
+          "icon": "M4 9h16v10H4zM7 9l9-5M8.5 14a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M16.5 12.5v3"
+        },
+        {
+          "id": "torch",
+          "name": "Torch",
+          "price": 75,
+          "left": 5,
+          "icon": "M9 9h6v11H9zM9 9L7 4h10l-2 5M12 13v2"
+        },
+        {
+          "id": "map",
+          "name": "Folded map",
+          "price": 30,
+          "left": 4,
+          "icon": "M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14"
+        }
+      ]
+    },
+    "answers": {
+      "buy": {
+        "yes": "game.cash >= item.price * game.value and item.left >= game.value",
+        "words": "Bought: {item.name}",
+        "no": "Not enough money",
+        "set": {
+          "cash": "game.cash - item.price * game.value"
+        }
+      }
+    }
+  }
+}

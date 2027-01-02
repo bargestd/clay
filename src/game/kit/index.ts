@@ -3,7 +3,7 @@
 // to each other ./protocol.ts. Whoever uses the engine reaches all of it three ways: the graphs' nodes, the editor's
 // windows, and these methods (docs/game/kit.md says how to wire each in).
 //
-// Cost: nothing a frame. While a panel shows, its changing texts are looked at ten times a second (src/ui/screens.ts).
+// Cost: nothing a frame. A panel that shows is told of what changes (src/ui/screens.ts).
 import type { Scene, Vector3 } from 'three';
 import { shaking } from '../../camera/shake';
 import { did } from '../../core/faults';
@@ -11,6 +11,8 @@ import type { Animals } from '../../animals/animals';
 import { packAreas, type TriggerRec } from './areas';
 import { packCameras } from './cameras';
 import type { KitRequest, KitResponse, Place, WatchWord } from './protocol';
+import { num, type Row, type Val } from './panel/formula';
+import type { Answer as Reply } from '../../ui/panel/rules';
 import { AUTO, pageState, putPage, readSave, SAVE_V, saves, slotName, writeSave } from './saves';
 import { onSetting } from './settings';
 import { menuSays } from '../../sound/menu';
@@ -91,9 +93,25 @@ export class GameKit extends Menus {
       case 'ask': if (m.what === 'save') void this.save(m.slot || AUTO); else this.load(m.slot || AUTO); break;
       case 'screen': if (m.show) this.show(m.screen); else this.hide(m.screen); break;
       case 'screenSet': this.set(m.screen, m.name, m.value); break;
+      case 'screenList': this.list(m.screen, m.name, m.rows); break;
+      case 'answer': this.replies.get(m.id)?.({ yes: m.yes, words: m.words }); this.replies.delete(m.id); break;
       case 'watch': this.onWatch?.(m.word); break;
       case 'room': this.onRoom?.(m.shut); break;
     }
+  }
+
+  // ---------------------------------------------------------------- what a panel's rules tell and ask, for the graphs (code hears it first: Menus.on)
+  private readonly replies = new Map<number, (a: Reply) => void>();
+  protected override said(screen: string, message: string, v: Val, row: Row | undefined): void { this.tell({ type: 'kit', op: 'says', screen, message, number: num(v), text: v === undefined ? '' : String(v), row: String(row?.id ?? '') }); }
+  /** nobody answers within three seconds: no */
+  protected override asked(screen: string, message: string, v: Val, row: Row | undefined): Promise<Reply> {
+    if (!this.h.up()) return super.asked(screen, message, v, row);
+    const id = ++this.seq;
+    return new Promise((r) => {
+      const late = window.setTimeout(() => { this.replies.delete(id); console.warn(`the panel "${screen}" asked "${message}", and no graph answered`); r({ yes: false }); }, 3000);
+      this.replies.set(id, (a) => { clearTimeout(late); r(a); });
+      this.h.send({ type: 'kit', op: 'asks', screen, message, number: num(v), text: v === undefined ? '' : String(v), row: String(row?.id ?? ''), id });
+    });
   }
 
   // ---------------------------------------------------------------- saved games

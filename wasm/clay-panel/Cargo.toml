@@ -1,0 +1,13 @@
+[package]
+name = "clay-panel"
+version = "0.1.0"
+edition = "2021"
+description = "A long list on an on-screen panel: which of its rows are wanted, and in what order (src/ui/panel/quick.ts)"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "=0.2.129"

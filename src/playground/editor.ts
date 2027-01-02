@@ -32,6 +32,8 @@ window.fetch = (input, init) => {
     const file = /\/data\/[^/]+\/+([^?]+)/.exec(input instanceof Request ? input.url : String(input))?.[1];
     return file && file in CITY ? Promise.resolve(CITY[file] === null ? new Response(null, { status: 404 }) : Response.json(CITY[file])) : send(input, init);
   }
+  // (the panels of playground/panels.html are this page's own to change: ?panels=samples)
+  if (String(input) === '/__engine/samples') return send(input, init);
   console.info(`not sent from this page: ${method} ${input instanceof Request ? input.url : String(input)}`);
   return Promise.resolve(new Response('{"ok":false,"error":"nothing is written from this page"}', { status: 403, headers: { 'Content-Type': 'application/json' } }));
 };

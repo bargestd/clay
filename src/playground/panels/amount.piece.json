@@ -1,0 +1,92 @@
+{
+  "piece": "amount",
+  "title": "How many",
+  "doc": "Less and more, round a number: it sets the value it is given.",
+  "settings": [
+    {
+      "name": "value",
+      "kind": "number",
+      "value": 1
+    },
+    {
+      "name": "least",
+      "kind": "number",
+      "value": 1
+    },
+    {
+      "name": "most",
+      "kind": "number",
+      "value": 9
+    }
+  ],
+  "parts": [
+    {
+      "kind": "box",
+      "way": "across",
+      "gap": 8,
+      "level": "middle",
+      "parts": [
+        {
+          "kind": "button",
+          "name": "less",
+          "style": "round",
+          "off": "in.value <= in.least",
+          "parts": [
+            {
+              "kind": "image",
+              "path": "M6 12h12",
+              "text": "Fewer"
+            }
+          ],
+          "logic": [
+            {
+              "when": "press",
+              "do": [
+                {
+                  "do": "set",
+                  "name": "in.value",
+                  "to": "in.value - 1"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "{in.value}",
+          "bold": true,
+          "w": 34,
+          "look": {
+            "align": "middle",
+            "font": 22
+          }
+        },
+        {
+          "kind": "button",
+          "name": "more",
+          "style": "round",
+          "off": "in.value >= in.most",
+          "parts": [
+            {
+              "kind": "image",
+              "path": "M6 12h12M12 6v12",
+              "text": "More"
+            }
+          ],
+          "logic": [
+            {
+              "when": "press",
+              "do": [
+                {
+                  "do": "set",
+                  "name": "in.value",
+                  "to": "in.value + 1"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

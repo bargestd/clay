@@ -1,0 +1,211 @@
+{
+  "screen": "race",
+  "title": "Racing",
+  "doc": "The race as it goes: speed on a dial, the lap's time, the place, the fuel in pieces. It takes nothing of the player's.",
+  "at": "bottom right",
+  "away": 24,
+  "parts": [
+    {
+      "kind": "ring",
+      "pin": {
+        "at": "bottom right"
+      },
+      "hand": "needle",
+      "bind": "game.speed",
+      "min": 0,
+      "max": 260,
+      "w": 220,
+      "h": 220,
+      "thick": 6,
+      "ticks": 14,
+      "ease": 0.35,
+      "from": -130,
+      "to": 130,
+      "look": {
+        "bg": "panel",
+        "round": 999,
+        "if": [
+          {
+            "when": "game.speed > 210",
+            "look": {
+              "ink": "bad"
+            }
+          }
+        ]
+      },
+      "parts": [
+        {
+          "kind": "space",
+          "h": 104
+        },
+        {
+          "kind": "text",
+          "text": "{round(game.speed)}",
+          "bold": true,
+          "look": {
+            "font": 40
+          }
+        },
+        {
+          "kind": "text",
+          "text": "km/h",
+          "style": "label"
+        }
+      ],
+      "narrow": {
+        "w": 170,
+        "h": 170,
+        "parts": [
+          {
+            "kind": "space",
+            "h": 84
+          },
+          {
+            "kind": "text",
+            "text": "{round(game.speed)}",
+            "bold": true,
+            "look": {
+              "font": 32
+            }
+          },
+          {
+            "kind": "text",
+            "text": "km/h",
+            "style": "label"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "box",
+      "pin": {
+        "at": "top right"
+      },
+      "way": "down",
+      "sit": "end",
+      "gap": 2,
+      "pad": 14,
+      "fill": "panel",
+      "parts": [
+        {
+          "kind": "text",
+          "text": "Lap {game.lap} of {game.laps}",
+          "style": "label"
+        },
+        {
+          "kind": "text",
+          "text": "{game.time | lap}",
+          "bold": true,
+          "look": {
+            "font": 30
+          }
+        },
+        {
+          "kind": "text",
+          "text": "Best  {game.best | lap}",
+          "style": "label"
+        }
+      ]
+    },
+    {
+      "kind": "box",
+      "pin": {
+        "at": "top left"
+      },
+      "way": "across",
+      "level": "bottom",
+      "gap": 8,
+      "pad": 16,
+      "fill": "panel",
+      "parts": [
+        {
+          "kind": "text",
+          "text": "{game.place}",
+          "bold": true,
+          "look": {
+            "font": 56
+          },
+          "move": {
+            "change": {
+              "how": "pop"
+            }
+          }
+        },
+        {
+          "kind": "text",
+          "text": "of {game.cars}",
+          "style": "label"
+        }
+      ]
+    },
+    {
+      "kind": "box",
+      "pin": {
+        "at": "bottom left"
+      },
+      "way": "down",
+      "gap": 6,
+      "pad": 14,
+      "fill": "panel",
+      "narrow": {
+        "pin": {
+          "at": "bottom left"
+        },
+        "w": 150
+      },
+      "parts": [
+        {
+          "kind": "text",
+          "text": "Fuel",
+          "style": "label"
+        },
+        {
+          "kind": "bar",
+          "bind": "game.fuel",
+          "segs": 10,
+          "w": 200,
+          "h": 14,
+          "look": {
+            "if": [
+              {
+                "when": "game.fuel < 0.25",
+                "look": {
+                  "ink": "bad"
+                }
+              }
+            ]
+          },
+          "narrow": {
+            "w": "fill"
+          }
+        },
+        {
+          "kind": "text",
+          "text": "Fuel is low",
+          "when": "game.fuel < 0.25",
+          "look": {
+            "ink": "bad",
+            "weight": 700
+          },
+          "move": {
+            "in": {
+              "how": "blink"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "sample": {
+    "values": {
+      "speed": 148,
+      "lap": 2,
+      "laps": 5,
+      "time": 83.456,
+      "best": 81.902,
+      "place": 3,
+      "cars": 12,
+      "fuel": 0.62
+    }
+  }
+}

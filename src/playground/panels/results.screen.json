@@ -1,0 +1,238 @@
+{
+  "screen": "results",
+  "title": "The results",
+  "doc": "Who came where, and the winnings counted up.",
+  "at": "middle",
+  "hold": true,
+  "esc": true,
+  "dim": 0.6,
+  "move": {
+    "in": {
+      "how": "fade",
+      "secs": 0.25
+    },
+    "out": {
+      "how": "fade"
+    }
+  },
+  "parts": [
+    {
+      "kind": "box",
+      "way": "down",
+      "gap": 16,
+      "pad": 24,
+      "fill": "panel",
+      "w": 640,
+      "wMax": 640,
+      "parts": [
+        {
+          "kind": "text",
+          "text": "Finished",
+          "size": "title"
+        },
+        {
+          "kind": "box",
+          "way": "wrap",
+          "gap": 36,
+          "parts": [
+            {
+              "kind": "piece",
+              "piece": "figure",
+              "name": "place",
+              "set": {
+                "label": "Place",
+                "value": "{game.place}"
+              },
+              "move": {
+                "in": {
+                  "how": "slide up",
+                  "after": 0.1
+                }
+              }
+            },
+            {
+              "kind": "piece",
+              "piece": "figure",
+              "name": "time",
+              "set": {
+                "label": "Time",
+                "value": "{lap(game.time)}"
+              },
+              "move": {
+                "in": {
+                  "how": "slide up",
+                  "after": 0.2
+                }
+              }
+            },
+            {
+              "kind": "box",
+              "way": "down",
+              "gap": 2,
+              "move": {
+                "in": {
+                  "how": "slide up",
+                  "after": 0.3
+                }
+              },
+              "parts": [
+                {
+                  "kind": "text",
+                  "text": "Winnings",
+                  "style": "label"
+                },
+                {
+                  "kind": "text",
+                  "text": "{game.won | coins}",
+                  "count": 1.4,
+                  "look": {
+                    "font": 26,
+                    "weight": 700,
+                    "ink": "accent"
+                  },
+                  "size": "big"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "line"
+        },
+        {
+          "kind": "list",
+          "rows": "game.results",
+          "sort": "item.place",
+          "gap": 4,
+          "pad": 4,
+          "w": "fill",
+          "each": "card",
+          "eachLook": {
+            "pad": [
+              8,
+              14
+            ],
+            "if": [
+              {
+                "when": "item.me",
+                "look": {
+                  "bg": "accent 22%"
+                }
+              }
+            ]
+          },
+          "parts": [
+            {
+              "kind": "box",
+              "way": "across",
+              "gap": 12,
+              "level": "middle",
+              "w": "fill",
+              "parts": [
+                {
+                  "kind": "text",
+                  "text": "{item.place}",
+                  "bold": true,
+                  "w": 28
+                },
+                {
+                  "kind": "text",
+                  "text": "{item.name}",
+                  "w": "fill"
+                },
+                {
+                  "kind": "text",
+                  "text": "{item.time | lap}"
+                },
+                {
+                  "kind": "text",
+                  "text": "{item.won | coins}",
+                  "count": 1.4,
+                  "w": 124,
+                  "look": {
+                    "align": "right"
+                  },
+                  "narrow": {
+                    "when": "no"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "box",
+          "way": "across",
+          "gap": 8,
+          "parts": [
+            {
+              "kind": "button",
+              "name": "again",
+              "text": "Race again",
+              "style": "main",
+              "start": true,
+              "action": "close"
+            },
+            {
+              "kind": "button",
+              "name": "leave",
+              "text": "Leave",
+              "action": "close"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "sample": {
+    "values": {
+      "place": 1,
+      "time": 402.118,
+      "won": 1200
+    },
+    "lists": {
+      "results": [
+        {
+          "id": "1",
+          "name": "You",
+          "place": 1,
+          "time": 402.118,
+          "won": 1200,
+          "me": true
+        },
+        {
+          "id": "2",
+          "name": "Blue Arrow",
+          "place": 2,
+          "time": 403.902,
+          "won": 800,
+          "me": false
+        },
+        {
+          "id": "3",
+          "name": "Number 14",
+          "place": 3,
+          "time": 409.44,
+          "won": 600,
+          "me": false
+        },
+        {
+          "id": "4",
+          "name": "The Baker",
+          "place": 4,
+          "time": 415.07,
+          "won": 400,
+          "me": false
+        },
+        {
+          "id": "5",
+          "name": "Old Faithful",
+          "place": 5,
+          "time": 431.6,
+          "won": 200,
+          "me": false
+        }
+      ]
+    }
+  }
+}

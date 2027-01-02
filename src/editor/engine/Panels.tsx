@@ -1,9 +1,10 @@
-// The Panels window: the game's on-screen panels and menus (src/game/kit/screens.ts), made of parts and seen as the game
-// draws them (src/ui/screens.ts, the same code), on the screens it is played on. A part is picked in the picture or in the
-// list of parts, and dragged there. The running game has each change at once; Save writes src/game/screens/<id>.screen.json,
-// and the look every panel shares goes into theme.json.
+// The Panels window: what is drawn over the game while playing (menus, read-outs, lists, messages), made by looking at it: the panel as the game draws it, its parts as a
+// tree (./PanelStage.tsx), and everything about the one picked beside them (./panelItems.tsx). Pieces, parts kept once and placed in many panels, are edited the same way,
+// and so is what all panels share: colours, named styles, moves, ways of writing a number. Tried here with sample data, its rules and all. The running game has each change
+// at once; Save writes the files (src/game/screens; on the playground's editor with ?panels=samples, src/playground/panels).
+// Ctrl or ⌘ adds to what is picked; Shift picks a run of rows, in the tree alone.
 import '../../game/screens';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Icon } from '@sculptor/ui/icons';
 import { useEditor } from '@sculptor/state/store';
 import { DocShell } from '../frame/DocShell';
@@ -13,204 +14,197 @@ import { Palette, type PTool } from '../frame/Toolbox';
 import { host } from '../host';
 import { makeKit } from '../ui/dockFloat';
 import { Panel } from '../ui/panel/Panel';
-import { color, custom, group, note, row, section, select, slider, text, toggle, type Items, type Option } from '../ui/panel/items';
-import { ACTIONS, checkScreen, KINDS, LIVE, PLACES, SCREEN_ID, setScreens, THEME0, type Part, type PartKind, type ScreenFile, type Theme } from '../../game/kit/screens';
-import { settings } from '../../game/kit/settings';
-import { saves } from '../../game/kit/saves';
-import { PARAMS } from '../../game/graph/params';
-import { drawScreen } from '../../ui/screens';
-import { dirtyOf, filesOf } from './files';
+import { button, color, custom, group, note, row, section, select, slider, text, toggle, type Items } from '../ui/panel/items';
+import { checkPiece, checkScreen, checkTheme } from '../../game/kit/panel/check';
+import type { Format } from '../../game/kit/panel/formula';
+import { KINDS, keysOf, mouseOf, MOVES0, movesOf, NARROW, onScreens, PLACES, SCREEN_ID, screens as screensNow, setScreens, stillOf, THEME0, type MoveMade, type OwnValue, type Part, type PartKind, type PieceFile, type ScreenFile, type Style, type Theme } from '../../game/kit/screens';
+import { dirtyOf, filesOf, type Kept } from './files';
+import { linesOf, nameOf, SIZES, Stage, Tree, type Screen, type StageHands } from './PanelStage';
+import { namesOf, OwnValues, Rules, SampleOf } from './panelFields';
+import { alpha, formatIssue, formatItems, kindItems, madeItems, movesItems, partItems, rgb, styleItems, withA, type Kinds } from './panelItems';
 import { FileBar, NameNew, Rows, Sure, useDocKeys } from './parts';
-import { dropPart, isIn, movePart, nextTo, partAt, placeFor, putPart, setPart, upOf } from './screenTree';
+import { boxed, differs, dropPart, each, lastOf, movePart, nextTo, outermost, over, partAt, pieceFrom, placeFor, putPart, renameOf, renamePart, renameValue, setPart, tidy, upOf, usesOf, wantsOf } from './screenTree';
 import { readUses, usesPanel } from './uses';
 
 const THEME = 'theme.json';
-type File = ScreenFile | Theme;
-const files = filesOf<File>('screens', (all) => { const t = all.find((x): x is Theme => !('screen' in x)); setScreens(all.filter((x): x is ScreenFile => 'screen' in x), t); }, (f) => f !== THEME);
-const kit = makeKit('panels', layoutOf([[['part', 'panel', 'look'], 'part']]));
+type Doc = ScreenFile | PieceFile;
+type File = Doc | Theme;
+const isScreen = (d: File): d is ScreenFile => 'screen' in d, isPiece = (d: File): d is PieceFile => 'piece' in d, idOf = (d: Doc): string => (isScreen(d) ? d.screen : d.piece);
+const SAMPLES = new URLSearchParams(location.search).get('panels') === 'samples';
+const files = filesOf<File>(SAMPLES ? 'samples' : 'screens', (all) => setScreens(all.filter(isScreen), all.find((x): x is Theme => !isScreen(x) && !isPiece(x)), all.filter(isPiece)), (f) => f !== THEME);
+const kit = makeKit('panels', layoutOf([[['part', 'panel', 'look', 'sample'], 'part']]));
 export const openPanels = (): void => { useEditor.getState().setEditing(true); files.use.setState({ open: true }); };
 const close = (): void => files.use.setState({ open: false });
-const edit = (f: (s: ScreenFile) => ScreenFile, step?: string): void => files.edit((d) => f(d as ScreenFile), step);
-
-const SIZES = [{ id: 'wide', name: 'Screen', w: 1600, h: 900 }, { id: 'small', name: 'Laptop', w: 1280, h: 720 }, { id: 'phone', name: 'Phone', w: 844, h: 390 }] as const;
-const SAMPLE: Record<string, string | number> = { speed: 48, hour: '14:20', place: 'Osu', energy: 0.7, driving: 1 };
-const boundTo = (b = ''): string => { const k = b.replace(/^\w+:/, ''); return settings().find((s) => s.key === k)?.label ?? PARAMS.find((q) => q.key === k)?.label ?? k; };
-const nameOf = (p: Part): string => p.text || p.name || boundTo(p.bind) || KINDS[p.kind]?.name || p.kind;
-
-/** the panel as the game draws it, on a screen of the size picked, made to fit; a click picks a part and sets nothing */
-function Stage({ s, theme, at, pick, size }: { s: ScreenFile; theme: Theme; at: string; pick(at: string): void; size: (typeof SIZES)[number] }) {
-  const wrap = useRef<HTMLDivElement>(null), screen = useRef<HTMLDivElement>(null), mark = useRef<HTMLDivElement>(null);
-  const [k, setK] = useState(0.5);
-  useLayoutEffect(() => {
-    const el = wrap.current!, fit = () => setK(Math.max(0.1, Math.min(1, (el.clientWidth - 40) / size.w, (el.clientHeight - 90) / size.h)));
-    fit();
-    const o = new ResizeObserver(fit);
-    o.observe(el);
-    return () => o.disconnect();
-  }, [size]);
-  useLayoutEffect(() => {
-    const bars = new Set<string>(), look = (ps: Part[]) => ps.forEach((p) => { if (p.kind === 'bar' && p.bind) bars.add(p.bind); if (p.parts) look(p.parts); });
-    look(s.parts);
-    const d = drawScreen(s, theme, { value: (n) => SAMPLE[n] ?? (bars.has(n) ? 0.6 : n), press: () => {}, saves, quiet: true });
-    screen.current!.replaceChildren(d.el);
-    const e = d.at.get(at), m = mark.current!;
-    m.hidden = !e;
-    if (e) { const a = screen.current!.getBoundingClientRect(), b = e.getBoundingClientRect(), q = a.width / size.w || 1; Object.assign(m.style, { left: `${(b.left - a.left) / q}px`, top: `${(b.top - a.top) / q}px`, width: `${b.width / q}px`, height: `${b.height / q}px` }); }
-  }, [s, theme, at, size, k]);
-  return (
-    <div className="en-stage" ref={wrap} onPointerDownCapture={(e) => { if (!screen.current?.contains(e.target as Node)) return; e.preventDefault(); e.stopPropagation(); pick((e.target as HTMLElement).closest<HTMLElement>('[data-part]')?.dataset.part ?? ''); }}
-      onMouseDownCapture={(e) => { if (screen.current?.contains(e.target as Node)) e.preventDefault(); }} onClickCapture={(e) => { if (screen.current?.contains(e.target as Node)) { e.preventDefault(); e.stopPropagation(); } }}>
-      <div className="en-screen" style={{ width: size.w, height: size.h, transform: `scale(${k})`, margin: `${(-size.h * (1 - k)) / 2}px ${(-size.w * (1 - k)) / 2}px` }}>
-        <div ref={screen} className="en-screen-in" /><div ref={mark} className="en-mark" hidden />
-      </div>
-    </div>
-  );
-}
-
-function Tree({ ps, at, pick, bad }: { ps: Part[]; at: string; pick(at: string): void; bad: Set<string> }) {
-  const [over, setOver] = useState(''), from = useRef('');
-  // (over the upper half of a row: before it; the lower: after it, or into it when it is a box)
-  const spot = (e: React.DragEvent<HTMLElement>, a: string, p: Part) => { const r = e.currentTarget.getBoundingClientRect(); return e.clientY < r.top + r.height * 0.4 ? a : p.kind === 'box' ? `${a}.0` : nextTo(a, 1); };
-  const rows = (l: Part[], up: string, depth: number): React.ReactNode => l.map((p, i) => {
-    const a = up ? `${up}.${i}` : String(i);
-    return (
-      <div key={a}>
-        <button type="button" className={`en-part ${a === at ? 'on' : ''} ${bad.has(a) ? 'bad' : ''}`} style={{ paddingLeft: 12 + depth * 16 }} draggable aria-current={a === at}
-          data-over={over === a ? 'before' : over === `${a}.0` && p.kind === 'box' ? 'in' : over === nextTo(a, 1) ? 'after' : undefined}
-          onClick={() => pick(a)} onDragStart={(e) => { from.current = a; e.dataTransfer.effectAllowed = 'move'; }}
-          onDragOver={(e) => { if (from.current && !isIn(a, from.current)) { e.preventDefault(); setOver(spot(e, a, p)); } }} onDragLeave={() => setOver('')} onDragEnd={() => { from.current = ''; setOver(''); }}
-          onDrop={(e) => { e.preventDefault(); const m = movePart(ps, from.current, spot(e, a, p)); setOver(''); from.current = ''; if (m) { edit((s) => ({ ...s, parts: m.parts })); pick(m.at); } }}>
-          <Icon name={KINDS[p.kind]?.icon ?? 'sc.box'} size={14} /><span>{nameOf(p)}</span><small>{KINDS[p.kind]?.name}</small>
-        </button>
-        {p.parts && rows(p.parts, a, depth + 1)}
-      </div>
-    );
-  });
-  return <div className="en-tree" role="group" aria-label="Its parts">{rows(ps, '', 0)}{!ps.length && <p className="hint">Nothing in it yet: add a part from the toolbox.</p>}</div>;
-}
-
-const NONE: Option = { value: '', label: 'Nothing yet' };
-function bindItems(p: Part, set: (q: Partial<Part>, step?: string) => void): Items {
-  if (p.kind === 'bar') return [text('Shows the value', p.bind ?? '', (v) => set({ bind: v.trim() || undefined }, 'bind')), note(<>From 0 to 1. The engine gives {Object.keys(LIVE).map((n) => `{${n}}`).join(', ')}; a graph gives any other with “Set panel number”.</>, { inline: true })];
-  if (p.kind !== 'slider' && p.kind !== 'switch' && p.kind !== 'choice') return [];
-  const kind = p.kind, mine = settings().filter((s) => s.kind === kind).map((s) => ({ value: `set:${s.key}`, label: s.label }));
-  const world = kind === 'slider' ? PARAMS.map((q) => ({ value: `value:${q.key}`, label: `${q.label} (the game's)` })) : [];
-  return [select('Sets', p.bind ?? '', [NONE, ...mine, ...world], (v) => set({ bind: v || undefined })), note(kind === 'slider' ? 'A player\'s setting is kept for them on their computer; one of the game\'s values is the same for everyone and is not kept.' : 'Kept for the player on their computer. Code adds one with defineSetting.', { inline: true })];
-}
-function partItems(p: Part, ids: string[], set: (q: Partial<Part>, step?: string) => void): Items {
-  const [what, ...rest] = (p.action ?? '').split(':'), act = p.action?.includes(':') ? `${what}:` : p.action ?? '', arg = rest.join(':');
-  const words = ['text', 'button', 'slider', 'switch', 'choice', 'image'].includes(p.kind);
-  return [
-    words && section(p.kind === 'text' || p.kind === 'button' ? 'What it says' : 'Its name on the screen', [
-      text(p.kind === 'image' ? 'Said to a screen reader' : 'Text', p.text ?? '', (v) => set({ text: v }, 'text')),
-      (p.kind === 'text' || p.kind === 'button') && note(<>A name in curly brackets is filled in as the game runs: {Object.entries(LIVE).map(([n, d]) => <span key={n}><code>{`{${n}}`}</code> {d}; </span>)}any other is given by a graph, “Set panel text”.</>),
-      p.kind === 'text' && select('Size', p.size ?? 'text', [{ value: 'small', label: 'Small' }, { value: 'text', label: 'Plain' }, { value: 'big', label: 'Big' }, { value: 'title', label: 'Title' }], (v) => set({ size: v as Part['size'] })),
-      p.kind === 'text' && toggle('Bold', !!p.bold, (v) => set({ bold: v || undefined })), p.kind === 'text' && toggle('Quieter', !!p.quiet, (v) => set({ quiet: v || undefined })),
-    ]),
-    p.kind === 'button' && section('What it does', [
-      text('Its name for the graphs', p.name ?? '', (v) => set({ name: v.trim() || undefined }, 'name')),
-      select('Pressed', act, Object.entries(ACTIONS).map(([value, label]) => ({ value, label })), (v) => set({ action: v === 'open:' ? `open:${ids[0] ?? ''}` : v === 'save:' || v === 'load:' ? `${v}auto` : v || undefined })),
-      act === 'open:' && select('Which panel', arg, ids.map((i) => ({ value: i, label: i })), (v) => set({ action: `open:${v}` })),
-      (act === 'save:' || act === 'load:') && text('Which slot', arg, (v) => set({ action: `${act}${v}` }, 'slot')),
-      note('A graph hears it too: “When a panel\'s button is pressed”, with the panel and this name.', { inline: true }),
-    ]),
-    p.kind === 'saves' && section('What it does', [select('A saved game pressed', p.action?.startsWith('save') ? 'save:' : 'load:', [{ value: 'load:', label: 'Loads it' }, { value: 'save:', label: 'Saves over it' }], (v) => set({ action: v }))]),
-    (p.kind === 'bar' || p.kind === 'slider' || p.kind === 'switch' || p.kind === 'choice') && section('What it is of', bindItems(p, set)),
-    p.kind === 'image' && section('The picture', [text('File under public/', p.src ?? '', (v) => set({ src: v.trim() }, 'src'))]),
-    p.kind === 'page' && section('The page', [text('HTML file under public/', p.src ?? '', (v) => set({ src: v.trim() }, 'src')), text('Said to a screen reader', p.text ?? '', (v) => set({ text: v }, 'text'))]),
-    p.kind === 'box' && section('Its parts', [
-      select('Run', p.way ?? 'down', [{ value: 'down', label: 'Down' }, { value: 'across', label: 'Across' }], (v) => set({ way: v as Part['way'] })),
-      select('Sit', p.sit ?? 'start', [{ value: 'start', label: 'At the start' }, { value: 'middle', label: 'In the middle' }, { value: 'end', label: 'At the end' }, { value: 'spread', label: 'Spread out' }], (v) => set({ sit: v as Part['sit'] })),
-      slider('Room between them', p.gap ?? 8, [0, 60, 1], (v) => set({ gap: v }, 'gap'), { suffix: 'px' }), slider('Room round them', p.pad ?? 0, [0, 80, 1], (v) => set({ pad: v || undefined }, 'pad'), { suffix: 'px' }),
-      select('Behind them', p.fill ?? 'none', [{ value: 'none', label: 'Nothing' }, { value: 'panel', label: 'The panel colour' }, { value: 'soft', label: 'The soft colour' }], (v) => set({ fill: v as Part['fill'] })),
-    ]),
-    section('Size', [
-      p.kind !== 'line' && slider('Width (0: as wide as it needs)', p.w ?? 0, [0, 1200, 1], (v) => set({ w: v || undefined }, 'w'), { suffix: 'px' }),
-      p.kind !== 'line' && slider('Height (0: as tall as it needs)', p.h ?? 0, [0, 800, 1], (v) => set({ h: v || undefined }, 'h'), { suffix: 'px' }),
-    ]),
-    section('When it shows', [text('Only while this has a value', p.when ?? '', (v) => set({ when: v.trim() || undefined }, 'when')), note('A name as in {name}: “driving” shows it only at the wheel. Empty: always.', { inline: true })]),
-  ];
-}
-const rgb = (c: string): string => (/^#[0-9a-f]{6}/i.test(c) ? c.slice(0, 7) : '#ffffff'), alpha = (c: string): number => (c.length === 9 ? parseInt(c.slice(7), 16) / 255 : 1);
-const withA = (c: string, a: number): string => rgb(c) + (a >= 1 ? '' : Math.round(a * 255).toString(16).padStart(2, '0'));
+const edit = (f: (s: Doc) => Doc, step?: string): void => files.edit((d) => f(d as Doc), step);
 
 function Used({ id }: { id: string }) { const u = usesPanel(id); return <div className="kv"><span>Graphs</span><b>{u.length ? u.join(', ') : 'None yet'}</b></div>; }
 
-function Doc({ front }: { front: boolean }) {
-  const st = files.use(), s = st.list.find((k) => k.file === st.file)?.data as ScreenFile | undefined;
+function PanelsOpen({ front }: { front: boolean }) {
+  const st = files.use(), d = st.list.find((k) => k.file === st.file)?.data as Doc | undefined, s = d && isScreen(d) ? d : undefined, q = d && isPiece(d) ? d : undefined;
   const theme = useMemo(() => ({ ...THEME0, ...(st.list.find((k) => k.file === THEME)?.data as Theme | undefined) }), [st.list]);
-  const [at, setAt] = useState(''), [naming, setNaming] = useState(false), [size, setSize] = useState<(typeof SIZES)[number]>(SIZES[0]);
+  const [at, setAt] = useState<string[]>([]), [naming, setNaming] = useState<'panel' | 'piece' | 'save' | ''>(''), [size, setSize] = useState<Screen>(SIZES[0]), [trying, setTrying] = useState(false), [line, setLine] = useState(''), [only, setOnly] = useState(true);
+  const [look, goLook] = useState(''), [eachOf, setEachOf] = useState(false), [kinds, setKinds] = useState<Record<string, string>>({}), [styleAt, setStyleAt] = useState(''), stage = useRef<StageHands>(null);
   useEffect(() => { void files.load(); void readUses(); }, []);
-  useEffect(() => setAt(''), [st.file]);
+  useEffect(() => { setAt([]); setTrying(false); setLine(''); }, [st.file]);
+  const first = at.at(-1) ?? ''; useEffect(() => { goLook(''); setEachOf(false); }, [first]);
   const game = host().game(), running = useSyncExternalStore(host().gameCamera.on, () => !!game?.running);
-  const p = s && at ? partAt(s.parts, at) : undefined, issues = s ? checkScreen(s) : [], screens = st.list.flatMap((k) => ('screen' in k.data ? [{ file: k.file, data: k.data }] : []));
-  const pick = (a: string) => { setAt(a); if (a) kit.useDock.getState().show('part'); };
-  const set = (q: Partial<Part>, step?: string) => edit((x) => { const now = partAt(x.parts, at)!, next = { ...now, ...q }; for (const k of Object.keys(next) as (keyof Part)[]) if (next[k] === undefined) delete next[k]; return { ...x, parts: setPart(x.parts, at, next) }; }, step && `${at}:${step}`);
-  const add = (kind: PartKind) => { if (!s) return; const to = placeFor(s.parts, at), made = structuredClone(KINDS[kind].made); edit((x) => ({ ...x, parts: putPart(x.parts, to, made) })); pick(to); };
-  const drop = () => { if (!p) return; edit((x) => ({ ...x, parts: dropPart(x.parts, at) })); setAt(''); };
-  const dup = () => { if (!p) return; edit((x) => ({ ...x, parts: putPart(x.parts, nextTo(at, 1), structuredClone(p)) })); setAt(nextTo(at, 1)); };
-  const move = (to: string) => { const m = s && p && movePart(s.parts, at, to); if (m) { edit((x) => ({ ...x, parts: m.parts })); setAt(m.at); } };
-  const last = Number(at.split('.').pop());
-  const up = () => { if (last > 0) move(nextTo(at, -1)); }, down = () => { if (s && partAt(s.parts, nextTo(at, 1))) move(nextTo(at, 2)); }, out = () => { const u = upOf(at); if (u) move(nextTo(u, 1)); };
-  const rootSet = (q: Partial<ScreenFile>, step?: string) => edit((x) => { const n = { ...x, ...q }; for (const k of Object.keys(n) as (keyof ScreenFile)[]) if (n[k] === undefined) delete n[k]; return n; }, step);
-  const setTheme = (q: Partial<Theme>, step: string) => { if (st.list.some((k) => k.file === THEME)) files.edit((t) => ({ ...(t as Theme), ...q }), step, THEME); else { const f = st.file; files.add(THEME, { ...THEME0, ...q }); files.use.setState({ file: f }); } };
+  const screens = useMemo(() => st.list.flatMap((k) => (isScreen(k.data) ? [{ file: k.file, data: k.data }] : [])), [st.list]), pieces = useMemo(() => st.list.flatMap((k) => (isPiece(k.data) ? [{ file: k.file, data: k.data }] : [])), [st.list]), pieceFiles = useMemo(() => pieces.map((k) => k.data), [pieces]);
+  const known = useSyncExternalStore(onScreens, screensNow);
+  const themeIssues = useMemo(() => checkTheme(theme), [theme]), check = (x: Doc) => (isScreen(x) ? checkScreen(x, theme) : checkPiece(x, theme)), issues = useMemo(() => (d ? check(d) : []), [d, theme, known]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- what is picked: as it is, or as it is in the copy of a piece, or on a narrow screen
+  const narrow = size.w < NARROW, lay = narrow && only, cut = (a: string): [string, string | undefined] => a.split('#') as [string, string | undefined];
+  const shownAt = (a: string): { p?: Part; base?: Part; copy?: Part } => { if (!d || !a) return {}; const [o, i] = cut(a), p = partAt(d.parts, o); if (i === undefined) return { p: p && lay && p.narrow ? over(p, p.narrow) : p, base: p }; const base = p && partAt(pieceFiles.find((x) => x.piece === p.piece)?.parts ?? [], i); return { p: base && over(base, p?.but?.[i]), base, copy: p }; };
+  const { p } = shownAt(first), piece = p?.kind === 'piece' ? pieceFiles.find((x) => x.piece === p.piece) : undefined, plain = at.filter((a) => !a.includes('#')), lines = d ? linesOf(d.parts, pieceFiles, at) : [];
+  const pick = (a: string, how: 'one' | 'add' | 'run' = 'one'): void => {
+    if (how === 'add') setAt((l) => (l.includes(a) ? l.filter((x) => x !== a) : a ? [...l, a] : l));
+    else if (how === 'run' && first) { const i = lines.findIndex((l) => l.at === first), j = lines.findIndex((l) => l.at === a); setAt([...lines.slice(Math.min(i, j), Math.max(i, j) + 1).map((l) => l.at).filter((x) => x !== first), first]); } else setAt(a ? [a] : []);
+    if (a) kit.useDock.getState().show('part');
+  };
+  /** one part changed, wherever it is: itself, what differs in this copy, or what differs on a narrow screen */
+  const put = (ps: Part[], a: string, c: Partial<Part>): Part[] => {
+    const [o, i] = cut(a), p0 = partAt(ps, o); if (!p0) return ps;
+    if (i !== undefined) { const base = partAt(pieceFiles.find((x) => x.piece === p0.piece)?.parts ?? [], i); if (!base) return ps; const but = { ...p0.but }, n = differs(base, tidy({ ...over(base, but[i]), ...c })); if (n) but[i] = n; else delete but[i]; return setPart(ps, o, tidy({ ...p0, but: Object.keys(but).length ? but : undefined })); }
+    if (lay) { const { narrow: had, ...base } = p0, n = differs(base, tidy({ ...over(base, had), ...c })); return setPart(ps, o, tidy({ ...base, narrow: n && n.look ? { ...n, look: { ...base.look, ...n.look } } : n })); }
+    return setPart(ps, o, tidy({ ...p0, ...c }));
+  };
+  const set = (c: Partial<Part>, step?: string): void => edit((x) => ({ ...x, parts: at.reduce((ps, a) => put(ps, a, c), x.parts) }), step && `${at.join()}:${step}${lay}`);
+  const nameHere = (v: string): void => edit((x) => { const was = partAt(x.parts, cut(first)[0])?.name, n = { ...x, parts: put(x.parts, first, { name: v || undefined }) }; return was && v && !first.includes('#') ? renamePart(n, was, v) : n; });
+  const add = (kind: PartKind): void => {
+    if (!d) return; const a = cut(first)[0], to = placeFor(d.parts, a), made = structuredClone(KINDS[kind].made), names = new Set<string>(); each(d.parts, (x) => { if (x.name) names.add(x.name); });
+    if (made.name) { let n = made.name, i = 2; while (names.has(n)) n = `${made.name}${i++}`; made.name = n; } if (kind === 'button' && (!s || to.split('.').length > 2)) delete made.action;
+    // (what keeps something in one of the panel's own values brings that value with it)
+    const own = made.bind?.startsWith('panel.') ? made.bind.slice(6) : '', value: OwnValue = { name: own, kind: 'text', value: kind === 'tabs' ? made.parts![0].name! : '' };
+    edit((x) => { const n = { ...x, parts: putPart(x.parts, to, made) }; return own && isScreen(n) && !n.values?.some((v) => v.name === own) ? { ...n, values: [...(n.values ?? []), value] } : n; }); pick(to);
+  };
+  const out = d ? outermost(d.parts, plain) : [];
+  const drop = (): void => { if (!out.length) return; edit((x) => ({ ...x, parts: [...out].reverse().reduce((ps, a) => dropPart(ps, a), x.parts) })); setAt([]); };
+  const dup = (): void => { if (!d || !out.length) return; const copies: string[] = []; let ps = d.parts, more = 0; for (const a of out) { const same = upOf(a) === upOf(out[0]), from = same ? nextTo(a, more) : a, p0 = partAt(ps, from); if (!p0) continue; const c = structuredClone(p0); if (c.name) { const names = new Set<string>(); each(ps, (x) => { if (x.name) names.add(x.name); }); let n = 2; const b = c.name.replace(/\d+$/, ''); while (names.has(`${b}${n}`)) n++; c.name = `${b}${n}`; } ps = putPart(ps, nextTo(from, 1), c); copies.push(nextTo(from, 1)); if (same) more++; } edit((x) => ({ ...x, parts: ps })); setAt(copies); };
+  const move = (from: string, to: string): void => { const m = d && movePart(d.parts, from, to); if (m) { edit((x) => ({ ...x, parts: m.parts })); setAt([m.at]); } };
+  const one = plain.length === 1 && at.length === 1 ? plain[0] : '', up = (): void => { if (one && lastOf(one) > 0) move(one, nextTo(one, -1)); }, down = (): void => { if (one && d && partAt(d.parts, nextTo(one, 1))) move(one, nextTo(one, 2)); }, outOf = (): void => { const u = one && upOf(one); if (u) move(one, nextTo(u, 1)); };
+  const wrap = (): void => { const b = d && boxed(d.parts, plain); if (b) { edit((x) => ({ ...x, parts: b.parts })); setAt([b.at]); } };
+  const nudge = (x: number, y: number): boolean => { const a = one && d ? partAt(d.parts, one) : undefined; if (!a?.pin) return false; set({ pin: tidy({ ...a.pin, x: (a.pin.x ?? 0) + x || undefined, y: (a.pin.y ?? 0) + y || undefined }) }, 'nudge'); return true; };
+  const asPiece = (id: string): void => { const p0 = one && d && partAt(d.parts, one); if (!p0) return; const { file, copy } = pieceFrom(p0, id, s?.values ?? q?.settings, !!q); files.all((l) => [...l.map((k) => (k.file === st.file ? { ...k, data: { ...(k.data as Doc), parts: setPart((k.data as Doc).parts, one, copy) } } : k)), { file: `${id}.piece.json`, data: file }]); };
+
+  const rootSet = (c: Partial<ScreenFile & PieceFile>, step?: string): void => edit((x) => tidy({ ...x, ...c }) as Doc, step);
+  const setTheme = (c: Partial<Theme>, step?: string): void => { if (st.list.some((k) => k.file === THEME)) files.edit((t) => tidy({ ...(t as Theme), ...c }), step, THEME); else { const f = st.file; files.add(THEME, { ...THEME0, ...c }); files.use.setState({ file: f }); } };
   useDocKeys(front, files, close, (e, k, mod) => {
+    if (k === 'escape' && trying) { setTrying(false); return true; }
+    if (trying) return false;
     if (k === 'delete' || k === 'backspace') { drop(); return true; }
-    if (mod && k === 'd') { dup(); return true; }
-    if (e.altKey && k === 'arrowup') { up(); return true; }
-    if (e.altKey && k === 'arrowdown') { down(); return true; }
-    if (k === 'escape' && at) { setAt(''); return true; }
+    if (mod && k === 'd') { dup(); return true; } if (mod && k === 'g') { wrap(); return true; }
+    if (e.altKey && k === 'arrowup') { up(); return true; } if (e.altKey && k === 'arrowdown') { down(); return true; }
+    const by = e.shiftKey ? 10 : 1, to = ({ arrowleft: [-by, 0], arrowright: [by, 0], arrowup: [0, -by], arrowdown: [0, by] } as Record<string, [number, number]>)[k]; if (to && !mod && !e.altKey && nudge(...to)) return true;
+    if (k === 'escape' && at.length) { setAt([]); return true; }
     return false;
   });
-  const no = s ? undefined : 'Make or open a panel first', B = (id: string, name: string, icon: string, run: () => void, off = no): PTool => ({ id, name, icon, on: false, run, off });
-  const pickFirst = no ?? (p ? undefined : 'Pick a part first');
-  const partTab: Items = !s ? [note('Pick a panel, or make one with + in the list.', { inline: true })] : [
-    custom('tree', () => <Tree ps={s.parts} at={at} pick={pick} bad={new Set(issues.map((i) => i.at))} />),
-    ...(p ? [group(KINDS[p.kind]?.name ?? p.kind, partItems(p, screens.map((x) => x.data.screen).filter((x) => x !== s.screen), set), { tone: 'selection' as const, key: 'part' })] : []),
+
+  // ---- what its fields can name
+  const wants = useMemo(() => (d ? wantsOf(d, pieceFiles) : { names: new Set<string>(), lists: new Set<string>(), messages: new Set<string>() }), [d, pieceFiles]);
+  const names = useMemo(() => {
+    const parts = new Set<string>(), picks: { name: string; rows: string }[] = []; if (d) each(d.parts, (x) => { if (x.name) parts.add(x.name); if (x.kind === 'list' && x.pick && x.rows) picks.push({ name: x.pick.replace(/^panel\./, ''), rows: x.rows }); });
+    let rows: string | undefined; if (d) for (let a = upOf(cut(first)[0]); a; a = upOf(a)) { const l = partAt(d.parts, a); if (l?.kind === 'list') { rows = l.rows; break; } }
+    const mine = p?.kind === 'list' ? p.rows : rows, of = (r?: string) => namesOf({ own: s?.values ?? [], picks, given: q?.settings, rows: r, sample: s?.sample, asked: wants.names, parts: [...parts], panels: screens.map((x) => x.data.screen), moves: Object.keys(movesOf(theme)) });
+    return { here: of(rows), row: of(mine) };
+  }, [d, first, wants, screens, theme, p]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- what every panel shares: each kind named, copied, changed everywhere and deleted
+  const all = (f: (l: Kept<File>[]) => Kept<File>[]): void => files.all(f), shared = (what: 'style' | 'colour' | 'move' | 'format', key: 'styles' | 'colours' | 'moves' | 'formats', now: Record<string, unknown>, o: Pick<Kinds, 'title' | 'one' | 'items' | 'issue' | 'note' | 'free'> & { made: unknown }): Kinds => {
+    const has = (l: Kept<File>[]): Kept<File>[] => (l.some((k) => k.file === THEME) ? l : [...l, { file: THEME, data: THEME0 }]), write = (l: Kept<File>[], v: Record<string, unknown>): Kept<File>[] => has(l).map((k) => (k.file === THEME ? { ...k, data: { ...(k.data as Theme), [key]: v } } : k));
+    return { ...o, names: Object.keys(now), at: kinds[key] ?? '', go: (n) => { setKinds((k) => ({ ...k, [key]: n })); setStyleAt(''); }, uses: (n) => st.list.reduce((c, k) => c + usesOf(k.data, what, n), 0),
+      add: (n, copy) => all((l) => write(l, { ...now, [n]: structuredClone(copy ? now[copy] : o.made) })), drop: (n) => all((l) => write(l, Object.fromEntries(Object.entries(now).filter(([k]) => k !== n)))),
+      rename: (a, b) => all((l) => write(l, now).map((k) => ({ ...k, data: renameOf(k.data, what, a, b) })).map((k) => (k.file === THEME ? { ...k, data: { ...(k.data as Theme), [key]: Object.fromEntries(Object.entries((k.data as unknown as Record<string, Record<string, unknown>>)[key]).map(([n, v]) => [n === a ? b : n, v])) } } : k))) };
+  };
+  const styles = theme.styles ?? {}, colours = theme.colours ?? {}, moves = movesOf(theme), formats = theme.formats ?? {}, letters = (n: string): string => (/^[A-Za-z_]\w*$/.test(n) ? '' : 'Letters, digits and _');
+  const lookTab: Items = [group('Every panel', [
+    section('Colours and letters', [
+      color('Letters', rgb(theme.ink), (v) => setTheme({ ink: v }, 'ink')), color('Panel', rgb(theme.panel), (v) => setTheme({ panel: withA(v, alpha(theme.panel)) }, 'panel')), slider('How solid the panel is', Math.round(alpha(theme.panel) * 100), [0, 100, 1], (v) => setTheme({ panel: withA(theme.panel, v / 100) }, 'panela'), { suffix: '%' }),
+      color('Buttons', rgb(theme.soft), (v) => setTheme({ soft: withA(v, alpha(theme.soft)) }, 'soft')), slider('How solid the buttons are', Math.round(alpha(theme.soft) * 100), [0, 100, 1], (v) => setTheme({ soft: withA(theme.soft, v / 100) }, 'softa'), { suffix: '%' }),
+      color('Picked out', rgb(theme.accent), (v) => setTheme({ accent: v }, 'accent')), color('Letters on that', rgb(theme.onAccent), (v) => setTheme({ onAccent: v }, 'onaccent')), color('Outline', rgb(theme.outline), (v) => setTheme({ outline: withA(v, alpha(theme.outline)) }, 'outline')),
+      slider('Round corners', theme.round, [0, 30, 1], (v) => setTheme({ round: v }, 'round'), { suffix: 'px' }), slider('Letters\' size', theme.text, [11, 28, 1], (v) => setTheme({ text: v }, 'text'), { suffix: 'px' }), text('Typeface', theme.font, (v) => setTheme({ font: v }, 'font')),
+    ]),
+    kindItems(shared('style', 'styles', styles, { title: 'Styles', one: 'style', made: { bg: 'soft', round: 8 }, note: 'A look with a name, for any part of any panel: changed here, it changes everywhere.', items: (n) => styleItems(styles[n], theme, styleAt, setStyleAt, (v, step) => setTheme({ styles: { ...styles, [n]: v ?? {} } }, step && `style${n}${step}`), names.here) })),
+    kindItems(shared('colour', 'colours', colours, { title: 'More colours', one: 'colour', made: '#7cc4ff', issue: letters, note: 'Named for what they mean (danger, calm), and used by that name in looks.', items: (n) => [color('The colour', rgb(colours[n]), (v) => setTheme({ colours: { ...colours, [n]: withA(v, alpha(colours[n])) } }, `c${n}`)), slider('How solid', Math.round(alpha(colours[n]) * 100), [0, 100, 1], (v) => setTheme({ colours: { ...colours, [n]: withA(colours[n], v / 100) } }, `ca${n}`), { suffix: '%' })] })),
+    kindItems(shared('format', 'formats', formats, { title: 'Ways of writing a number', one: 'way', free: 'kg', made: { way: 'number', after: ' kg', places: 1, whole: true }, issue: formatIssue, note: 'The game\'s money with its own sign, a weight, a score: {item.price | money}. One called money is what every price uses; until there is one, it is a plain number.', items: (n) => formatItems(n, formats[n], (c, step) => setTheme({ formats: { ...formats, [n]: tidy({ ...formats[n], ...c }) as Format } }, step && `f${n}${step}`)) })),
+    !formats.money && button('Give money its sign', () => { setTheme({ formats: { ...formats, money: { way: 'number', places: 2, whole: true } } }); setKinds((k) => ({ ...k, formats: 'money' })); }),
+    kindItems(shared('move', 'moves', moves, { title: 'Moves', one: 'move', made: { y: 20, solid: 0 }, note: 'How parts come in, go and change. The ones here are only a beginning.', items: (n) => madeItems(moves[n], (c, step) => setTheme({ moves: { ...moves, [n]: tidy({ ...moves[n], ...c }) as MoveMade } }, step && `m${n}${step}`), () => stage.current?.tryMove(moves[n])) })),
+    !theme.moves && note(`These ${Object.keys(MOVES0).length} moves are what a new game begins with; changed once, they are kept with this game's look.`, { inline: true }),
+    themeIssues.length > 0 && custom('issues', () => <ul className="gx-issues">{themeIssues.map((i, n) => <li key={n} className="error">{i.message}</li>)}</ul>),
+  ], { key: 'look' })];
+
+  // ---- the panes
+  const keepStyle = (v: Style): void => { let n = 'style', i = 2; while (styles[n]) n = `style${i++}`; files.all((l) => (l.some((k) => k.file === THEME) ? l : [...l, { file: THEME, data: THEME0 as File }]).map((k) => (k.file === THEME ? { ...k, data: { ...(k.data as Theme), styles: { ...styles, [n]: v } } } : k.file === st.file ? { ...k, data: { ...(k.data as Doc), parts: put((k.data as Doc).parts, first, eachOf ? { each: n, eachLook: undefined } : { style: n, look: undefined }) } } : k))); setKinds((k) => ({ ...k, styles: n })); kit.useDock.getState().show('look'); };
+  const partTab: Items = !d ? [note('Pick a panel, or make one with + in the list.', { inline: true })] : [
+    custom('tree', () => <Tree lines={lines} parts={d.parts} at={at} pick={pick} move={move} bad={new Set(issues.map((i) => i.at))} />),
+    ...(p ? [
+      custom('what', () => <h4 className="en-what"><Icon name={KINDS[p.kind].icon} size={14} /><span>{at.length > 1 ? `${at.length} parts: each change is made to all` : nameOf(p)}</span></h4>),
+      first.includes('#') && note('In this copy of the piece alone. Only what differs is kept here; the rest goes on following the piece.', { inline: true }), lay && note('On a narrow screen alone: only what differs is kept. Switch “Narrow alone” off, over the view, to change it everywhere.', { inline: true }),
+      !!shownAt(first).base?.narrow && !first.includes('#') && button('The same on a narrow screen again', () => edit((x) => ({ ...x, parts: at.reduce((ps, a) => { const p0 = partAt(ps, a); return p0 ? setPart(ps, a, tidy({ ...p0, narrow: undefined })) : ps; }, x.parts) }))),
+      ...partItems(p, { names: names.here, row: names.row, ids: screens.map((x) => x.data.screen).filter((x) => x !== s?.screen), pieces: pieceFiles.filter((x) => x.piece !== q?.piece), piece, theme, top: !first.includes('.') && !first.includes('#') && !!s, tab: partAt(d.parts, upOf(first.split('#')[0]) || '-1')?.kind === 'tabs', look, goLook, eachOf, setEachOf, rename: nameHere, open: (file) => files.use.setState({ file }), keepStyle }, set),
+    ] : d.parts.length ? [note('Pick a part here or in the picture. Ctrl or ⌘ picks more than one.', { inline: true })] : []),
   ];
-  const panelTab: Items = !s ? [] : [
+  const list = custom('issues', () => <ul className="gx-issues">{issues.map((i, k) => <li key={k} className="error" onClick={() => { if (i.at) pick(i.at); }}>{i.message}</li>)}{!issues.length && <li className="ok">Nothing wrong with it.</li>}</ul>), issueTab = section(issues.length ? `Issues · ${issues.length}` : 'Issues', [list]);
+  const copyFile = (): void => { if (!d) return; let id = `${idOf(d)}-copy`, n = 2; while (st.list.some((k) => k.file.startsWith(`${id}.`))) id = `${idOf(d)}-copy${n++}`; files.add(`${id}.${s ? 'screen' : 'piece'}.json`, { ...structuredClone(d), ...(s ? { screen: id } : { piece: id }), title: d.title && `${d.title} (copy)` } as File); };
+  const usedIn = q ? [...screens, ...pieces].filter((k) => usesPiece(k.data, q.piece)).map((k) => k.data.title ?? idOf(k.data)) : [];
+  const panelTab: Items = s ? [
     group(s.title || s.screen, [
       row('Its id', s.screen), text('Title', s.title ?? '', (v) => rootSet({ title: v || undefined }, 'title')), text('What it is for', s.doc ?? '', (v) => rootSet({ doc: v || undefined }, 'doc')),
-      section('Where', [select('On the screen', s.at, PLACES.map((x) => ({ value: x, label: x[0].toUpperCase() + x.slice(1) })), (v) => rootSet({ at: v as ScreenFile['at'] })), slider('From the edge', s.away ?? 24, [0, 200, 1], (v) => rootSet({ away: v }, 'away'), { suffix: 'px' })]),
+      section('Where', [select('On the screen', s.at, PLACES.map((x) => ({ value: x, label: x[0].toUpperCase() + x.slice(1) })), (v) => rootSet({ at: v as ScreenFile['at'] })), slider('From the edge', s.away ?? 24, [0, 200, 1], (v) => rootSet({ away: v }, 'away'), { suffix: 'px' }), slider('Its letters\' size', s.text ?? theme.text, [11, 40, 1], (v) => rootSet({ text: v }, 'text'), { suffix: 'px', hint: 'every size on it goes by this' }), note('A part pinned to the screen (its Layout tab) leaves this place for one of its own.', { inline: true })]),
       section('How it behaves', [
-        toggle('A menu', !!s.hold, (v) => rootSet({ hold: v || undefined }), { hint: 'the game stands still, the mouse is free, the keys and the gamepad go through its buttons' }),
-        !!s.hold && toggle('Esc closes it', s.esc !== false, (v) => rootSet({ esc: v })), slider('The game behind it is darkened', s.dim ?? 0, [0, 1, 0.05], (v) => rootSet({ dim: v || undefined }, 'dim')),
+        toggle('A menu', !!s.hold, (v) => rootSet({ hold: v || undefined, still: undefined, keys: undefined, mouse: undefined }), { hint: 'all three of these at once' }),
+        toggle('The game stands still', stillOf(s), (v) => rootSet({ still: v === !!s.hold ? undefined : v })), toggle('It takes the keys', keysOf(s), (v) => rootSet({ keys: v === !!s.hold ? undefined : v }), { hint: 'the keys and the gamepad go through its buttons' }), toggle('The mouse is free', mouseOf(s), (v) => rootSet({ mouse: v === !!s.hold ? undefined : v })),
+        (stillOf(s) || keysOf(s) || mouseOf(s)) && toggle('Esc closes it', s.esc !== false, (v) => rootSet({ esc: v })), slider('The game behind it is darkened', s.dim ?? 0, [0, 1, 0.05], (v) => rootSet({ dim: v || undefined }, 'dim')),
       ]),
-      custom('drop', () => <Sure label="Delete the panel" run={() => files.drop(st.file)} />),
+      section('Its own values', [note('What the panel keeps for itself while it is open: the page of tabs, the row chosen, how many. Named panel. and the name.'), custom('own', () => <OwnValues what="value" list={s.values ?? []} set={(l, step) => rootSet({ values: l }, step)} rename={(a, b) => edit((x) => { const n = renameValue(x as ScreenFile, 'panel', a, b); return { ...n, values: n.values?.map((v) => (v.name === a ? { ...v, name: b } : v)) }; })} />)]),
+      section('Its rules', [custom('rules', () => <Rules list={s.logic ?? []} names={names.here} whens={['open', 'close', 'every', 'true', 'change']} set={(l) => rootSet({ logic: l }, 'logic')} />)]),
+      section('How it comes and goes', movesItems(s.move, names.here, theme, (m, step) => rootSet({ move: m }, step), true)),
+      button('Copy the panel', copyFile), custom('drop', () => <Sure label="Delete the panel" run={() => files.drop(st.file)} />),
     ], { tone: 'selection', key: 'root' }),
     section('What shows it', [custom('used', () => <Used id={s.screen} />),
       note(s.screen === 'pause' ? 'The engine opens the panel called “pause” when Esc is pressed in play.' : s.screen === 'start' ? 'The engine opens the panel called “start” as the game starts.' : <>In a graph: “Show panel”, with <b>{s.screen}</b>. A button of another panel can open it. In code: <code>game.kit.show('{s.screen}')</code>.</>, { inline: true })]),
-    section(issues.length ? `Issues · ${issues.length}` : 'Issues', [custom('issues', () => <ul className="gx-issues">{issues.map((i, k) => <li key={k} className="error" onClick={() => pick(i.at)}>{i.message}</li>)}{!issues.length && <li className="ok">Nothing wrong with it.</li>}</ul>)]),
-  ];
-  const look: Items = [group('Every panel', [
-    color('Letters', rgb(theme.ink), (v) => setTheme({ ink: v }, 'ink')), color('Panel', rgb(theme.panel), (v) => setTheme({ panel: withA(v, alpha(theme.panel)) }, 'panel')),
-    slider('How solid the panel is', Math.round(alpha(theme.panel) * 100), [0, 100, 1], (v) => setTheme({ panel: withA(theme.panel, v / 100) }, 'panela'), { suffix: '%' }),
-    color('Buttons', rgb(theme.soft), (v) => setTheme({ soft: withA(v, alpha(theme.soft)) }, 'soft')), slider('How solid the buttons are', Math.round(alpha(theme.soft) * 100), [0, 100, 1], (v) => setTheme({ soft: withA(theme.soft, v / 100) }, 'softa'), { suffix: '%' }),
-    color('Picked out', rgb(theme.accent), (v) => setTheme({ accent: v }, 'accent')), color('Letters on that', rgb(theme.onAccent), (v) => setTheme({ onAccent: v }, 'onaccent')),
-    slider('Round corners', theme.round, [0, 30, 1], (v) => setTheme({ round: v }, 'round'), { suffix: 'px' }), slider('Letters\' size', theme.text, [11, 28, 1], (v) => setTheme({ text: v }, 'text'), { suffix: 'px' }),
-    text('Typeface', theme.font, (v) => setTheme({ font: v }, 'font')),
-  ], { key: 'look' })];
+    issueTab,
+  ] : q ? [
+    group(q.title || q.piece, [
+      row('Its id', q.piece), text('Title', q.title ?? '', (v) => rootSet({ title: v || undefined }, 'title')), text('What it is for', q.doc ?? '', (v) => rootSet({ doc: v || undefined }, 'doc')),
+      section('What a copy is given', [note('Each copy gives these its own: a text, a number, or a value of the panel it stands in. Named in. and the name.'), custom('own', () => <OwnValues what="setting" list={q.settings ?? []} set={(l, step) => rootSet({ settings: l }, step)} rename={(a, b) => files.all((l) => l.map((k) => (k.file === st.file ? { ...k, data: (() => { const n = renameValue(k.data as PieceFile, 'in', a, b); return { ...n, settings: n.settings?.map((v) => (v.name === a ? { ...v, name: b } : v)) }; })() } : isScreen(k.data) || isPiece(k.data) ? { ...k, data: { ...k.data, parts: regive(k.data.parts, q.piece, a, b) } } : k)))} />)]),
+      row('Used in', usedIn.length ? usedIn.join(', ') : 'No panel yet'), button('Copy the piece', copyFile), custom('drop', () => <Sure label="Delete the piece" run={() => files.drop(st.file)} />),
+    ], { tone: 'selection', key: 'root' }), issueTab,
+  ] : [];
+  const sampleTab: Items = !s ? [note(q ? 'A piece is tried in a panel it stands in.' : 'Pick a panel first.', { inline: true })] : [
+    group('Tried with', [note('What the game would give this panel, for trying it here: kept in its file, never used by the game.', { inline: true }), custom('sample', () => <SampleOf s={s.sample ?? {}} wants={wants} set={(v, step) => rootSet({ sample: v }, step)} />)], { key: 'sample' })];
+
+  const no = d ? undefined : 'Make or open a panel first', B = (id: string, name: string, icon: string, run: () => void, off = no): PTool => ({ id, name, icon, on: false, run, off }), pickFirst = no ?? (plain.length ? undefined : 'Pick a part first'), pickOne = no ?? (one ? undefined : 'Pick one part first');
+  const taken = (id: string, kind: string): string => (!SCREEN_ID.test(id) ? 'Lower case letters, digits, dots and dashes' : st.list.some((k) => k.file === `${id}.${kind}.json`) ? 'There is one of that name' : '');
   return (
-    <DocShell kit={kit} front={front} title="Panels" icon="panels" label="Panels" className="en-doc" close={close} bar={<FileBar files={files} hint="Written into src/game/screens" />}
-      tool={{ icon: 'panels', name: s ? s.title || s.screen : 'Panels' }} hint="Click a part to pick it · drag it in the list of parts to move it · ⌥↑ and ⌥↓ move it too"
+    <DocShell kit={kit} front={front} title="Panels" icon="panels" label="Panels" className="en-doc" close={close} bar={<FileBar files={files} hint={`Written into ${SAMPLES ? 'src/playground/panels' : 'src/game/screens'}`} />}
+      tool={{ icon: 'panels', name: d ? d.title || idOf(d) : 'Panels' }} hint={trying ? 'It works as in the game, on its sample data · Esc goes back to making it' : 'Click a part to pick it, ⌘ or Ctrl for more · drag it in the tree to move it, a pinned one in the picture'}
       options={<><span className="fr-seg" role="radiogroup" aria-label="The screen it is shown on">{SIZES.map((x) => <button key={x.id} type="button" role="radio" aria-checked={x === size} className={x === size ? 'on' : ''} title={`${x.w} × ${x.h}`} onClick={() => setSize(x)}>{x.name}</button>)}</span>
+        {narrow && !trying && <button type="button" className={`en-btn ${only ? 'on' : ''}`} aria-pressed={only} title="What is changed here is changed on a narrow screen alone" onClick={() => setOnly(!only)}>Narrow alone</button>}
+        <button type="button" className={`en-btn ${trying ? 'on' : ''}`} aria-pressed={trying} disabled={!s} title="Press its buttons here, on its sample data" onClick={() => { setTrying(!trying); setLine(''); }}>{trying ? 'Stop trying' : 'Try it here'}</button>
         <button type="button" className="en-btn" disabled={!s || !running} title={running ? 'Shown over the running game, as it is now' : 'Press Play first'} onClick={() => { if (s && game) { useEditor.getState().setEditing(false); game.setView('game'); game.kit.show(s.screen); } }}>Try it in the game</button></>}
       list={{ title: `Panels · ${screens.length}`, icon: 'panels', node: <div className="gx-pane">
-        {naming && <NameNew example="shop.till" close={() => setNaming(false)} issue={(id) => (!SCREEN_ID.test(id) ? 'Lower case letters, digits, dots and dashes' : screens.some((k) => k.data.screen === id) ? 'There is one of that name' : '')}
-          make={(id) => files.add(`${id}.screen.json`, { screen: id, at: 'middle', parts: [{ kind: 'box', way: 'down', gap: 8, pad: 16, fill: 'panel', parts: [{ kind: 'text', text: 'Title', size: 'big' }, { kind: 'button', name: 'close', text: 'Close', action: 'close' }] }] })} />}
-        <Rows on={st.file} pick={(f) => files.use.setState({ file: f })} items={screens.map((k) => ({ id: k.file, name: k.data.title || k.data.screen, sub: `${k.data.screen} · ${k.data.hold ? 'menu' : k.data.at}`, bad: checkScreen(k.data).length > 0 }))} />
-      </div>, acts: <button type="button" className="fr-ib" aria-label="A new panel" title="A new panel" onClick={() => setNaming(!naming)}><Icon name="plus" size={15} /></button> }}
-      tabs={{ part: { title: 'Parts', icon: 'fr.props', node: <Panel body items={partTab} /> }, panel: { title: 'Panel', icon: 'panels', node: <Panel body items={panelTab} /> }, look: { title: 'Look', icon: 'en.look', node: <Panel body items={look} /> } }}
+        {naming && <NameNew key={naming} example={naming === 'panel' ? 'shop.till' : 'amount'} note={naming === 'save' ? `“${p ? nameOf(p) : ''}” kept as a piece: its name` : undefined} close={() => setNaming('')} issue={(id) => taken(id, naming === 'panel' ? 'screen' : 'piece')}
+          make={(id) => { if (naming === 'save') asPiece(id); else if (naming === 'piece') files.add(`${id}.piece.json`, { piece: id, parts: [{ kind: 'box', way: 'across', gap: 8, parts: [{ kind: 'text', text: 'Text' }] }] }); else files.add(`${id}.screen.json`, { screen: id, at: 'middle', text: 18, parts: [{ kind: 'box', way: 'down', gap: 10, pad: 20, fill: 'panel', parts: [{ kind: 'text', text: 'Title', size: 'big' }, { kind: 'button', name: 'close', text: 'Close', action: 'close' }] }] }); }} />}
+        <Rows on={st.file} pick={(f) => files.use.setState({ file: f })} items={screens.map((k) => ({ id: k.file, name: k.data.title || k.data.screen, sub: `${k.data.screen} · ${k.data.hold ? 'menu' : k.data.at}`, bad: check(k.data).length > 0 }))} />
+        <h5 className="en-sub">Pieces · {pieces.length}<button type="button" className="fr-ib" aria-label="A new piece" title="A new piece: parts kept once, placed in many panels" onClick={() => setNaming(naming === 'piece' ? '' : 'piece')}><Icon name="plus" size={13} /></button></h5>
+        <Rows on={st.file} pick={(f) => files.use.setState({ file: f })} items={pieces.map((k) => ({ id: k.file, name: k.data.title || k.data.piece, sub: k.data.piece, bad: check(k.data).length > 0 }))} />
+      </div>, acts: <button type="button" className="fr-ib" aria-label="A new panel" title="A new panel" onClick={() => setNaming(naming === 'panel' ? '' : 'panel')}><Icon name="plus" size={15} /></button> }}
+      tabs={{ part: { title: 'Parts', icon: 'fr.props', node: <Panel body items={partTab} /> }, panel: { title: q ? 'Piece' : 'Panel', icon: 'panels', node: <Panel body items={panelTab} /> }, look: { title: 'Look', icon: 'en.look', node: <Panel body reorder={false} items={lookTab} /> }, sample: { title: 'Sample', icon: 'gx.watch', node: <Panel body items={sampleTab} /> } }}
       view={<main className="viewport-host en-view">
-        {s ? <Stage s={s} theme={theme} at={at} pick={pick} size={size} /> : <p className="en-empty">{st.say || 'A panel is anything drawn over the game: a menu, a read-out, a message. Make one with + in the list.'}</p>}
-        <Palette items={[...(Object.keys(KINDS) as PartKind[]).map((k) => B(k, `Add: ${KINDS[k].name}`, KINDS[k].icon, () => add(k))), null, B('dup', 'Duplicate the part', 'duplicate', dup, pickFirst), B('up', 'Move it up', 'en.up', up, pickFirst), B('down', 'Move it down', 'en.down', down, pickFirst),
-          B('out', 'Take it out of its box', 'en.out', out, pickFirst ?? (upOf(at) ? undefined : 'It is not in a box')), B('del', 'Delete the part', 'delete', drop, pickFirst)]} />
+        {d ? <Stage doc={d} theme={theme} at={at} pick={(a, more) => pick(a, more ? 'add' : 'one')} size={size} trying={trying} state={eachOf ? '' : look} go={(id) => { if (screens.some((x) => x.data.screen === id)) files.use.setState({ file: `${id}.screen.json` }); }} said={setLine} hands={stage}
+          moved={(a, x, y) => edit((c) => { const p0 = partAt(c.parts, a); return p0?.pin ? { ...c, parts: put(c.parts, a, { pin: tidy({ ...p0.pin, x: x || undefined, y: y || undefined }) }) } : c; }, `drag${a}`)} /> : <p className="en-empty">{st.say || 'A panel is anything drawn over the game: a menu, a read-out, a message. Make one with + in the list.'}</p>}
+        {!trying && <Palette items={[...(Object.keys(KINDS) as PartKind[]).map((k) => B(k, `Add: ${KINDS[k].name}`, KINDS[k].icon, () => add(k))), null, B('dup', 'Duplicate the part', 'duplicate', dup, pickFirst), B('up', 'Move it up', 'en.up', up, pickOne), B('down', 'Move it down', 'en.down', down, pickOne),
+          B('out', 'Take it out of its box', 'en.out', outOf, pickOne ?? (upOf(one) ? undefined : 'It is not in a box')), B('wrap', 'Put in a box', 'en.wrap', wrap, pickFirst), B('keep', 'Keep as a piece', 'save', () => setNaming('save'), pickOne), B('del', 'Delete the part', 'delete', drop, pickFirst)]} />}
       </main>}
-      status={<><span>{s ? `${size.w} × ${size.h}` : ''}</span><span className={issues.length ? 'bad' : ''}>{issues.length ? `${issues.length} issue${issues.length === 1 ? '' : 's'}` : ''}</span><span className="push-right gx-msg">{st.say}</span></>} />
+      status={<><span>{d ? `${size.w} × ${size.h}` : ''}</span><span className={issues.length ? 'bad' : ''}>{issues.length ? `${issues.length} issue${issues.length === 1 ? '' : 's'}` : ''}</span>{line && <span>{line}</span>}<span className="push-right gx-msg">{st.say}</span></>} />
   );
 }
+function usesPiece(d: Doc, id: string): boolean { let y = false; each(d.parts, (p) => { if (p.kind === 'piece' && p.piece === id) y = true; }); return y; }
+/** what a piece's copies give a setting, when it has another name */
+const regive = (ps: Part[], id: string, a: string, b: string): Part[] => ps.map((p) => tidy({ ...p, parts: p.parts && regive(p.parts, id, a, b), empty: p.empty && regive(p.empty, id, a, b), set: p.kind === 'piece' && p.piece === id && p.set && a in p.set ? Object.fromEntries(Object.entries(p.set).map(([k, v]) => [k === a ? b : k, v])) : p.set }));
 export function PanelsDoc() {
   const s = files.use(), editing = useEditor((x) => x.editing);
+  useEffect(() => { if (SAMPLES) openPanels(); }, []);
   const front = useDoc('panels', s.open ? { title: 'Panels', icon: 'panels', kit, dirty: dirtyOf(s), own: true, close } : null);
-  return s.open && editing ? <Doc front={front} /> : null;
+  return s.open && editing ? <PanelsOpen front={front} /> : null;
 }

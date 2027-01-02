@@ -1,0 +1,75 @@
+{
+  "font": "Inter, system-ui, sans-serif",
+  "ink": "#f4f1ea",
+  "panel": "#14181cf2",
+  "soft": "#ffffff14",
+  "accent": "#8fd3c1",
+  "onAccent": "#0d1f1a",
+  "round": 12,
+  "text": 18,
+  "outline": "#ffffff24",
+  "colours": {
+    "warn": "#ffb46b",
+    "bad": "#ff8f80",
+    "dim": "#b9bec4"
+  },
+  "formats": {
+    "coins": {
+      "way": "number",
+      "after": " coins",
+      "places": 0
+    },
+    "kg": {
+      "way": "number",
+      "after": " kg",
+      "places": 1
+    },
+    "plus": {
+      "way": "number",
+      "before": "+"
+    }
+  },
+  "styles": {
+    "card": {
+      "bg": "soft",
+      "round": 12,
+      "pad": 14,
+      "hover": {
+        "bg": "ink 14%"
+      },
+      "chosen": {
+        "edge": "accent",
+        "edgeW": 2,
+        "bg": "accent 14%"
+      }
+    },
+    "main": {
+      "bg": "accent",
+      "ink": "onAccent",
+      "weight": 700,
+      "hover": {
+        "bg": "accent 88%"
+      },
+      "press": {
+        "solid": 0.8
+      },
+      "off": {
+        "bg": "soft",
+        "ink": "dim",
+        "solid": 1
+      }
+    },
+    "round": {
+      "bg": "soft",
+      "round": 999,
+      "pad": 8,
+      "hover": {
+        "bg": "ink 18%"
+      }
+    },
+    "label": {
+      "ink": "dim",
+      "font": 16
+    }
+  }
+}

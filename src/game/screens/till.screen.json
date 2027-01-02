@@ -1,7 +1,7 @@
 {
   "screen": "till",
   "title": "At the till",
-  "doc": "Opens at a shop's till in Chale City Mall. src/mall/play.ts fills in the shop, its goods, the money left and what was just bought.",
+  "doc": "Opens at a shop's till in Chale City Mall. src/mall/play.ts gives it the shop, its goods (game.goods: name, price), the money left and what was just bought; the sale is made there.",
   "at": "right",
   "away": 56,
   "hold": true,
@@ -12,7 +12,9 @@
       "kind": "box",
       "way": "down",
       "gap": 6,
-      "w": 340,
+      "pad": 20,
+      "fill": "panel",
+      "w": 376,
       "parts": [
         {
           "kind": "text",
@@ -21,7 +23,7 @@
         },
         {
           "kind": "text",
-          "text": "You have {cash}",
+          "text": "You have {cash | money}",
           "quiet": true
         },
         {
@@ -29,40 +31,59 @@
           "h": 10
         },
         {
-          "kind": "button",
-          "name": "buy1",
-          "text": "{i1}",
-          "when": "i1"
-        },
-        {
-          "kind": "button",
-          "name": "buy2",
-          "text": "{i2}",
-          "when": "i2"
-        },
-        {
-          "kind": "button",
-          "name": "buy3",
-          "text": "{i3}",
-          "when": "i3"
-        },
-        {
-          "kind": "button",
-          "name": "buy4",
-          "text": "{i4}",
-          "when": "i4"
-        },
-        {
-          "kind": "button",
-          "name": "buy5",
-          "text": "{i5}",
-          "when": "i5"
-        },
-        {
-          "kind": "button",
-          "name": "buy6",
-          "text": "{i6}",
-          "when": "i6"
+          "kind": "list",
+          "name": "buy",
+          "rows": "game.goods",
+          "gap": 6,
+          "pad": 3,
+          "w": "fill",
+          "hMax": 430,
+          "start": true,
+          "each": "row",
+          "logic": [
+            {
+              "when": "press",
+              "do": []
+            }
+          ],
+          "parts": [
+            {
+              "kind": "box",
+              "way": "across",
+              "gap": 12,
+              "level": "middle",
+              "w": "fill",
+              "parts": [
+                {
+                  "kind": "text",
+                  "text": "{item.name}",
+                  "w": "fill"
+                },
+                {
+                  "kind": "text",
+                  "text": "{item.price | money}",
+                  "bold": true,
+                  "look": {
+                    "if": [
+                      {
+                        "when": "item.price > cash",
+                        "look": {
+                          "ink": "short"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "empty": [
+            {
+              "kind": "text",
+              "text": "Nothing for sale here",
+              "quiet": true
+            }
+          ]
         },
         {
           "kind": "space",
@@ -82,5 +103,31 @@
         }
       ]
     }
-  ]
+  ],
+  "sample": {
+    "values": {
+      "shop": "The shop",
+      "cash": 120,
+      "note": "Bought: Sugar, 1 kg"
+    },
+    "lists": {
+      "goods": [
+        {
+          "id": "a",
+          "name": "Rice, 5 kg",
+          "price": 145
+        },
+        {
+          "id": "b",
+          "name": "Cooking oil, 1 L",
+          "price": 42
+        },
+        {
+          "id": "c",
+          "name": "Sugar, 1 kg",
+          "price": 18.5
+        }
+      ]
+    }
+  }
 }

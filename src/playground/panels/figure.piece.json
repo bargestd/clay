@@ -1,0 +1,41 @@
+{
+  "piece": "figure",
+  "title": "A name and a number",
+  "doc": "A quiet label over a large figure.",
+  "settings": [
+    {
+      "name": "label",
+      "kind": "text",
+      "value": "Label"
+    },
+    {
+      "name": "value",
+      "kind": "text",
+      "value": "0"
+    }
+  ],
+  "parts": [
+    {
+      "kind": "box",
+      "way": "down",
+      "gap": 2,
+      "parts": [
+        {
+          "kind": "text",
+          "text": "{in.label}",
+          "style": "label"
+        },
+        {
+          "kind": "text",
+          "text": "{in.value}",
+          "size": "big",
+          "bold": true,
+          "look": {
+            "font": 26
+          },
+          "one": true
+        }
+      ]
+    }
+  ]
+}

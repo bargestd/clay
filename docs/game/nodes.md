@@ -66,6 +66,31 @@ Inputs:
 Outputs:
 - `then` exec: what runs next
 
+### `event.panelSays`: When a panel says something
+
+Runs when a rule of an on-screen panel does "Tell the game" with this message. What it said as text, and the row of a list it was said in: "What the panel said".
+
+Inputs:
+- `panel` string (a constant): the panel
+- `message` string (a constant): the message's name
+
+Outputs:
+- `then` exec: what runs next
+- `value` float: what it said, as a number
+
+### `event.panelAsks`: When a panel asks something
+
+Runs when a rule of an on-screen panel does "Ask the game" with this message. Answer it with "Answer the panel" within three seconds; without an answer it is no.
+
+Inputs:
+- `panel` string (a constant): the panel
+- `message` string (a constant): the message's name
+
+Outputs:
+- `then` exec: what runs next
+- `value` float: what goes with it, as a number
+- `question` int: which question: for the answer
+
 ### `event.tick`: Every step
 
 Runs every physics step (120 a second). Keep it short: prefer "Every few seconds" for anything that can wait.
@@ -1081,6 +1106,87 @@ Inputs:
 - `panel` string (a constant): the panel
 - `name` string (a constant): the name
 - `value` float, default `0`: the number
+
+Outputs:
+- `then` exec: what runs next
+
+### `panel.said`: What the panel said
+
+what a panel said or asked last, as text, or the name of the row of its list it was pressed in. Read it at once: the next thing said replaces it
+
+Inputs:
+- `what` one of `text`, `row` (a constant), default `"row"`: which
+
+Outputs:
+- `out` string: the text
+
+### `panel.answer`: Answer the panel
+
+yes or no to what a panel asked, and words it can show
+
+Inputs:
+- `in` exec: run this
+- `question` int, default `0`: which question
+- `yes` bool, default `true`: yes
+- `words` string, default `""`: what to say of it
+
+Outputs:
+- `then` exec: what runs next
+
+### `panel.list`: Fill panel list from a table
+
+the rows of a table as a list a panel shows by name (game.<name>): all of them, or those with something in a column
+
+Inputs:
+- `in` exec: run this
+- `panel` string (a constant): the panel
+- `list` string (a constant): the list's name
+- `table` string (a constant): the table
+- `column` string (a constant), default `""`: only where this column (none: all rows)
+- `is` string, default `""`: is this
+
+Outputs:
+- `then` exec: what runs next
+
+### `panel.rowText`: Set panel row text
+
+a text in a row of a panel's list; a row that is not there yet is added
+
+Inputs:
+- `in` exec: run this
+- `panel` string (a constant): the panel
+- `list` string (a constant): the list's name
+- `row` string, default `""`: the row's name
+- `column` string (a constant): the column: item.<column> in the panel
+- `value` string, default `""`: the text
+
+Outputs:
+- `then` exec: what runs next
+
+### `panel.rowNumber`: Set panel row number
+
+a number in a row of a panel's list; a row that is not there yet is added
+
+Inputs:
+- `in` exec: run this
+- `panel` string (a constant): the panel
+- `list` string (a constant): the list's name
+- `row` string, default `""`: the row's name
+- `column` string (a constant): the column: item.<column> in the panel
+- `value` float, default `0`: the number
+
+Outputs:
+- `then` exec: what runs next
+
+### `panel.rowOff`: Take out panel rows
+
+a row out of a panel's list; with none named, all of them
+
+Inputs:
+- `in` exec: run this
+- `panel` string (a constant): the panel
+- `list` string (a constant): the list's name
+- `row` string, default `""`: the row's name
 
 Outputs:
 - `then` exec: what runs next

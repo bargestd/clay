@@ -16,7 +16,7 @@ The list of 26 Dec, with its links, is in [`docs/research/engine-gaps/README.md`
 | Scripts | there | yes | No way to keys, physics, sound, saves or the picture |
 | Graphs | city | no | Files are the city's; a fixed list of nodes and actions |
 | Tables | city | no | Kept in the engine's own source, not in the project |
-| Panels | city | no | The same. Fuller panels are being built now |
+| Panels | city | no | The same, and an exported game does not take them along. In the city they have lists, looks, rules and pieces since 2 Jan 2027 |
 | Player and keys | city | no | An exported game has only a flying camera; actions are a fixed list |
 | Physics | city | no | None in a project |
 | Cameras | part | shakes, areas | No camera that follows somebody |

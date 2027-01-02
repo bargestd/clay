@@ -17,6 +17,8 @@ const SAYS = {
   open: ['open', 0.7, 1, false], shut: ['open', 0.58, 0.84, false], done: ['done', 0.6, 1, false],
 } as const satisfies Record<string, readonly [set: string, loud: number, pitch: number, weak: boolean]>;
 export type MenuSaid = keyof typeof SAYS;
+/** what there is for a panel's rules to play, and what each is for (the editor) */
+export const MENU_SOUNDS = Object.keys(SAYS) as MenuSaid[];
 interface Clip { set: string; at: number; long: number; gain: number }
 const ROOT = `${import.meta.env.BASE_URL}data/v1/sound/menu`;
 /** all of them, against the world that goes on behind a menu: under it, on any tenth of a second (tools/sound/menucheck.mjs) */

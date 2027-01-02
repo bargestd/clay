@@ -85,6 +85,8 @@
        "event.areaEntered",
        "event.areaLeft",
        "event.button",
+       "event.panelSays",
+       "event.panelAsks",
        "event.tick",
        "event.every",
        "event.action",
@@ -177,6 +179,12 @@
        "panel.hide",
        "panel.text",
        "panel.number",
+       "panel.said",
+       "panel.answer",
+       "panel.list",
+       "panel.rowText",
+       "panel.rowNumber",
+       "panel.rowOff",
        "hud.message",
        "camera.shake",
        "sound.play",
@@ -312,6 +320,60 @@
           "button": {
            "type": "string",
            "description": "the button's name"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "event.panelSays"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "panel": {
+           "type": "string",
+           "description": "the panel"
+          },
+          "message": {
+           "type": "string",
+           "description": "the message's name"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "event.panelAsks"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "panel": {
+           "type": "string",
+           "description": "the panel"
+          },
+          "message": {
+           "type": "string",
+           "description": "the message's name"
           }
          }
         }
@@ -2979,6 +3041,212 @@
           "value": {
            "type": "number",
            "description": "the number (default 0)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "panel.said"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "what": {
+           "type": "string",
+           "enum": [
+            "text",
+            "row"
+           ],
+           "description": "which (default \"row\")"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "panel.answer"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "question": {
+           "type": "integer",
+           "description": "which question (default 0)"
+          },
+          "yes": {
+           "type": "boolean",
+           "description": "yes (default true)"
+          },
+          "words": {
+           "type": "string",
+           "description": "what to say of it (default \"\")"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "panel.list"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "panel": {
+           "type": "string",
+           "description": "the panel"
+          },
+          "list": {
+           "type": "string",
+           "description": "the list's name"
+          },
+          "table": {
+           "type": "string",
+           "description": "the table"
+          },
+          "column": {
+           "type": "string",
+           "description": "only where this column (none: all rows) (default \"\")"
+          },
+          "is": {
+           "type": "string",
+           "description": "is this (default \"\")"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "panel.rowText"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "panel": {
+           "type": "string",
+           "description": "the panel"
+          },
+          "list": {
+           "type": "string",
+           "description": "the list's name"
+          },
+          "row": {
+           "type": "string",
+           "description": "the row's name (default \"\")"
+          },
+          "column": {
+           "type": "string",
+           "description": "the column: item.<column> in the panel"
+          },
+          "value": {
+           "type": "string",
+           "description": "the text (default \"\")"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "panel.rowNumber"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "panel": {
+           "type": "string",
+           "description": "the panel"
+          },
+          "list": {
+           "type": "string",
+           "description": "the list's name"
+          },
+          "row": {
+           "type": "string",
+           "description": "the row's name (default \"\")"
+          },
+          "column": {
+           "type": "string",
+           "description": "the column: item.<column> in the panel"
+          },
+          "value": {
+           "type": "number",
+           "description": "the number (default 0)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "panel.rowOff"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "panel": {
+           "type": "string",
+           "description": "the panel"
+          },
+          "list": {
+           "type": "string",
+           "description": "the list's name"
+          },
+          "row": {
+           "type": "string",
+           "description": "the row's name (default \"\")"
           }
          }
         }

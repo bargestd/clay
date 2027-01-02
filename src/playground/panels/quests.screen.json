@@ -1,0 +1,357 @@
+{
+  "screen": "quests",
+  "title": "What there is to do",
+  "doc": "Everything taken on, under tabs: what goes on and what is done.",
+  "at": "middle",
+  "hold": true,
+  "esc": true,
+  "dim": 0.5,
+  "values": [
+    {
+      "name": "tab",
+      "kind": "text",
+      "value": "now"
+    },
+    {
+      "name": "quest",
+      "kind": "text",
+      "value": ""
+    }
+  ],
+  "move": {
+    "in": {
+      "how": "grow"
+    },
+    "out": {
+      "how": "fade",
+      "secs": 0.14
+    }
+  },
+  "parts": [
+    {
+      "kind": "box",
+      "way": "down",
+      "gap": 14,
+      "pad": 20,
+      "fill": "panel",
+      "w": 800,
+      "wMax": 800,
+      "parts": [
+        {
+          "kind": "text",
+          "text": "What there is to do",
+          "size": "title",
+          "narrow": {
+            "size": "big",
+            "bold": true
+          }
+        },
+        {
+          "kind": "tabs",
+          "bind": "panel.tab",
+          "gap": 12,
+          "w": "fill",
+          "parts": [
+            {
+              "kind": "box",
+              "name": "now",
+              "text": "Going on  ({count(game.quests, not item.done)})",
+              "way": "across",
+              "level": "fill",
+              "gap": 16,
+              "w": "fill",
+              "parts": [
+                {
+                  "kind": "list",
+                  "rows": "game.quests",
+                  "only": "item.done == no",
+                  "pick": "panel.quest",
+                  "first": true,
+                  "follow": true,
+                  "gap": 6,
+                  "pad": 4,
+                  "h": 340,
+                  "w": "fill 2",
+                  "each": "card",
+                  "narrow": {
+                    "w": "fill",
+                    "h": 190
+                  },
+                  "parts": [
+                    {
+                      "kind": "box",
+                      "way": "down",
+                      "gap": 4,
+                      "w": "fill",
+                      "parts": [
+                        {
+                          "kind": "text",
+                          "text": "{item.name}",
+                          "bold": true
+                        },
+                        {
+                          "kind": "text",
+                          "text": "{item.where}",
+                          "style": "label"
+                        },
+                        {
+                          "kind": "bar",
+                          "bind": "item.have",
+                          "max": 1,
+                          "h": 6,
+                          "w": "fill",
+                          "when": "not item.done"
+                        }
+                      ]
+                    }
+                  ],
+                  "empty": [
+                    {
+                      "kind": "text",
+                      "text": "Nothing here",
+                      "quiet": true
+                    }
+                  ]
+                },
+                {
+                  "kind": "box",
+                  "way": "down",
+                  "gap": 12,
+                  "pad": 16,
+                  "fill": "soft",
+                  "w": "fill 3",
+                  "narrow": {
+                    "w": "fill",
+                    "hMin": 190
+                  },
+                  "parts": [
+                    {
+                      "kind": "text",
+                      "text": "{panel.quest.name}",
+                      "size": "big",
+                      "bold": true
+                    },
+                    {
+                      "kind": "text",
+                      "text": "{panel.quest.says}"
+                    },
+                    {
+                      "kind": "text",
+                      "text": "{panel.quest.steps} of {panel.quest.of} done",
+                      "style": "label"
+                    },
+                    {
+                      "kind": "space",
+                      "h": "fill"
+                    },
+                    {
+                      "kind": "button",
+                      "text": "{if(panel.quest == game.follow, 'Followed', 'Follow this')}",
+                      "name": "follow",
+                      "on": "panel.quest == game.follow",
+                      "when": "not panel.quest.done",
+                      "style": "main",
+                      "logic": [
+                        {
+                          "when": "press",
+                          "do": [
+                            {
+                              "do": "tell",
+                              "name": "follow",
+                              "to": "panel.quest"
+                            }
+                          ]
+                        }
+                      ],
+                      "look": {
+                        "align": "middle"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "narrow": {
+                "way": "down"
+              },
+              "move": {
+                "in": {
+                  "how": "fade"
+                }
+              }
+            },
+            {
+              "kind": "box",
+              "name": "done",
+              "text": "Done  ({count(game.quests, item.done)})",
+              "way": "across",
+              "level": "fill",
+              "gap": 16,
+              "w": "fill",
+              "parts": [
+                {
+                  "kind": "list",
+                  "rows": "game.quests",
+                  "only": "item.done == yes",
+                  "pick": "panel.quest",
+                  "first": true,
+                  "follow": true,
+                  "gap": 6,
+                  "pad": 4,
+                  "h": 340,
+                  "w": "fill 2",
+                  "each": "card",
+                  "narrow": {
+                    "w": "fill",
+                    "h": 190
+                  },
+                  "parts": [
+                    {
+                      "kind": "box",
+                      "way": "down",
+                      "gap": 4,
+                      "w": "fill",
+                      "parts": [
+                        {
+                          "kind": "text",
+                          "text": "{item.name}",
+                          "bold": true
+                        },
+                        {
+                          "kind": "text",
+                          "text": "{item.where}",
+                          "style": "label"
+                        },
+                        {
+                          "kind": "bar",
+                          "bind": "item.have",
+                          "max": 1,
+                          "h": 6,
+                          "w": "fill",
+                          "when": "not item.done"
+                        }
+                      ]
+                    }
+                  ],
+                  "empty": [
+                    {
+                      "kind": "text",
+                      "text": "Nothing here",
+                      "quiet": true
+                    }
+                  ]
+                },
+                {
+                  "kind": "box",
+                  "way": "down",
+                  "gap": 12,
+                  "pad": 16,
+                  "fill": "soft",
+                  "w": "fill 3",
+                  "narrow": {
+                    "w": "fill",
+                    "hMin": 190
+                  },
+                  "parts": [
+                    {
+                      "kind": "text",
+                      "text": "{panel.quest.name}",
+                      "size": "big",
+                      "bold": true
+                    },
+                    {
+                      "kind": "text",
+                      "text": "{panel.quest.says}"
+                    },
+                    {
+                      "kind": "text",
+                      "text": "{panel.quest.steps} of {panel.quest.of} done",
+                      "style": "label"
+                    },
+                    {
+                      "kind": "space",
+                      "h": "fill"
+                    }
+                  ]
+                }
+              ],
+              "narrow": {
+                "way": "down"
+              },
+              "move": {
+                "in": {
+                  "how": "fade"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "sample": {
+    "values": {
+      "follow": "lights"
+    },
+    "lists": {
+      "quests": [
+        {
+          "id": "lights",
+          "name": "Bring back the lights",
+          "where": "The pump house",
+          "done": false,
+          "steps": 2,
+          "of": 3,
+          "have": 0.667,
+          "says": "The houses by the water have been dark for a week. Find out why."
+        },
+        {
+          "id": "boat",
+          "name": "A boat with no name",
+          "where": "The landing",
+          "done": false,
+          "steps": 0,
+          "of": 2,
+          "have": 0.0,
+          "says": "Somebody left a boat and paid nobody."
+        },
+        {
+          "id": "letter",
+          "name": "The late letter",
+          "where": "The post office",
+          "done": false,
+          "steps": 1,
+          "of": 2,
+          "have": 0.5,
+          "says": "It was sent four years ago and came this morning."
+        },
+        {
+          "id": "goat",
+          "name": "The goat on the roof",
+          "where": "The school",
+          "done": true,
+          "steps": 1,
+          "of": 1,
+          "have": 1.0,
+          "says": "It came down by itself in the end."
+        },
+        {
+          "id": "bell",
+          "name": "Ring the old bell",
+          "where": "The chapel",
+          "done": true,
+          "steps": 3,
+          "of": 3,
+          "have": 1.0,
+          "says": "They heard it on the other side of the hill."
+        }
+      ]
+    },
+    "answers": {
+      "follow": {
+        "set": {
+          "follow": "game.value"
+        }
+      }
+    }
+  }
+}

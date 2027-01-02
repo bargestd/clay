@@ -111,7 +111,7 @@ try {
   await same('another site', 'POST', '/__projects', { body: { name: 'z' }, heads: { 'sec-fetch-site': 'cross-site' } });
   for (const w of ['tables', 'screens', 'other', '']) await same('the tables', 'GET', `/__engine/${w}`, { words: true });
   for (const [w, body] of [['tables', { file: 'b.table.json', data: { n: 1, l: [], o: {}, t: 'é\n', d: [[1, 2], { a: null }] } }], ['tables', { file: 'c.table.json', data: [1] }], ['tables', { file: 'b.table.json', drop: true }], ['tables', { file: 'b.table.json', drop: true }], ['tables', { file: '../x.table.json', data: {} }],
-    ['tables', { file: 'x.screen.json', data: {} }], ['screens', { file: 'theme.json', data: { a: 1 } }], ['screens', { file: 'x.screen.json' }], ['screens', { file: 'x.screen.json', data: 5 }], ['screens', '{']]) await same('a table', 'POST', `/__engine/${w}`, { body, words: true });
+    ['tables', { file: 'x.screen.json', data: {} }], ['screens', { file: 'theme.json', data: { a: 1 } }], ['screens', { file: 'x.piece.json', data: { a: 1 } }], ['screens', { file: 'x.screen.json' }], ['screens', { file: 'x.screen.json', data: 5 }], ['screens', '{']]) await same('a table', 'POST', `/__engine/${w}`, { body, words: true });
   check(!bad, `${n} requests: the same answers, and the same files after each`);
 
   // what only clay-host does

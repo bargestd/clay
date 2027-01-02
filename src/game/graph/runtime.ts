@@ -6,7 +6,8 @@
 // graphs' own objects, timers a fixed pool, events dispatched from the step's buffer in place).
 import { ROLES } from './nodes';
 import { PARAMS, PARAM_BY_KEY, clampParam } from './params';
-import { cell, hasRow, rowAt, rowCount } from '../kit/tables';
+import type { Row } from '../kit/panel/formula';
+import { cell, hasRow, rowAt, rowCount, tableOf } from '../kit/tables';
 import type { Value } from './types';
 
 /** a bicycle's role in the physics (wasm/accra-phys vehicle.rs ROLE_BIKE: after ROLES) */
@@ -75,7 +76,9 @@ export type GraphPost = { type: 'sound'; sound: string; x: number; y: number; z:
   /** a save or a load asked for, a panel shown, hidden or told something (src/game/kit) */
   | { type: 'kit'; op: 'ask'; what: 'save' | 'load'; slot: string }
   | { type: 'kit'; op: 'screen'; screen: string; show: boolean }
-  | { type: 'kit'; op: 'screenSet'; screen: string; name: string; value: string | number };
+  | { type: 'kit'; op: 'screenSet'; screen: string; name: string; value: string | number }
+  | { type: 'kit'; op: 'screenList'; screen: string; name: string; rows: Row[] }
+  | { type: 'kit'; op: 'answer'; id: number; yes: boolean; words: string };
 /** the page's live values, for the graphs' param.get (src/game/params.ts paramValues; sent at the start and on a change) */
 export type ParamsMsg = { type: 'params'; values: Record<string, number> };
 
@@ -254,6 +257,26 @@ export class Ctx {
     this.post({ type: 'kit', op: 'screenSet', screen, name, value });
   }
   private readonly told = new Map<string, string | number>();
+  /** what a panel said or asked last, and in which row of its list */
+  private word = ''; private wordRow = '';
+  heard(text: string, row: string): void { this.word = text; this.wordRow = row; }
+  panelWord(row: boolean): string { return row ? this.wordRow : this.word; }
+  answer(id: number, yes: boolean, words: string): void { this.post({ type: 'kit', op: 'answer', id, yes, words }); }
+  /** the lists the graphs made for the panels: changed here, sent once when the graph is done with them */
+  private readonly lists = new Map<string, { rows: Row[]; due: boolean }>();
+  private listOf(screen: string, name: string): Row[] {
+    const k = `${screen}.${name}`; let l = this.lists.get(k); if (!l) this.lists.set(k, (l = { rows: [], due: false }));
+    if (!l.due) { l.due = true; const at = l; queueMicrotask(() => { at.due = false; this.post({ type: 'kit', op: 'screenList', screen, name, rows: at.rows }); }); }
+    return l.rows;
+  }
+  /** the rows of a table whose `column` is `is` (none named: all) */
+  listTable(screen: string, name: string, table: string, column: string, is: string): void {
+    const l = this.listOf(screen, name); l.length = 0;
+    for (const r of tableOf(table)?.rows ?? []) if (!column || String(r.cells[column] ?? '') === is) l.push({ id: r.id, ...r.cells });
+  }
+  listSet(screen: string, name: string, row: string, column: string, value: string | number): void { const l = this.listOf(screen, name); let r = l.find((x) => x.id === row); if (!r) l.push((r = { id: row })); r[column] = value; }
+  /** one row, or with none named all of them */
+  listDrop(screen: string, name: string, row: string): void { const l = this.listOf(screen, name); if (!row) { l.length = 0; return; } const i = l.findIndex((x) => x.id === row); if (i >= 0) l.splice(i, 1); }
 
   // ---- a graph watched (only the editor's build of the graphs calls these)
   watcher: Watcher | null = null;

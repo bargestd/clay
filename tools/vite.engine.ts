@@ -1,12 +1,14 @@
 // Dev-server endpoints for the editor's Tables and Panels windows: the game's tables (src/game/tables/*.table.json), its
-// on-screen panels (src/game/screens/*.screen.json) and their look (theme.json). GET /__engine/tables or /__engine/screens
+// on-screen panels (src/game/screens/*.screen.json), the pieces they are made of (*.piece.json) and their look (theme.json). GET /__engine/tables or /__engine/screens
 // lists them; POST /__engine/<which> { file, data } writes one, { file, drop: true } throws it away. What the editor writes
 // does not load the open pages again: they are told of it by the window that wrote it. Dev only.
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Plugin } from 'vite';
 
-const WHICH = { tables: /^[a-z0-9.-]+\.table\.json$/, screens: /^([a-z0-9.-]+\.screen|theme)\.json$/ } as const;
+const WHICH = { tables: /^[a-z0-9.-]+\.table\.json$/, screens: /^([a-z0-9.-]+\.(screen|piece)|theme)\.json$/, samples: /^([a-z0-9.-]+\.(screen|piece)|theme)\.json$/ } as const;
+/** (samples: the panels of playground/panels.html, written by the same window) */
+const AT = { tables: 'src/game/tables', screens: 'src/game/screens', samples: 'src/playground/panels' } as const;
 
 export function engineFiles(root: string): Plugin {
   const wrote = new Map<string, number>();
@@ -19,7 +21,7 @@ export function engineFiles(root: string): Plugin {
         const send = (code: number, body: unknown) => { res.statusCode = code; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(body)); };
         const which = (req.url ?? '').replace(/^\//, '').split('?')[0] as keyof typeof WHICH, ok = WHICH[which];
         if (!ok) { send(404, { error: 'tables or screens' }); return; }
-        const dir = join(root, 'src/game', which);
+        const dir = join(root, AT[which]);
         if (req.method === 'GET') {
           send(200, !existsSync(dir) ? [] : readdirSync(dir).filter((f) => ok.test(f)).sort().map((f) => { try { return { file: f, data: JSON.parse(readFileSync(join(dir, f), 'utf8')) }; } catch (e) { return { file: f, error: String(e) }; } }));
           return;

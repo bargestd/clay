@@ -1,7 +1,7 @@
 {
   "table": "mall-goods",
   "title": "The mall's goods",
-  "doc": "What each kind of shop in Chale City Mall sells at its till (the first six of its trade), and for how many cedis. src/mall/play.ts",
+  "doc": "What each kind of shop in Chale City Mall sells at its till, and for how many cedis. src/mall/play.ts",
   "columns": [
     {
       "name": "trade",

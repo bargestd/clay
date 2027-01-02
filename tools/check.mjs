@@ -138,6 +138,7 @@ const TABLE = [
   ['kit', 'game', 'node tools/kitcheck.mjs --base={base}', 240, 1],
   ['keys', 'game', 'node tools/game/keyscheck.mjs --base={host}', 60, 1],
   ['photo', 'game', 'node tools/game/photocheck.mjs --base={host}', 60, 1],
+  ['panels', 'game', 'node tools/panelcheck.mjs', 240, 1],
   ['quality', 'game', 'node tools/game/qualitycheck.mjs --base={host}', 30, 1],
   ['camera', 'game', 'node tools/game/cameracheck.mjs --base={host}', 120, 1],
   ['hear', 'game', 'node tools/hearcheck.mjs --url={base}', 240],
