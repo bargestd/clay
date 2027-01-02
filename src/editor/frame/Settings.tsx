@@ -98,7 +98,7 @@ function useInterface(): Group[] {
       sw('next', 'Say what to do next', 'The grey line at the end of the options bar'),
       sw('openOnPick', 'Picking a thing opens its Properties'),
       sw('calm', 'Less movement', 'No fades and no sliding in the editor'),
-      ...(canFeel() ? [sw('feel', 'Feel it on the trackpad', 'A light tap when something lines up, or a slider comes to an end')] : []),
+      ...(canFeel() ? [sw('feel', 'Feel it on the trackpad', 'A light tap for a slider’s steps, a switch, a field, and what is dragged as it finds its place')] : []),
     ] },
     // (the desktop app alone)
     ...(up ? [{ title: `Clay ${up.now}`, rows: [{ name: 'Look for new versions', note: up.can ? 'Each time Clay opens. Nothing is fetched or changed until you press Update' : up.why, at: up.can ? <Switch name="Look for new versions" value={up.auto} onChange={autoUpdate} /> : undefined }] }] : []),

@@ -25,7 +25,7 @@ import { startAccent } from './frame/accent';
 import { menuNow, startAppMenu } from './frame/appMenu';
 import { startMotion } from './frame/motion';
 import { roadIndex } from './roadEdit';
-import { feelSliders, setFeel } from '../platform/haptics';
+import { feelPage, setFeel } from '../platform/haptics';
 import { useFrame } from './frame/prefs';
 import { readResume, writeLeft, writeResume } from '../core/resume';
 import type { ToolId } from '@sculptor/core/types';
@@ -97,7 +97,7 @@ export function boot(host: EditorHost, api: Api, on: EditorGame, editing = false
   startAppMenu();
   setFeel(useFrame.getState().feel);
   useFrame.subscribe((s) => setFeel(s.feel));
-  feelSliders();
+  feelPage();
   const view = () => { const p = host.camera.position; return { x: p.x, y: p.y, z: p.z, yaw: host.cam.yaw, pitch: host.cam.pitch }; };
   const keep = () => {
     const s = useEditor.getState(), pose = view();

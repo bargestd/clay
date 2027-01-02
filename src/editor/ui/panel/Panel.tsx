@@ -19,6 +19,7 @@
 // Each band's open or shut is kept the same way, across reloads (Kobina, 26 Nov 2026: "panel groups should persist
 // collapsed/expanded state across page reloads"): PanelGroup's `stateKey`, the band's scope and its key (controls.tsx
 // keeps it, and only where it is set otherwise than the pane opens it).
+import { feel } from '../../../platform/haptics';
 import { KindTiles } from '../../frame/KindPick';
 import { createContext, useContext, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { create } from 'zustand';
@@ -174,11 +175,12 @@ function List({ items, own, reorder }: { items: Items; own?: string; reorder: bo
     if (!commit || from < 0 || d.at === from || d.at === from + 1) return;
     const next = o.filter((k) => k !== d.key);
     next.splice(d.at > from ? d.at - 1 : d.at, 0, d.key);
+    feel('step');
     keep(next);
   };
   const moveTo = (d: Drag) => {
     const at = placeAt(d.y);
-    if (at !== d.at) { d.at = at; setDrag({ key: d.key, at }); }
+    if (at !== d.at) { feel('snap'); d.at = at; setDrag({ key: d.key, at }); }
   };
   const down = (e: ReactPointerEvent<HTMLSpanElement>, key: string) => {
     if (e.button !== 0 || dragRef.current) return;
@@ -188,6 +190,7 @@ function List({ items, own, reorder }: { items: Items; own?: string; reorder: bo
     const d: Drag = { key, at: orderRef.current.indexOf(key), y: e.clientY, scroller: scrollerOf(els.current.get(key)), raf: 0 };
     dragRef.current = d;
     setDrag({ key, at: d.at });
+    feel('snap');
     // the pane scrolled while the pointer is near its edge, and the place found again as it scrolls
     const tick = () => {
       const s = d.scroller;

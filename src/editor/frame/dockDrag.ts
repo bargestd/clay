@@ -3,8 +3,10 @@
 // drop it, docking it back"). The elements say what they are with data-dock-group (a panel or a cluster of the rail;
 // 'new' for the empty place that shows while something is carried) and, for the rail's buttons, data-dock-tab. The
 // marks are set on the elements directly while the pointer moves: React draws nothing until the drop.
+import { feel, feelSnap } from '../../platform/haptics';
 export interface Drop { group: string; before: string | null }
 
+const placed = feelSnap();
 let marked: HTMLElement | null = null, ghost: HTMLDivElement | null = null;
 const unmark = () => { if (marked) { delete marked.dataset.drop; marked = null; } };
 const mark = (el: HTMLElement, how: string) => { if (marked !== el) unmark(); el.dataset.drop = how; marked = el; };
@@ -14,19 +16,22 @@ export function hoverAt(x: number, y: number, id: string): Drop | null {
   document.body.classList.add('fr-carry');
   // (what is carried lies under the pointer too: looked through)
   const el = document.elementsFromPoint(x, y).find((e) => !e.closest('.dfw, .fr-ghost'))?.closest<HTMLElement>('[data-dock-group]');
-  if (!el) { unmark(); return null; }
+  if (!el) { unmark(); placed(null); return null; }
   const group = el.dataset.dockGroup!;
   const tabs = [...el.querySelectorAll<HTMLElement>('[data-dock-tab]')].filter((t) => t.dataset.dockTab !== id);
   const before = tabs.find((t) => { const r = t.getBoundingClientRect(); return r.height > 0 && y < r.top + r.height / 2; });
   if (before) mark(before, 'before');
   else if (tabs.length) mark(tabs[tabs.length - 1], 'after');
   else mark(el, 'in');
+  placed(`${group} ${before?.dataset.dockTab ?? ''}`);
   return { group, before: before?.dataset.dockTab ?? null };
 }
 /** the drag is over: where it lands, with every mark put away */
 export function dropAt(x: number, y: number, id: string): Drop | null {
   const to = x < 0 ? null : hoverAt(x, y, id);
   unmark();
+  placed(null);
+  if (to) feel('step');
   showGhost(null);
   document.body.classList.remove('fr-carry');
   return to;
@@ -53,6 +58,7 @@ export function carryTab(e: { button: number; pointerId: number; clientX: number
   const move = (ev: PointerEvent) => {
     if (ev.pointerId !== e.pointerId) return;
     if (!going && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+    if (!going) feel('snap');
     going = true;
     showGhost(name, ev.clientX, ev.clientY);
     ghost?.classList.toggle('win', !hoverAt(ev.clientX, ev.clientY, id));

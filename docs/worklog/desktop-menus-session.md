@@ -20,8 +20,10 @@ similar strategy for windows as well. on mac os the slider and some tools should
 
 ## Feedback: one place
 
-- `src/platform/haptics.ts`. `feelSliders()` hears every slider of the page, those to come with it: an end, 0 in a range that goes both ways, the
-  value it was picked up at, `data-home` (give a slider its default there), and each notch where there are 20 or fewer.
+- `src/platform/haptics.ts`. `feelPage()` hears the whole page, so what is added later has it too: a slider's ends, its middle, the value it was
+  picked up at, `data-home`, and its steps (where there are more than 20, round marks as on a ruler); a switch or check box turned over; a field
+  pressed into; a row, tab or card dragged by the browser's own drag (picked up, each place that would take it, let go). Nothing done by the keys.
+- What drags with the pointer itself says so: the dock's tabs and windows (`dockDrag.ts`), the groups in Properties (`Panel.tsx`).
 - Snapping: the turn ring, drawn outlines, a building's corners, the model and car editors' points, Adam's age stages.
 - On a Mac it is `NSHapticFeedbackManager` through our own Rust (`apps/desktop/haptics/src/tap.rs`, one file for both apps: a Node addon of no
   dependencies for Electron, a command for Tauri), so `macos-haptics` was not added. `web-haptics` is fetched only where a finger touches the
