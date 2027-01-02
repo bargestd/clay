@@ -1,0 +1,14 @@
+{
+ "clay": 1,
+ "name": "Collect",
+ "engine": "0.1",
+ "block": 500,
+ "grid": [
+  65,
+  65
+ ],
+ "packs": {},
+ "targets": {
+  "web": {}
+ }
+}

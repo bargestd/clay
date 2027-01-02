@@ -427,7 +427,7 @@ npm run check
 
 ### D12. The website and its docs
 
-Asked for by Kobina, 31 Dec 2026: "we need to plan a website for our engine and a docs side of it. App, help, setup guides, API docs etc." **To be planned, nothing decided or built.** What it has to hold:
+Asked for by Kobina, 31 Dec 2026: "we need to plan a website for our engine and a docs side of it. App, help, setup guides, API docs etc." **Built 2 Jan 2027, in `website/`, not online yet**: [the worklog](../../worklog/website-session.md). What it holds:
 
 | Part | For | Comes from |
 |---|---|---|
@@ -440,7 +440,11 @@ Asked for by Kobina, 31 Dec 2026: "we need to plan a website for our engine and 
 
 - The help inside the app and on the site are one text, so they cannot disagree.
 - The pages for scripts begin with step 8 and those for plugins with step 9, as each is built. The site gathers them.
-- *To settle when it starts:* whether to research it first and from which sources, its name and address, where it is hosted, and what makes the pages. Kobina is asked then.
+- **Decided with Kobina, 2 Jan 2027:** its address is `clay.bargestudios.com`, on a server of our own, as plain files. He saw the design and had the rest built in it.
+- **What makes the pages:** one Node script with no package (`website/build.mjs`). A site generator was turned down: it would bring hundreds of packages for some thirty pages, and the reference has to be read from our own files either way.
+- **Pictures stay out of git.** One command takes them, from the real editor and from the exported examples, and they go up with the built site.
+- **The Accra game is not shown on it for now**: it is a game made with Clay, not Clay.
+- **Researched in short** (engines' sites and well-made product docs). PlayCanvas leads with one button to a first app, where Unity and three.js open on long lists; Godot sorts by experience; Obsidian begins with making something; Figma keeps its guides apart from its reference, with "On this page" and "Next"; Linear's entries are short and named for a task; Diátaxis parts learning, doing, looking up and understanding. So: one button to a first project, guides named for what one wants to do, and a reference apart from them. Blender's manual could not be opened, and Epic's gave only its contents.
 
 ### D13. The desktop window's own bar
 

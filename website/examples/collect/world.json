@@ -1,0 +1,410 @@
+{
+ "v": 1,
+ "settings": {
+  "floor": {
+   "colour": "#6b7f4e",
+   "lines": false
+  }
+ },
+ "blocks": {},
+ "landmarks": {},
+ "assets": [
+  {
+   "id": "crate-1",
+   "name": "Crate",
+   "asset": "proc/crate",
+   "x": 0,
+   "y": 12,
+   "dz": 0,
+   "turn": 20,
+   "scale": [
+    1.3,
+    1.3,
+    1.3
+   ],
+   "scripts": [
+    {
+     "file": "collect.js",
+     "props": {
+      "points": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "crate-2",
+   "name": "Crate",
+   "asset": "proc/crate",
+   "x": -17,
+   "y": 24,
+   "dz": 0,
+   "turn": 20,
+   "scale": [
+    1.3,
+    1.3,
+    1.3
+   ],
+   "scripts": [
+    {
+     "file": "collect.js",
+     "props": {
+      "points": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "crate-3",
+   "name": "Crate",
+   "asset": "proc/crate",
+   "x": 19,
+   "y": 30,
+   "dz": 0,
+   "turn": 20,
+   "scale": [
+    1.3,
+    1.3,
+    1.3
+   ],
+   "scripts": [
+    {
+     "file": "collect.js",
+     "props": {
+      "points": 2
+     }
+    }
+   ]
+  },
+  {
+   "id": "crate-4",
+   "name": "Crate",
+   "asset": "proc/crate",
+   "x": -4,
+   "y": 44,
+   "dz": 0,
+   "turn": 20,
+   "scale": [
+    1.3,
+    1.3,
+    1.3
+   ],
+   "scripts": [
+    {
+     "file": "collect.js",
+     "props": {
+      "points": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "crate-5",
+   "name": "Crate",
+   "asset": "proc/crate",
+   "x": 27,
+   "y": 7,
+   "dz": 0,
+   "turn": 20,
+   "scale": [
+    1.3,
+    1.3,
+    1.3
+   ],
+   "scripts": [
+    {
+     "file": "collect.js",
+     "props": {
+      "points": 2
+     }
+    }
+   ]
+  },
+  {
+   "id": "crate-6",
+   "name": "Crate",
+   "asset": "proc/crate",
+   "x": -29,
+   "y": 3,
+   "dz": 0,
+   "turn": 20,
+   "scale": [
+    1.3,
+    1.3,
+    1.3
+   ],
+   "scripts": [
+    {
+     "file": "collect.js",
+     "props": {
+      "points": 3
+     }
+    }
+   ]
+  },
+  {
+   "id": "shed-1",
+   "name": "Shed",
+   "asset": "proc/shed",
+   "x": -24,
+   "y": 30,
+   "dz": 0,
+   "turn": 30,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "shed-2",
+   "name": "Shed",
+   "asset": "proc/shed",
+   "x": 25,
+   "y": 38,
+   "dz": 0,
+   "turn": -40,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "watertower-1",
+   "name": "Water tower",
+   "asset": "proc/watertower",
+   "x": 5,
+   "y": 58,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "signpost-1",
+   "name": "Signpost",
+   "asset": "proc/signpost",
+   "x": 3,
+   "y": 2,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "bench-1",
+   "name": "Bench",
+   "asset": "proc/bench",
+   "x": -8,
+   "y": 18,
+   "dz": 0,
+   "turn": 90,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "picnic-table-1",
+   "name": "Picnic table",
+   "asset": "proc/picnic-table",
+   "x": 9,
+   "y": 22,
+   "dz": 0,
+   "turn": 15,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "parasol-1",
+   "name": "Parasol",
+   "asset": "proc/parasol",
+   "x": 9,
+   "y": 22,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "boulder-1",
+   "name": "Boulder",
+   "asset": "proc/boulder",
+   "x": -33,
+   "y": 10,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "boulder-2",
+   "name": "Boulder",
+   "asset": "proc/boulder",
+   "x": 34,
+   "y": 20,
+   "dz": 0,
+   "turn": 70,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "rock-1",
+   "name": "Rock",
+   "asset": "proc/rock",
+   "x": -35,
+   "y": 6,
+   "dz": 0,
+   "turn": 30,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "rock-2",
+   "name": "Rock",
+   "asset": "proc/rock",
+   "x": 32,
+   "y": 12,
+   "dz": 0,
+   "turn": 200,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-1",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": -12,
+   "y": 2,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-2",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": 12,
+   "y": 2,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-3",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": -12,
+   "y": 40,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-4",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": 14,
+   "y": 46,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  }
+ ],
+ "triggers": [
+  {
+   "id": "trigger_1",
+   "name": "Behind the shed",
+   "ring": [
+    [
+     -36,
+     -4
+    ],
+    [
+     -20,
+     -4
+    ],
+    [
+     -20,
+     14
+    ],
+    [
+     -36,
+     14
+    ]
+   ],
+   "who": {
+    "player": true,
+    "people": false,
+    "vehicles": false
+   },
+   "low": -2,
+   "high": 30
+  }
+ ],
+ "hooks": {
+  "game": {
+   "on": [
+    {
+     "file": "rules.js",
+     "name": "rules"
+    }
+   ]
+  },
+  "trigger_1": {
+   "name": "Behind the shed",
+   "kind": "area",
+   "at": [
+    -36,
+    -4
+   ],
+   "on": [
+    {
+     "file": "garden.js",
+     "name": "garden"
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,1358 @@
+{
+ "v": 1,
+ "settings": {
+  "sky": {
+   "time": 0.71
+  },
+  "floor": {
+   "colour": "#55703f",
+   "lines": false
+  },
+  "traffic": {
+   "perKm": 22
+  }
+ },
+ "blocks": {
+  "32,32": {
+   "plants": {
+    "added": [
+     {
+      "id": "pl0",
+      "x": 72.5,
+      "y": -16.1,
+      "sp": 0,
+      "tree": "neem",
+      "k": 20
+     },
+     {
+      "id": "pl1",
+      "x": 72.9,
+      "y": -11.8,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 18
+     },
+     {
+      "id": "pl2",
+      "x": 94.5,
+      "y": -13,
+      "sp": 0,
+      "tree": "neem",
+      "k": 17
+     },
+     {
+      "id": "pl3",
+      "x": 58.8,
+      "y": -3.7,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 18
+     },
+     {
+      "id": "pl4",
+      "x": 64.1,
+      "y": -1.8,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 21
+     },
+     {
+      "id": "pl5",
+      "x": 85.5,
+      "y": -2.3,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 21
+     },
+     {
+      "id": "pl6",
+      "x": 78.7,
+      "y": 0,
+      "sp": 0,
+      "tree": "mango",
+      "k": 15
+     },
+     {
+      "id": "pl7",
+      "x": 66.9,
+      "y": 3,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 18
+     },
+     {
+      "id": "pl8",
+      "x": 61.2,
+      "y": 6.3,
+      "sp": 0,
+      "tree": "mango",
+      "k": 18
+     },
+     {
+      "id": "pl9",
+      "x": 63.5,
+      "y": 7.9,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 14
+     },
+     {
+      "id": "pl10",
+      "x": 74.8,
+      "y": 10.3,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 18
+     },
+     {
+      "id": "pl11",
+      "x": 65.8,
+      "y": 11.5,
+      "sp": 0,
+      "tree": "mango",
+      "k": 17
+     },
+     {
+      "id": "pl12",
+      "x": 81.6,
+      "y": 16.1,
+      "sp": 0,
+      "tree": "neem",
+      "k": 21
+     },
+     {
+      "id": "pl13",
+      "x": 97.8,
+      "y": 21.9,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 18
+     },
+     {
+      "id": "pl14",
+      "x": 104.2,
+      "y": 26.8,
+      "sp": 0,
+      "tree": "mango",
+      "k": 20
+     },
+     {
+      "id": "pl15",
+      "x": 70.3,
+      "y": 21.8,
+      "sp": 0,
+      "tree": "mango",
+      "k": 17
+     },
+     {
+      "id": "pl16",
+      "x": 60.8,
+      "y": 23.3,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 15
+     },
+     {
+      "id": "pl17",
+      "x": 54,
+      "y": 22.6,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 16
+     },
+     {
+      "id": "pl18",
+      "x": 56.6,
+      "y": 26.2,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 15
+     },
+     {
+      "id": "pl19",
+      "x": 104.6,
+      "y": 49.1,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 21
+     },
+     {
+      "id": "pl20",
+      "x": 49.6,
+      "y": 28.2,
+      "sp": 0,
+      "tree": "neem",
+      "k": 15
+     },
+     {
+      "id": "pl21",
+      "x": 58.9,
+      "y": 32.7,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 18
+     },
+     {
+      "id": "pl22",
+      "x": 60.3,
+      "y": 38.4,
+      "sp": 0,
+      "tree": "neem",
+      "k": 17
+     },
+     {
+      "id": "pl23",
+      "x": 48.6,
+      "y": 35.2,
+      "sp": 0,
+      "tree": "neem",
+      "k": 21
+     },
+     {
+      "id": "pl24",
+      "x": 45.1,
+      "y": 34.9,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 16
+     },
+     {
+      "id": "pl25",
+      "x": 63.6,
+      "y": 51.9,
+      "sp": 0,
+      "tree": "mango",
+      "k": 16
+     },
+     {
+      "id": "pl26",
+      "x": 43.2,
+      "y": 37.5,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 20
+     },
+     {
+      "id": "pl27",
+      "x": 39.6,
+      "y": 39.1,
+      "sp": 0,
+      "tree": "neem",
+      "k": 21
+     },
+     {
+      "id": "pl28",
+      "x": 70,
+      "y": 66.3,
+      "sp": 0,
+      "tree": "neem",
+      "k": 21
+     },
+     {
+      "id": "pl29",
+      "x": 79.3,
+      "y": 86.3,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 17
+     },
+     {
+      "id": "pl30",
+      "x": 63.8,
+      "y": 72.3,
+      "sp": 0,
+      "tree": "mango",
+      "k": 16
+     },
+     {
+      "id": "pl31",
+      "x": 53,
+      "y": 67.4,
+      "sp": 0,
+      "tree": "mango",
+      "k": 19
+     },
+     {
+      "id": "pl32",
+      "x": 38.2,
+      "y": 56.7,
+      "sp": 0,
+      "tree": "mango",
+      "k": 16
+     },
+     {
+      "id": "pl33",
+      "x": 64.5,
+      "y": 96,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 21
+     },
+     {
+      "id": "pl34",
+      "x": 28,
+      "y": 53,
+      "sp": 0,
+      "tree": "neem",
+      "k": 18
+     },
+     {
+      "id": "pl35",
+      "x": 45,
+      "y": 86.7,
+      "sp": 0,
+      "tree": "mango",
+      "k": 15
+     },
+     {
+      "id": "pl36",
+      "x": 23.6,
+      "y": 53.2,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 18
+     },
+     {
+      "id": "pl37",
+      "x": 24.8,
+      "y": 63.4,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 14
+     },
+     {
+      "id": "pl38",
+      "x": 18.7,
+      "y": 54.5,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 16
+     },
+     {
+      "id": "pl39",
+      "x": 19.5,
+      "y": 65.1,
+      "sp": 0,
+      "tree": "neem",
+      "k": 20
+     },
+     {
+      "id": "pl40",
+      "x": 21.3,
+      "y": 98.5,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 22
+     },
+     {
+      "id": "pl41",
+      "x": 15.9,
+      "y": 76.4,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 21
+     },
+     {
+      "id": "pl42",
+      "x": 7.4,
+      "y": 50.3,
+      "sp": 0,
+      "tree": "neem",
+      "k": 15
+     },
+     {
+      "id": "pl43",
+      "x": 8.8,
+      "y": 84,
+      "sp": 0,
+      "tree": "neem",
+      "k": 15
+     },
+     {
+      "id": "pl44",
+      "x": 2.3,
+      "y": 59.8,
+      "sp": 0,
+      "tree": "mango",
+      "k": 22
+     },
+     {
+      "id": "pl45",
+      "x": -2.1,
+      "y": 81.3,
+      "sp": 0,
+      "tree": "mango",
+      "k": 17
+     },
+     {
+      "id": "pl46",
+      "x": -3.3,
+      "y": 61.1,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 15
+     },
+     {
+      "id": "pl47",
+      "x": -8.2,
+      "y": 53.3,
+      "sp": 0,
+      "tree": "neem",
+      "k": 19
+     },
+     {
+      "id": "pl48",
+      "x": -8.1,
+      "y": 50.8,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 18
+     },
+     {
+      "id": "pl49",
+      "x": -12.3,
+      "y": 53.5,
+      "sp": 0,
+      "tree": "mango",
+      "k": 17
+     },
+     {
+      "id": "pl50",
+      "x": -12.3,
+      "y": 49.1,
+      "sp": 0,
+      "tree": "neem",
+      "k": 16
+     },
+     {
+      "id": "pl51",
+      "x": -31.2,
+      "y": 81.9,
+      "sp": 0,
+      "tree": "mango",
+      "k": 21
+     },
+     {
+      "id": "pl52",
+      "x": -33.9,
+      "y": 77.2,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 17
+     },
+     {
+      "id": "pl53",
+      "x": -27.4,
+      "y": 60.9,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 20
+     },
+     {
+      "id": "pl54",
+      "x": -38.2,
+      "y": 71.4,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 21
+     },
+     {
+      "id": "pl55",
+      "x": -34.2,
+      "y": 56.3,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 22
+     },
+     {
+      "id": "pl56",
+      "x": -28.1,
+      "y": 46.2,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 20
+     },
+     {
+      "id": "pl57",
+      "x": -61.2,
+      "y": 81.7,
+      "sp": 0,
+      "tree": "neem",
+      "k": 16
+     },
+     {
+      "id": "pl58",
+      "x": -36.6,
+      "y": 47,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 19
+     },
+     {
+      "id": "pl59",
+      "x": -45.3,
+      "y": 52.7,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 19
+     },
+     {
+      "id": "pl60",
+      "x": -45.8,
+      "y": 48.4,
+      "sp": 0,
+      "tree": "mango",
+      "k": 17
+     },
+     {
+      "id": "pl61",
+      "x": -43.8,
+      "y": 45.8,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 21
+     },
+     {
+      "id": "pl62",
+      "x": -71.1,
+      "y": 64.3,
+      "sp": 0,
+      "tree": "neem",
+      "k": 16
+     },
+     {
+      "id": "pl63",
+      "x": -42,
+      "y": 35.9,
+      "sp": 0,
+      "tree": "mango",
+      "k": 14
+     },
+     {
+      "id": "pl64",
+      "x": -52.4,
+      "y": 40.9,
+      "sp": 0,
+      "tree": "neem",
+      "k": 22
+     },
+     {
+      "id": "pl65",
+      "x": -46.1,
+      "y": 34.1,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 14
+     },
+     {
+      "id": "pl66",
+      "x": -74.7,
+      "y": 47.1,
+      "sp": 0,
+      "tree": "neem",
+      "k": 17
+     },
+     {
+      "id": "pl67",
+      "x": -81.8,
+      "y": 47.5,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 20
+     },
+     {
+      "id": "pl68",
+      "x": -78.4,
+      "y": 42.2,
+      "sp": 0,
+      "tree": "neem",
+      "k": 14
+     },
+     {
+      "id": "pl69",
+      "x": -59.1,
+      "y": 30.9,
+      "sp": 0,
+      "tree": "mango",
+      "k": 16
+     },
+     {
+      "id": "pl70",
+      "x": -87.1,
+      "y": 39,
+      "sp": 0,
+      "tree": "neem",
+      "k": 21
+     },
+     {
+      "id": "pl71",
+      "x": -71.5,
+      "y": 32.1,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 19
+     },
+     {
+      "id": "pl72",
+      "x": -60.5,
+      "y": 23.6,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 21
+     },
+     {
+      "id": "pl73",
+      "x": -104.4,
+      "y": 34.2,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 21
+     },
+     {
+      "id": "pl74",
+      "x": -65.4,
+      "y": 20.1,
+      "sp": 0,
+      "tree": "neem",
+      "k": 15
+     },
+     {
+      "id": "pl75",
+      "x": -59.9,
+      "y": 16.5,
+      "sp": 0,
+      "tree": "neem",
+      "k": 16
+     },
+     {
+      "id": "pl76",
+      "x": -120.1,
+      "y": 23,
+      "sp": 0,
+      "tree": "mango",
+      "k": 16
+     },
+     {
+      "id": "pl77",
+      "x": -76.4,
+      "y": 16.9,
+      "sp": 0,
+      "tree": "neem",
+      "k": 17
+     },
+     {
+      "id": "pl78",
+      "x": -57.8,
+      "y": 11.3,
+      "sp": 0,
+      "tree": "neem",
+      "k": 15
+     },
+     {
+      "id": "pl79",
+      "x": -86.5,
+      "y": 10.5,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 18
+     },
+     {
+      "id": "pl80",
+      "x": -75.7,
+      "y": 7.2,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 20
+     },
+     {
+      "id": "pl81",
+      "x": -90.6,
+      "y": 3.5,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 15
+     },
+     {
+      "id": "pl82",
+      "x": -93.8,
+      "y": 3.5,
+      "sp": 0,
+      "tree": "mango",
+      "k": 18
+     },
+     {
+      "id": "pl83",
+      "x": -61.6,
+      "y": 1.6,
+      "sp": 0,
+      "tree": "neem",
+      "k": 15
+     },
+     {
+      "id": "pl84",
+      "x": -62,
+      "y": -0.5,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 15
+     },
+     {
+      "id": "pl85",
+      "x": -56.5,
+      "y": -1.2,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 14
+     },
+     {
+      "id": "pl86",
+      "x": -65.2,
+      "y": -6.4,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 20
+     },
+     {
+      "id": "pl87",
+      "x": -70.9,
+      "y": -7.8,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 17
+     },
+     {
+      "id": "pl88",
+      "x": -64.5,
+      "y": -8.9,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 16
+     },
+     {
+      "id": "pl89",
+      "x": -72,
+      "y": -15.9,
+      "sp": 0,
+      "tree": "mango",
+      "k": 16
+     },
+     {
+      "id": "pl90",
+      "x": -128.7,
+      "y": -68.6,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 19
+     },
+     {
+      "id": "pl91",
+      "x": -106.5,
+      "y": -68.6,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 21
+     },
+     {
+      "id": "pl92",
+      "x": -84.2,
+      "y": -68.9,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 16
+     },
+     {
+      "id": "pl93",
+      "x": -63.4,
+      "y": -67,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 15
+     },
+     {
+      "id": "pl94",
+      "x": -41.8,
+      "y": -68,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 18
+     },
+     {
+      "id": "pl95",
+      "x": -21,
+      "y": -68.5,
+      "sp": 0,
+      "tree": "neem",
+      "k": 16
+     },
+     {
+      "id": "pl96",
+      "x": -3,
+      "y": -66.1,
+      "sp": 0,
+      "tree": "mango",
+      "k": 20
+     },
+     {
+      "id": "pl97",
+      "x": 20.1,
+      "y": -68.6,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 21
+     },
+     {
+      "id": "pl98",
+      "x": 39,
+      "y": -67.7,
+      "sp": 0,
+      "tree": "mango",
+      "k": 17
+     },
+     {
+      "id": "pl99",
+      "x": 61.7,
+      "y": -68.3,
+      "sp": 0,
+      "tree": "mango",
+      "k": 17
+     },
+     {
+      "id": "pl100",
+      "x": 82.5,
+      "y": -66.7,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 20
+     },
+     {
+      "id": "pl101",
+      "x": 102.5,
+      "y": -66.8,
+      "sp": 0,
+      "tree": "mango",
+      "k": 18
+     },
+     {
+      "id": "pl102",
+      "x": 126.7,
+      "y": -67.7,
+      "sp": 0,
+      "tree": "neem",
+      "k": 19
+     },
+     {
+      "id": "pl103",
+      "x": -40,
+      "y": -27,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 19
+     },
+     {
+      "id": "pl104",
+      "x": -52,
+      "y": -24,
+      "sp": 0,
+      "tree": "neem",
+      "k": 19
+     },
+     {
+      "id": "pl105",
+      "x": 46,
+      "y": -25,
+      "sp": 0,
+      "tree": "raintree",
+      "k": 19
+     },
+     {
+      "id": "pl106",
+      "x": 56,
+      "y": -31,
+      "sp": 0,
+      "tree": "mango",
+      "k": 15
+     },
+     {
+      "id": "pl107",
+      "x": -64,
+      "y": -33,
+      "sp": 0,
+      "tree": "mango",
+      "k": 16
+     },
+     {
+      "id": "pl108",
+      "x": 28,
+      "y": -38,
+      "sp": 0,
+      "tree": "flamboyant",
+      "k": 15
+     },
+     {
+      "id": "pl109",
+      "x": -7,
+      "y": -38.5,
+      "sp": 0,
+      "tree": "neem",
+      "k": 17
+     }
+    ]
+   }
+  }
+ },
+ "landmarks": {},
+ "water": [
+  {
+   "id": "water_1",
+   "name": "Lake",
+   "shape": "lake",
+   "level": -0.25,
+   "own": {
+    "depth": 3,
+    "slope": 0.4,
+    "colour": "#1f4a4c",
+    "clear": 2.5,
+    "waves": 0.5,
+    "bed": "#6f6350"
+   },
+   "pts": [
+    [
+     52.7,
+     8
+    ],
+    [
+     48.1,
+     21
+    ],
+    [
+     33.2,
+     28.6
+    ],
+    [
+     17.7,
+     30.8
+    ],
+    [
+     5.7,
+     32
+    ],
+    [
+     -6.1,
+     33.7
+    ],
+    [
+     -19.4,
+     32.8
+    ],
+    [
+     -30.7,
+     27.1
+    ],
+    [
+     -37.8,
+     18.2
+    ],
+    [
+     -41.9,
+     8
+    ],
+    [
+     -43.1,
+     -3.6
+    ],
+    [
+     -37.3,
+     -15.2
+    ],
+    [
+     -23.1,
+     -21.7
+    ],
+    [
+     -6.6,
+     -19.9
+    ],
+    [
+     5.2,
+     -13.8
+    ],
+    [
+     14,
+     -9.9
+    ],
+    [
+     26.6,
+     -8.5
+    ],
+    [
+     42.9,
+     -3.6
+    ]
+   ]
+  }
+ ],
+ "cars": [
+  {
+   "id": "c1",
+   "kind": "saloon",
+   "x": -60,
+   "y": -41.5,
+   "rot": 90,
+   "colour": "#8a1c1c"
+  },
+  {
+   "id": "c2",
+   "kind": "suv",
+   "x": 11,
+   "y": -45.2,
+   "rot": 90,
+   "colour": "#e8e8e4"
+  }
+ ],
+ "paths": {
+  "added": [
+   {
+    "id": "r1",
+    "lf": 1,
+    "lb": 1,
+    "cls": 10,
+    "hw": 3.2,
+    "swl": 0,
+    "swr": 0,
+    "noWalkL": true,
+    "noWalkR": true,
+    "pts": [
+     [
+      -200,
+      -62
+     ],
+     [
+      -120,
+      -50
+     ],
+     [
+      -40,
+      -47
+     ],
+     [
+      40,
+      -47
+     ],
+     [
+      120,
+      -50
+     ],
+     [
+      200,
+      -62
+     ]
+    ],
+    "sides": {
+     "l": {
+      "on": {
+       "curb": true,
+       "footway": true
+      },
+      "footway": {
+       "w": 2
+      }
+     },
+     "r": {
+      "on": {
+       "curb": true
+      },
+      "footway": {
+       "w": 2
+      }
+     }
+    },
+    "lines": {
+     "centre": "dashed",
+     "edges": true
+    }
+   }
+  ]
+ },
+ "assets": [
+  {
+   "id": "picnic-table-1",
+   "name": "Picnic table",
+   "asset": "proc/picnic-table",
+   "x": -14,
+   "y": -33,
+   "dz": 0,
+   "turn": 12,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "picnic-table-2",
+   "name": "Picnic table",
+   "asset": "proc/picnic-table",
+   "x": 5,
+   "y": -35,
+   "dz": 0,
+   "turn": -8,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "parasol-1",
+   "name": "Parasol",
+   "asset": "proc/parasol",
+   "x": -14,
+   "y": -33,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "parasol-2",
+   "name": "Parasol",
+   "asset": "proc/parasol",
+   "x": 5,
+   "y": -35,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "bench-1",
+   "name": "Bench",
+   "asset": "proc/bench",
+   "x": -26,
+   "y": -29,
+   "dz": 0,
+   "turn": 15,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "bench-2",
+   "name": "Bench",
+   "asset": "proc/bench",
+   "x": 22,
+   "y": -31,
+   "dz": 0,
+   "turn": -10,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "deckchair-1",
+   "name": "Deckchair",
+   "asset": "proc/deckchair",
+   "x": -3,
+   "y": -28.5,
+   "dz": 0,
+   "turn": 180,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "deckchair-2",
+   "name": "Deckchair",
+   "asset": "proc/deckchair",
+   "x": -0.8,
+   "y": -28.3,
+   "dz": 0,
+   "turn": 172,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "shed-1",
+   "name": "Boat shed",
+   "asset": "proc/shed",
+   "x": 34,
+   "y": -35,
+   "dz": 0,
+   "turn": -18,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "signpost-1",
+   "name": "Signpost",
+   "asset": "proc/signpost",
+   "x": 14,
+   "y": -37,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "boulder-1",
+   "name": "Boulder",
+   "asset": "proc/boulder",
+   "x": -33,
+   "y": -21,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "rock-1",
+   "name": "Rock",
+   "asset": "proc/rock",
+   "x": -30.5,
+   "y": -22.4,
+   "dz": 0,
+   "turn": 40,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "reeds-1",
+   "name": "Reeds",
+   "asset": "proc/reeds",
+   "x": 30,
+   "y": -21,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "reeds-2",
+   "name": "Reeds",
+   "asset": "proc/reeds",
+   "x": 33,
+   "y": -19,
+   "dz": 0,
+   "turn": 50,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "reeds-3",
+   "name": "Reeds",
+   "asset": "proc/reeds",
+   "x": -37,
+   "y": -16,
+   "dz": 0,
+   "turn": 90,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-1",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": -44,
+   "y": -40.5,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-2",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": -22,
+   "y": -40.5,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-3",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": 0,
+   "y": -40.5,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-4",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": 22,
+   "y": -40.5,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-5",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": 44,
+   "y": -40.5,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  }
+ ]
+}

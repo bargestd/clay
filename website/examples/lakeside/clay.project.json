@@ -1,0 +1,19 @@
+{
+ "clay": 1,
+ "name": "Lakeside",
+ "engine": "0.1",
+ "block": 500,
+ "grid": [
+  65,
+  65
+ ],
+ "packs": {
+  "sky": {},
+  "water": {},
+  "plants": {},
+  "cars": {}
+ },
+ "targets": {
+  "web": {}
+ }
+}

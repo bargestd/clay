@@ -1,0 +1,917 @@
+{
+ "v": 1,
+ "settings": {
+  "sky": {
+   "time": 0.722
+  },
+  "floor": {
+   "colour": "#69705c",
+   "lines": false
+  },
+  "traffic": {
+   "perKm": 30
+  }
+ },
+ "blocks": {},
+ "landmarks": {},
+ "cars": [
+  {
+   "id": "c1",
+   "kind": "pickup",
+   "x": 34,
+   "y": 14.5,
+   "rot": 90,
+   "colour": "#2f4f6a"
+  },
+  {
+   "id": "c2",
+   "kind": "hatchback",
+   "x": -36,
+   "y": -15,
+   "rot": 90,
+   "colour": "#b9772c"
+  }
+ ],
+ "paths": {
+  "added": [
+   {
+    "id": "r1",
+    "lf": 2,
+    "lb": 2,
+    "cls": 10,
+    "hw": 6.4,
+    "swl": 0,
+    "swr": 0,
+    "noWalkL": true,
+    "noWalkR": true,
+    "pts": [
+     [
+      -230,
+      -6
+     ],
+     [
+      -120,
+      0
+     ],
+     [
+      120,
+      0
+     ],
+     [
+      230,
+      8
+     ]
+    ],
+    "sides": {
+     "l": {
+      "on": {
+       "curb": true,
+       "footway": true
+      },
+      "footway": {
+       "w": 2.5
+      }
+     },
+     "r": {
+      "on": {
+       "curb": true,
+       "footway": true
+      },
+      "footway": {
+       "w": 2.5
+      }
+     }
+    },
+    "lines": {
+     "centre": "dashed",
+     "edges": true
+    }
+   },
+   {
+    "id": "r2",
+    "lf": 1,
+    "lb": 1,
+    "cls": 10,
+    "hw": 3.2,
+    "swl": 0,
+    "swr": 0,
+    "noWalkL": true,
+    "noWalkR": true,
+    "pts": [
+     [
+      4,
+      -230
+     ],
+     [
+      0,
+      -120
+     ],
+     [
+      0,
+      120
+     ],
+     [
+      -6,
+      230
+     ]
+    ],
+    "sides": {
+     "l": {
+      "on": {
+       "curb": true,
+       "footway": true
+      },
+      "footway": {
+       "w": 2.5
+      }
+     },
+     "r": {
+      "on": {
+       "curb": true,
+       "footway": true
+      },
+      "footway": {
+       "w": 2.5
+      }
+     }
+    },
+    "lines": {
+     "centre": "dashed",
+     "edges": true
+    }
+   }
+  ]
+ },
+ "assets": [
+  {
+   "id": "lamp-1",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": -90,
+   "y": 11,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-2",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": -90,
+   "y": -11,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-3",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": 9,
+   "y": -90,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-4",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": -9,
+   "y": -90,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-5",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": -65,
+   "y": 11,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-6",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": -65,
+   "y": -11,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-7",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": 9,
+   "y": -65,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-8",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": -9,
+   "y": -65,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-9",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": -40,
+   "y": 11,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-10",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": -40,
+   "y": -11,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-11",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": 9,
+   "y": -40,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-12",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": -9,
+   "y": -40,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-13",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": 40,
+   "y": 11,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-14",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": 40,
+   "y": -11,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-15",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": 9,
+   "y": 40,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-16",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": -9,
+   "y": 40,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-17",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": 65,
+   "y": 11,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-18",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": 65,
+   "y": -11,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-19",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": 9,
+   "y": 65,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-20",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": -9,
+   "y": 65,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-21",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": 90,
+   "y": 11,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-22",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": 90,
+   "y": -11,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-23",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": 9,
+   "y": 90,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "lamp-24",
+   "name": "Lamp",
+   "asset": "proc/lamp",
+   "x": -9,
+   "y": 90,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "shed-1",
+   "name": "Shop",
+   "asset": "proc/shed",
+   "x": 26,
+   "y": 24,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    2,
+    2,
+    2
+   ]
+  },
+  {
+   "id": "shed-2",
+   "name": "Shop",
+   "asset": "proc/shed",
+   "x": 50,
+   "y": 26,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    2,
+    2,
+    2
+   ]
+  },
+  {
+   "id": "shed-3",
+   "name": "Shop",
+   "asset": "proc/shed",
+   "x": -27,
+   "y": 25,
+   "dz": 0,
+   "turn": 90,
+   "scale": [
+    2,
+    2,
+    2
+   ]
+  },
+  {
+   "id": "shed-4",
+   "name": "Shop",
+   "asset": "proc/shed",
+   "x": -52,
+   "y": 27,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    2,
+    2,
+    2
+   ]
+  },
+  {
+   "id": "shed-5",
+   "name": "Shop",
+   "asset": "proc/shed",
+   "x": 28,
+   "y": -26,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    2,
+    2,
+    2
+   ]
+  },
+  {
+   "id": "shed-6",
+   "name": "Shop",
+   "asset": "proc/shed",
+   "x": -30,
+   "y": -27,
+   "dz": 0,
+   "turn": 90,
+   "scale": [
+    2,
+    2,
+    2
+   ]
+  },
+  {
+   "id": "shed-7",
+   "name": "Shop",
+   "asset": "proc/shed",
+   "x": -56,
+   "y": -25,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    2,
+    2,
+    2
+   ]
+  },
+  {
+   "id": "shed-8",
+   "name": "Shop",
+   "asset": "proc/shed",
+   "x": 54,
+   "y": -28,
+   "dz": 0,
+   "turn": 90,
+   "scale": [
+    2,
+    2,
+    2
+   ]
+  },
+  {
+   "id": "bench-1",
+   "name": "Bench",
+   "asset": "proc/bench",
+   "x": 20,
+   "y": 12.5,
+   "dz": 0,
+   "turn": 180,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "bench-2",
+   "name": "Bench",
+   "asset": "proc/bench",
+   "x": -22,
+   "y": -12.5,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "signpost-1",
+   "name": "Signpost",
+   "asset": "proc/signpost",
+   "x": 11,
+   "y": 12,
+   "dz": 0,
+   "turn": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  }
+ ],
+ "lights": {
+  "version": 1,
+  "lights": [
+   {
+    "id": "l1",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     -90,
+     11,
+     3.3
+    ],
+    "shadow": false
+   },
+   {
+    "id": "l2",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     -90,
+     -11,
+     3.3
+    ],
+    "shadow": false
+   },
+   {
+    "id": "l3",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     9,
+     -90,
+     3.3
+    ],
+    "shadow": false
+   },
+   {
+    "id": "l4",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     -9,
+     -90,
+     3.3
+    ],
+    "shadow": false
+   },
+   {
+    "id": "l5",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     -65,
+     11,
+     3.3
+    ],
+    "shadow": false
+   },
+   {
+    "id": "l6",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     -65,
+     -11,
+     3.3
+    ],
+    "shadow": false
+   },
+   {
+    "id": "l7",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     9,
+     -65,
+     3.3
+    ],
+    "shadow": false
+   },
+   {
+    "id": "l8",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     -9,
+     -65,
+     3.3
+    ],
+    "shadow": false
+   },
+   {
+    "id": "l9",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     -40,
+     11,
+     3.3
+    ],
+    "shadow": false
+   },
+   {
+    "id": "l10",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     -40,
+     -11,
+     3.3
+    ],
+    "shadow": false
+   },
+   {
+    "id": "l11",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     9,
+     -40,
+     3.3
+    ],
+    "shadow": false
+   },
+   {
+    "id": "l12",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     -9,
+     -40,
+     3.3
+    ],
+    "shadow": false
+   },
+   {
+    "id": "l13",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     40,
+     11,
+     3.3
+    ],
+    "shadow": false
+   },
+   {
+    "id": "l14",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     40,
+     -11,
+     3.3
+    ],
+    "shadow": false
+   },
+   {
+    "id": "l15",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     9,
+     40,
+     3.3
+    ],
+    "shadow": false
+   },
+   {
+    "id": "l16",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     -9,
+     40,
+     3.3
+    ],
+    "shadow": false
+   },
+   {
+    "id": "l17",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     65,
+     11,
+     3.3
+    ],
+    "shadow": false
+   },
+   {
+    "id": "l18",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     65,
+     -11,
+     3.3
+    ],
+    "shadow": false
+   },
+   {
+    "id": "l19",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     9,
+     65,
+     3.3
+    ],
+    "shadow": false
+   },
+   {
+    "id": "l20",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     -9,
+     65,
+     3.3
+    ],
+    "shadow": false
+   },
+   {
+    "id": "l21",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     90,
+     11,
+     3.3
+    ],
+    "shadow": false
+   },
+   {
+    "id": "l22",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     90,
+     -11,
+     3.3
+    ],
+    "shadow": false
+   },
+   {
+    "id": "l23",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     9,
+     90,
+     3.3
+    ],
+    "shadow": false
+   },
+   {
+    "id": "l24",
+    "kind": "street",
+    "name": "Street light",
+    "at_m": [
+     -9,
+     90,
+     3.3
+    ],
+    "shadow": false
+   }
+  ],
+  "models": {}
+ },
+ "hooks": {
+  "game": {
+   "on": [
+    {
+     "file": "lamps.js",
+     "name": "lamps"
+    }
+   ]
+  }
+ }
+}

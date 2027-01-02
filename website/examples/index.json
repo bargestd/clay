@@ -1,0 +1,5 @@
+[
+  { "id": "collect", "title": "Collect", "about": "A whole small game: crates to find, a score, a clock, and an area that gives a hint. Three short scripts.", "look": "How scripts tell each other things. Open `collect.js`, then `rules.js`." },
+  { "id": "lakeside", "title": "Lakeside", "about": "A lake with trees round it, a road with cars, and a picnic in the evening sun. No scripts at all.", "look": "How far placing things and the packs take you. Pick the lake and change its colour, or move a point of its shore." },
+  { "id": "crossing", "title": "Crossing", "about": "Two roads that cross, with traffic, and street lamps that are on from five in the evening to six in the morning.", "look": "How a junction is made by letting two roads cross. Move one of their points, and the traffic follows." }
+]
