@@ -23,7 +23,7 @@ You do this once. Only do it if you got this file from somebody you trust.
 export const APPS = ['arm64', 'x64'].flatMap((arch) => [{ what: 'Electron', app: join(HERE, `out/Clay-darwin-${arch}/Clay.app`), small: '' }, { what: 'Tauri', app: join(HERE, 'tauri/target', arch === process.arch ? '' : { arm64: 'aarch64-apple-darwin', x64: 'x86_64-apple-darwin' }[arch], 'release/bundle/macos/Clay.app'), small: '-small' }]
   .map((a) => ({ ...a, arch, which: `mac-${arch}${a.small}`, dmg: join(OUT, `Clay-${VERSION}-mac-${arch}${a.small}.dmg`) })));
 if (process.argv[1] === import.meta.filename) {
-  mkdirSync(OUT, { recursive: true });
+  mkdirSync(OUT, { recursive: true }); const pub = readFileSync(join(HERE, '../../wasm/clay-host/src/update.pub'), 'utf8').trim();
   for (const { what, app, dmg, arch } of APPS) {
     if (!existsSync(app)) { console.log(`${what} for ${arch} is not packed: left out`); continue; }
     const tmp = mkdtempSync(join(tmpdir(), 'clay-dmg-')), to = join(tmp, 'Clay.app');
@@ -34,6 +34,7 @@ if (process.argv[1] === import.meta.filename) {
       if (n) sign(to);
       const v = execFileSync('plutil', ['-extract', 'CFBundleShortVersionString', 'raw', join(to, 'Contents/Info.plist')]).toString().trim();
       if (v !== VERSION) { console.log(`${what} for ${arch} was packed as ${v}, and this is ${VERSION}: left out. Pack it again`); continue; }
+      if (!readFileSync(join(to, 'Contents/Resources/clay/clay-host')).includes(pub)) throw new Error(`${what} for ${arch} does not know the key updates are signed with: it could never be brought up to date. Pack it again`);
       execFileSync('codesign', ['--verify', '--deep', '--strict', to], { stdio: 'inherit' });
       symlinkSync('/Applications', join(tmp, 'Applications')); writeFileSync(join(tmp, 'Read me first.txt'), FIRST(arch));
       execFileSync('hdiutil', ['create', '-quiet', '-ov', '-volname', 'Clay', '-fs', 'APFS', '-format', 'ULFO', '-srcfolder', tmp, dmg], { stdio: 'inherit' });

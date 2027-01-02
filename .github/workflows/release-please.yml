@@ -2,7 +2,7 @@
 #   always                       `staging` is moved to where main is
 #   an ordinary change           Release Please brings its pull request, the next version, up to date, and the checks are run on it
 #   Release Please's own, merged the version's tag and release are made, and public at once
-# The installers are made and signed on a Mac and join the release after that. Until they are there the release before it stays GitHub's
+# The installers are then made, signed and sent into the release by a workflow of their own (installers.yml). Until they are there the release before it stays GitHub's
 # "latest", because that is the one every Clay asks for its updates.
 name: Release
 on:
@@ -61,6 +61,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ needs.release-please.outputs.tag }}
@@ -68,6 +69,7 @@ jobs:
     steps:
       # (Release Please makes a draft, since it cannot make a release that is not "latest")
       - run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Clay $VERSION" --draft=false --latest=false
+      - run: gh workflow run installers.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$TAG"
 
   # GitHub starts no checks on a pull request that an action made, and without them it could not be merged
   check-release:

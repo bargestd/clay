@@ -1,0 +1,291 @@
+{
+ "layers": [
+  "steel_paint",
+  "steel_rusty",
+  "galvanised",
+  "sheet_painted",
+  "rust",
+  "timber",
+  "wood_painted",
+  "plastic",
+  "fabric",
+  "rubber",
+  "concrete",
+  "steel",
+  "plywood",
+  "signs0",
+  "signs1",
+  "signs2",
+  "signs3",
+  "signs4",
+  "signs5",
+  "signs6",
+  "signs7",
+  "signs8",
+  "signs9",
+  "signs10"
+ ],
+ "size": 512,
+ "mean": [
+  [
+   133,
+   131,
+   131,
+   255,
+   39,
+   223
+  ],
+  [
+   120,
+   110,
+   104,
+   203,
+   114,
+   193
+  ],
+  [
+   153,
+   154,
+   157,
+   180,
+   103,
+   0
+  ],
+  [
+   127,
+   127,
+   127,
+   238,
+   101,
+   255
+  ],
+  [
+   153,
+   139,
+   130,
+   255,
+   126,
+   0
+  ],
+  [
+   89,
+   78,
+   69,
+   234,
+   216,
+   0
+  ],
+  [
+   124,
+   124,
+   124,
+   244,
+   109,
+   247
+  ],
+  [
+   127,
+   127,
+   127,
+   255,
+   92,
+   255
+  ],
+  [
+   126,
+   126,
+   126,
+   235,
+   185,
+   255
+  ],
+  [
+   41,
+   43,
+   49,
+   255,
+   150,
+   0
+  ],
+  [
+   184,
+   184,
+   184,
+   255,
+   131,
+   0
+  ],
+  [
+   124,
+   136,
+   147,
+   255,
+   104,
+   0
+  ],
+  [
+   115,
+   100,
+   88,
+   255,
+   151,
+   0
+  ],
+  [
+   205,
+   149,
+   112,
+   255,
+   150,
+   0
+  ],
+  [
+   59,
+   103,
+   107,
+   255,
+   150,
+   0
+  ],
+  [
+   131,
+   136,
+   131,
+   255,
+   150,
+   0
+  ],
+  [
+   208,
+   166,
+   130,
+   255,
+   150,
+   0
+  ],
+  [
+   125,
+   93,
+   60,
+   255,
+   150,
+   0
+  ],
+  [
+   121,
+   120,
+   165,
+   255,
+   150,
+   0
+  ],
+  [
+   207,
+   147,
+   105,
+   255,
+   150,
+   0
+  ],
+  [
+   88,
+   69,
+   35,
+   255,
+   150,
+   0
+  ],
+  [
+   129,
+   140,
+   162,
+   255,
+   150,
+   0
+  ],
+  [
+   138,
+   123,
+   91,
+   255,
+   150,
+   0
+  ],
+  [
+   124,
+   102,
+   89,
+   255,
+   150,
+   0
+  ]
+ ],
+ "tile": {
+  "steel_paint": 1.5,
+  "steel_rusty": 1.5,
+  "galvanised": 1.2,
+  "sheet_painted": 1.2,
+  "rust": 1.5,
+  "timber": 2.0,
+  "wood_painted": 1.5,
+  "plastic": 1.0,
+  "fabric": 0.6,
+  "rubber": 0.5,
+  "concrete": 2.0,
+  "steel": 1.0,
+  "plywood": 1.2
+ },
+ "paint": {
+  "steel_paint": "#f9302e",
+  "steel_rusty": "#30785c",
+  "sheet_painted": "#7ea9b6",
+  "wood_painted": "#273345",
+  "plastic": "#a3a6ab",
+  "fabric": "#5b5a5b"
+ },
+ "signs": [
+  "God is King Enterprise",
+  "Blessed Hands salon",
+  "Nyame Adom spare parts",
+  "Sweet Mother chop bar",
+  "MoCa mobile cash",
+  "Vulcanizer",
+  "Auntie Esi waakye",
+  "Chemical seller",
+  "Abeiku phone repairs",
+  "Fresh coconut",
+  "Volta Water",
+  "Akwaaba Bank",
+  "Labadi Paints",
+  "Sunrise FM",
+  "Gold Coast Malt",
+  "Kente Telecom",
+  "Christ Victory Chapel",
+  "St. Mary's Basic School",
+  "God's time is the best",
+  "Sea never dry",
+  "No king as God",
+  "Onyame nhyira"
+ ],
+ "source": {
+  "steel_paint": "ambientCG PaintedMetal004 (CC0)",
+  "steel_rusty": "ambientCG PaintedMetal006 (CC0)",
+  "galvanised": "ambientCG CorrugatedSteel005 (CC0)",
+  "sheet_painted": "ambientCG CorrugatedSteel007A (CC0)",
+  "rust": "ambientCG Metal041B (CC0)",
+  "timber": "ambientCG Planks023A (CC0)",
+  "wood_painted": "ambientCG PaintedWood007A (CC0)",
+  "plastic": "ambientCG Plastic010 (CC0)",
+  "fabric": "ambientCG Fabric030 (CC0)",
+  "rubber": "ambientCG Rubber004 (CC0)",
+  "concrete": "ambientCG Concrete034 (CC0)",
+  "steel": "ambientCG Metal032 (CC0)",
+  "plywood": "ambientCG Wood089 (CC0)",
+  "signs": "this project (open fonts: AlfaSlabOne-Regular.ttf, Anton-Regular.ttf, ArchivoBlack-Regular.ttf, Bangers-Regular.ttf, BebasNeue-Regular.ttf, CaveatBrush-Regular.ttf, Kalam-Bold.ttf, PermanentMarker-Regular.ttf; SIL OFL / Apache 2.0)"
+ },
+ "bytes": {
+  "albedo": 962487,
+  "normal": 505872,
+  "orm": 156768
+ }
+}

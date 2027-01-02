@@ -1,9 +1,9 @@
 // What every Clay out there looks at to know of a new version: a list of the installers with their sums, signed (wasm/clay-host update.rs).
-//   npm run release -- key                      once: the key the lists are signed with. Its secret half stays in ~/.clay-release and never
-//                                               goes into the repository: whoever has it can put any program on every Clay, and without it
+//   npm run release -- key                      once: the key the lists are signed with. Its secret half is in ~/.clay-release, and for GitHub's own
+//                                               run (.github/workflows/installers.yml) in CLAY_UPDATE_KEY; never in the repository: whoever has it can put any program on every Clay, and without it
 //                                               no Clay that is out can be brought up to date. Its public half goes into clay-host
 //   npm run release -- list [--notes="…"]       out/installers/latest.json and its signature, of the installers that are there
-//   npm run release -- publish [--notes="…"]    the list, and all of it put into the release that merging Release Please's pull request made
+//   npm run release -- publish [--notes="…"] [--all: only with every installer]    the list, and all of it put into the release that merging Release Please's pull request made
 //                                               (docs/releasing.md), which is then the one every Clay finds. From a clean copy at its tag only; the notes are the release's own
 import { execFileSync } from 'node:child_process';
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'node:crypto';
@@ -31,11 +31,12 @@ if (process.argv[1] === import.meta.filename) {
     mkdirSync(join(SECRET, '..'), { recursive: true, mode: 0o700 }); writeFileSync(SECRET, privateKey.export({ format: 'pem', type: 'pkcs8' }), { mode: 0o600, flag: 'wx' }); writeFileSync(PUBLIC, `${half(privateKey)}\n`);
     console.log(`The key is in ${SECRET}. Keep a copy somewhere safe, and show it to nobody.\nPack the apps again: they carry its public half.`);
   } else if (what === 'list' || what === 'publish') {
-    if (!existsSync(SECRET)) throw new Error('no key yet: npm run release -- key');
-    const key = createPrivateKey(readFileSync(SECRET)), files = APPS.filter((a) => existsSync(a.dmg));
+    const pem = process.env.CLAY_UPDATE_KEY || (existsSync(SECRET) && readFileSync(SECRET)); delete process.env.CLAY_UPDATE_KEY;
+    if (!pem) throw new Error('no key yet: npm run release -- key');
+    const key = createPrivateKey(pem), files = APPS.filter((a) => existsSync(a.dmg));
     if (half(key) !== readFileSync(PUBLIC, 'utf8').trim()) throw new Error('the key is not the one clay-host has the public half of');
     if (!files.length) throw new Error(`no installers of ${VERSION}: npm run dmg`);
-    for (const a of files) if (!readFileSync(join(a.app, 'Contents/Resources/clay/clay-host')).includes(half(key))) throw new Error(`${a.which} was packed before the key was made: it could never be brought up to date. Pack it again`);
+    if (more.includes('--all') && files.length < APPS.length) throw new Error(`not every installer is there: ${APPS.filter((a) => !files.includes(a)).map((a) => a.which).join(', ')}`);
     const v = `v${VERSION}`, gh = (...a) => execFileSync('gh', a, { stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
     const stands = () => { try { return JSON.parse(gh('release', 'view', v, '--repo', REPO, '--json', 'isDraft,assets,body')); } catch (e) { if (/release not found/.test(e.stderr)) return null; throw e; } };
     if (what === 'publish') {

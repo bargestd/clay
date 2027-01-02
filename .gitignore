@@ -9,7 +9,16 @@ wasm/**/target/
 pipeline/cache/
 pipeline/.venv/
 public/data/
-public/textures/
+public/textures/*
+# (but what the desktop apps carry of them, apps/desktop/carry.mjs, so that a clean copy can pack them)
+!public/textures/props.json
+!public/textures/props_albedo.ktx2
+!public/textures/props_normal.ktx2
+!public/textures/props_orm.ktx2
+!public/textures/roads_albedo.ktx2
+!public/textures/roads_albedo_etc1s.ktx2
+!public/textures/roads_normal.ktx2
+!public/textures/roads_orm.ktx2
 
 # tooling output
 __pycache__/
