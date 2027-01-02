@@ -9,6 +9,7 @@ import { custom, group, note, section, type Items } from '../ui/panel/items';
 import { ParamField } from '../ui/panel/paramField';
 import { useHuman, type HumanEditor } from './model';
 import { ALIGN_PAIRS, PLACE_TITLES, REF_PLACES, defaultPair, pairsFor, refs, useRefs, type AlignPair, type RefImage, type RefPlace, type RefXform } from './refImages';
+import { askName } from '../frame/Ask';
 import './refs.css';
 
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -74,7 +75,6 @@ export function RefImagesPanel({ editor }: { editor: HumanEditor }) {
 /** the list: thumbnail, name (double-click renames), place; show, lock, delete; drag a row to reorder (the top draws on top) */
 function RefList() {
   const { images, selected, thumbs, align } = useRefs(useShallow((x) => ({ images: x.images, selected: x.selected, thumbs: x.thumbs, align: x.align })));
-  const [naming, setNaming] = useState<string | null>(null);
   const [over, setOver] = useState<{ i: number; after: boolean } | null>(null);
   const dragged = useRef<string | null>(null);
   const dropOn = (e: ReactDragEvent, i: number) => {
@@ -96,19 +96,14 @@ function RefList() {
         const on = r.id === selected;
         return (
           <li key={r.id} className={`chm-ref-row${on ? ' on' : ''}${r.visible ? '' : ' off'}${over?.i === i ? (over.after ? ' drop-after' : ' drop-before') : ''}`}
-            draggable={naming !== r.id} onClick={(e) => { if (e.detail < 2) useRefs.setState({ selected: on ? null : r.id, align: align && align.id !== r.id ? null : align }); }}
+            draggable onClick={(e) => { if (e.detail < 2) useRefs.setState({ selected: on ? null : r.id, align: align && align.id !== r.id ? null : align }); }}
             onDragStart={(e) => { dragged.current = r.id; e.dataTransfer.setData(DRAG_TYPE, r.id); e.dataTransfer.effectAllowed = 'move'; }}
             onDragEnd={() => { dragged.current = null; setOver(null); }}
             onDragOver={(e) => dropOn(e, i)} onDrop={(e) => dropOn(e, i)}
             title={`${r.name}: ${r.w} × ${r.h} px · click to pick it (picked and unlocked, a drag on the view moves it, ⇧ scales, Alt turns) · drag the row to reorder`}>
             {thumbs[r.id] ? <img className="chm-ref-thumb" src={thumbs[r.id]} alt="" draggable={false} /> : <span className="chm-ref-thumb" />}
             <span className="chm-ref-text">
-              {naming === r.id
-                ? <input className="chm-ref-rename" defaultValue={r.name} autoFocus aria-label="Name" maxLength={60} onClick={(e) => e.stopPropagation()}
-                  onFocus={(e) => e.currentTarget.select()}
-                  onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setNaming(null); } }}
-                  onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v && v !== r.name) refs.update(r.id, { name: v }); setNaming(null); }} />
-                : <span className="chm-ref-name" onDoubleClick={(e) => { e.stopPropagation(); setNaming(r.id); if (!on) useRefs.setState({ selected: r.id }); }} title="Double-click to rename">{r.name}</span>}
+              <span className="chm-ref-name" onDoubleClick={(e) => { e.stopPropagation(); if (!on) useRefs.setState({ selected: r.id }); askName({ title: 'Rename', start: r.name, make: (to) => refs.update(r.id, { name: to.slice(0, 60) }) }); }} title="Double-click to rename">{r.name}</span>
               <span className="chm-ref-sub">{PLACE_TITLES[r.place]} · {r.depth === 'over' ? 'over the head' : 'behind'}{r.marks ? ' · aligned' : ''}</span>
             </span>
             <Tool title={r.visible ? 'Shown (click to hide)' : 'Hidden (click to show)'} on={!r.visible} onClick={() => refs.update(r.id, { visible: !r.visible })}>

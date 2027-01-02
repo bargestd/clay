@@ -143,8 +143,8 @@ pub(crate) fn game(o: &mut Out, at: &str, project: &Path, from: &Parts, start: O
     if world.get("assets").and_then(J::list).unwrap_or(&[]).iter().any(|a| a.get("asset").and_then(J::str).is_some_and(|a| !a.starts_with("imported/"))) {
         for f in KIT { o.copy(&root.join("public/textures").join(f), &format!("{at}textures/{f}"))?; }
     }
-    if let Ok(l) = fs::read_dir(project.join("scripts")) {
-        for n in l.flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| crate::routes::is_script(n)) {
+    {
+        for n in crate::folders::all(&project.join("scripts")).into_iter().filter(|n| !n.ends_with('/')) {
             // (of one that is built, as in Rust, what it was built to: what it was written as is nobody's to read)
             let n = match crate::native::kind(&n).map(|k| k.0) {
                 Some(b) if !project.join(format!("scripts/{b}.wasm")).is_file() => return Err((409, format!("the script {n} is not built: open it, put right what is wrong and save it"))),

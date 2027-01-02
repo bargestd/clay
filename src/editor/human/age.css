@@ -3,7 +3,7 @@
   /* the stages of a life: ripening, then fading */
   --chm-st-0: #ffd9b8; --chm-st-1: #ffbf85; --chm-st-2: #ffa15a; --chm-st-3: #ff8433; --chm-st-4: #f06808;
   --chm-st-5: #cf5a12; --chm-st-6: #a8552c; --chm-st-7: #86625a; --chm-st-8: #77706d;
-  --chm-age-glow: rgba(240, 104, 8, 0.6);
+  --chm-age-glow: color-mix(in srgb, var(--accent, #f06808) 60%, transparent);
   position: absolute; top: var(--chm-age-y, 10px); left: var(--chm-age-x, 50%); z-index: 6;
   width: 700px; height: 64px;
   transform: translateX(-50%) scale(var(--chm-age-s, 1)); transform-origin: 50% 0;

@@ -236,7 +236,21 @@ impl Host {
     fn city(&self, r: &Req) -> Said {
         let Some(parts) = r.raw.split('/').filter(|p| !p.is_empty()).skip(1).map(decode).collect::<Option<Vec<_>>>() else { return no(400, "URI malformed") };
         let at = self.game().join("public/edits");
-        match parts.split_first() { Some((w, rest)) if w == "scripts" && at.join("world.json").is_file() => self.code(r, &at, "scripts", rest), _ => no(404, "no such file") }
+        match parts.split_first() { Some((w, rest)) if w == "scripts" && at.join("world.json").is_file() => self.code(r, &at, "scripts", rest), Some((w, [])) if w == "git" && at.join("world.json").is_file() => self.git(r, &at), _ => no(404, "no such file") }
+    }
+    /** its history (git.rs): this machine's git, for this machine's owner */
+    fn git(&self, r: &Req, at: &Path) -> Said {
+        if r.far || !self.door.has_key(r) { return no(403, "only on the computer the project is on, by its owner"); }
+        if r.reads() {
+            let (f, id) = (r.q("diff"), r.q("commit"));
+            return if f.is_some() || id.is_some() { Ok(Res::new(200, crate::git::diff(at, f.as_deref(), id.as_deref())?).with("Content-Type", "text/plain; charset=utf-8").with("Cache-Control", "no-store")) } else { Ok(Res::json(200, crate::git::status(at)?).with("Cache-Control", "no-store")) };
+        }
+        if r.method != "POST" { return no(405, ""); }
+        let j = std::str::from_utf8(&r.body).map_err(|e| e.to_string()).and_then(json::parse).map_err(|e| (400, e))?;
+        // (what those in it have done is written first, and nobody saves meanwhile)
+        self.lives.flush();
+        let one = matches!(j.get("do").and_then(J::str), Some("fetch" | "push"));
+        Ok(Res::json(200, if one { crate::git::act(at, &j)? } else { alone(|| crate::git::act(at, &j))? }))
     }
     fn projects(&self, r: &Req) -> Said {
         let dir = &self.places.dir;
@@ -256,6 +270,7 @@ impl Host {
         };
         let (file, Some(at)) = (rest.join("/"), self.places.at(id)) else { return no(404, "no such file") };
         if let Some(what @ ("scripts" | "plugins")) = rest.first().map(String::as_str) { return if at.join("clay.project.json").is_file() { self.code(r, &at, what, &rest[1..]) } else { no(404, "no such project") }; }
+        if file == "git" { return if at.join("clay.project.json").is_file() { self.git(r, &at) } else { no(404, "no such project") }; }
         if rest.first().is_some_and(|f| f == "backups") { return self.backups(r, &at, &rest[1..]); }
         if r.method == "POST" && matches!(file.as_str(), "targets" | "packs" | "export") {
             if !at.join("clay.project.json").is_file() { return no(404, "no such project"); }
@@ -316,35 +331,45 @@ impl Host {
     fn code(&self, r: &Req, at: &Path, what: &str, rest: &[String]) -> Said {
         let (dir, scripts) = (at.join(what), what == "scripts");
         if rest.is_empty() {
+            if scripts && r.method == "POST" {
+                let j = std::str::from_utf8(&r.body).map_err(|e| e.to_string()).and_then(json::parse).map_err(|e| (400, e))?;
+                crate::folders::put(&dir, &j)?;
+                return Ok(Res::new(200, "ok"));
+            }
             if !r.reads() { return no(405, ""); }
-            let mut l: Vec<String> = fs::read_dir(&dir).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok())
-                .filter(|n| if scripts { is_script(n) } else { is_plugin(n) && dir.join(n).join("plugin.json").is_file() }).collect();
-            l.sort();
+            let l = if scripts { crate::folders::all(&dir) } else {
+                let mut l: Vec<String> = fs::read_dir(&dir).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| is_plugin(n) && dir.join(n).join("plugin.json").is_file()).collect();
+                l.sort(); l
+            };
             return Ok(Res::json(200, format!("[{}]", l.iter().map(|n| quote(n)).collect::<Vec<_>>().join(","))).with("Cache-Control", "no-store"));
         }
         // (opened in another program of this machine, or shown in its folder)
-        if let ([n, how @ ("open" | "folder")], true, "POST") = (&rest.iter().map(String::as_str).collect::<Vec<_>>()[..], scripts, r.method.as_str()) {
+        // (a script's name is its path: the folders it is in have no dot, so what is asked of it can only come after it)
+        let (asked, of) = match rest.split_last() { Some((a, b)) if scripts && !b.is_empty() && matches!(a.as_str(), "open" | "folder" | "build") => (a.as_str(), b.join("/")), _ => ("", String::new()) };
+        if let (how @ ("open" | "folder"), "POST") = (asked, r.method.as_str()) {
             if r.far || !self.door.has_key(r) { return no(403, "only on the computer the project is on, by its owner"); }
-            let Some(f) = is_script(n).then(|| below(at, &format!("scripts/{n}"))).flatten() else { return no(404, "no such file") };
-            crate::show::show(&f, *how == "folder", std::str::from_utf8(&r.body).unwrap_or(""))?;
+            let Some(f) = is_script(&of).then(|| below(at, &format!("scripts/{of}"))).flatten() else { return no(404, "no such file") };
+            crate::show::show(&f, how == "folder", std::str::from_utf8(&r.body).unwrap_or(""))?;
             return Ok(Res::new(200, "ok"));
         }
         // (built by this machine's Rust or Zig: its owner's to start)
-        if let ([n, b], true, "POST") = (rest, scripts, r.method.as_str()) {
-            if !is_script(n) || crate::native::kind(n).is_none() || b != "build" { return no(404, "no such file"); }
+        if (asked, r.method.as_str()) == ("build", "POST") {
+            if !is_script(&of) || crate::native::kind(&of).is_none() { return no(404, "no such file"); }
             if r.far || !self.door.has_key(r) { return no(403, "a script is built on the computer the project is on, by its owner"); }
-            return Ok(Res::json(200, self.native.build(&self.root, &self.kept, &dir, n)?));
+            return Ok(Res::json(200, self.native.build(&self.root, &self.kept, &dir, &of)?));
         }
         // (and what it was built to is only read)
-        if let ([n], true, true) = (rest, scripts, r.reads()) {
-            if n.strip_suffix(".wasm").is_some_and(is_id) { return match below(at, &format!("scripts/{n}")) { Some(f) => Ok(give(r, &f, "no-store")), None => no(404, "it is not built yet") }; }
+        let n = rest.join("/");
+        if scripts && r.reads() {
+            if n.strip_suffix(".wasm").is_some_and(crate::folders::path) { return match below(at, &format!("scripts/{n}")) { Some(f) => Ok(give(r, &f, "no-store")), None => no(404, "it is not built yet") }; }
         }
-        if rest.len() > if scripts { 1 } else { 2 } { return no(404, "no such file"); }
-        let good = match rest { [n] if scripts => is_script(n), [n] => n == "allowed.json", [p, f] => is_plugin(p) && (f == "plugin.json" || f == "main.js"), _ => false };
-        if !good { return no(400, if scripts { "a script's name is small letters, figures and dashes, and ends in .js, .rs, .zig or .cpp" } else { "a plugin is who.what/plugin.json and who.what/main.js, in small letters, figures and dashes" }); }
-        let name = rest.join("/");
+        if !scripts && rest.len() > 2 { return no(404, "no such file"); }
+        let good = match rest { _ if scripts => is_script(&n), [n] => n == "allowed.json", [p, f] => is_plugin(p) && (f == "plugin.json" || f == "main.js"), _ => false };
+        if !good { return no(400, if scripts { "a script's name, and its folders', is small letters, figures and dashes, and it ends in .js, .rs, .zig or .cpp" } else { "a plugin is who.what/plugin.json and who.what/main.js, in small letters, figures and dashes" }); }
+        let name = n;
         if r.reads() { return match below(at, &format!("{what}/{name}")) { Some(f) => Ok(give(r, &f, "no-store")), None => no(404, "no such file") }; }
         if r.body.len() > 1 << 20 { return no(413, "a script or a plugin is a megabyte at most"); }
+        if crate::folders::linked(&dir, &name) { return no(403, "that folder is a link to somewhere else"); }
         let (f, onto) = (dir.join(&name), r.head("x-onto").unwrap_or("?"));
         let done = match r.method.as_str() {
             "POST" if std::str::from_utf8(&r.body).is_err() => return no(400, "not text"),
@@ -423,7 +448,7 @@ fn is_world(j: &J) -> bool { j.get("v").is_some_and(|v| v.is(1.0)) && ["settings
 fn word(s: &str) -> bool { !s.is_empty() && s.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-') }
 pub fn is_id(s: &str) -> bool { word(s) && !s.starts_with('-') && s.len() <= 60 }
 fn is_model(s: &str) -> bool { s.rsplit_once('.').is_some_and(|(a, b)| word(a) && matches!(b, "glb" | "gltf")) }
-pub fn is_script(s: &str) -> bool { s.strip_suffix(".js").or(crate::native::kind(s).map(|k| k.0)).is_some_and(|n| is_id(n)) }
+pub fn is_script(s: &str) -> bool { s.strip_suffix(".js").or(crate::native::kind(s).map(|k| k.0)).is_some_and(crate::folders::path) }
 /** who.what */
 fn is_plugin(s: &str) -> bool { s.split_once('.').is_some_and(|(a, b)| [a, b].iter().all(|p| is_id(p) && p.len() <= 40)) }
 /** small letters and figures, everything else between them a dash */

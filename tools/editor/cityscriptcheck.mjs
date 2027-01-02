@@ -14,7 +14,7 @@ const until = async (f, ms = 10000) => { for (const t = Date.now(); Date.now() -
 const tmp = await mkdtemp(join(tmpdir(), 'clay-city-')); let host, browser;
 setTimeout(() => { console.log('FAIL it did not end in three minutes'); host?.kill(); process.exit(1); }, 180000).unref();
 try {
-  execFileSync('cp', ['-Rc', join(ROOT, 'public'), join(tmp, 'public')]); for (const f of ['index.html', 'package.json', 'node_modules', 'templates']) await symlink(join(ROOT, f), join(tmp, f)); await mkdir(join(tmp, 'projects')); await rm(join(tmp, 'public/edits/scripts'), { recursive: true, force: true });
+  execFileSync('cp', ['-Rc', join(ROOT, 'public'), join(tmp, 'public')]); for (const f of ['index.html', 'package.json', 'node_modules', 'templates', 'src', 'tools', 'tsconfig.json']) await symlink(join(ROOT, f), join(tmp, f)); await mkdir(join(tmp, 'projects')); await rm(join(tmp, 'public/edits/scripts'), { recursive: true, force: true });
   host = spawn(process.env.CLAY_HOST ?? join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${PAGE}`, `--root=${tmp}`, `--home=${join(tmp, 'home')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
   const base = await new Promise((ok, no) => { host.on('error', no); host.stdout.on('data', (d) => { const m = /http:\/\/localhost:\d+/.exec(d); if (m) ok(m[0]); }); });
   browser = await chromium.launch({ channel: 'chromium', headless: !('headed' in args), args: ['--use-angle=metal', '--enable-gpu', '--mute-audio'] });
@@ -30,10 +30,14 @@ try {
   const game = page.getByText('Game', { exact: true }).first(); await game.waitFor(); await game.click({ button: 'right' }); await page.locator('[role^=menuitem]').filter({ hasText: 'Add a script…' }).first().click();
   const made = page.locator('[role^=menuitem]').filter({ hasText: 'A new script for the game' }).first(); await made.waitFor(); await shot('menu'); await made.click();
   const at = (f) => readFile(join(tmp, 'public/edits/scripts', f), 'utf8').catch(() => ''); check(await until(async () => /onGame/.test(await at('rules.js'))), 'a script made in the city, in public/edits/scripts');
-  await page.locator('.sc-one .cm-content').waitFor(); await shot('window'); check(await page.locator('.gx-graph, .sc-one .ctv-tab').filter({ hasText: 'rules' }).count() > 0, 'open to be written');
+  await page.locator('.sc-one .cm-content').waitFor(); await shot('window'); check(await page.locator('.fd-row, .sc-one .ctv-tab').filter({ hasText: 'rules' }).count() > 0, 'open to be written');
   const text = "import { onGame } from 'clay/script';\nexport const rules = onGame({ start() { this.world.say('Akwaaba'); this.on('night:started', () => this.world.say('Dark now')); globalThis.__ran = (globalThis.__ran ?? 0) + 1; const t = this.world.find('Yard gate')[0]; globalThis.__seen = [this.world.find().length, this.world.lights().length]; }, update() { globalThis.__ticks = (globalThis.__ticks ?? 0) + 1; }, stop() { globalThis.__ended = true; } });\n";
   await page.locator('.sc-one .cm-content').fill(text); await page.keyboard.press('ControlOrMeta+s'); check(await until(async () => await at('rules.js') === text), 'written and saved');
   await page.locator('.fr-doc').first().click(); await page.getByText('Scripts on the whole game').first().waitFor(); await shot('game');
+  // one of the game's graphs as a script: the graphs are only read here
+  await page.locator('.fr-docs .fr-ib').first().click(); await page.getByText('Graphs', { exact: true }).last().click(); await page.getByRole('button', { name: 'Every graph' }).click(); await page.locator('.gx-graph').filter({ hasText: 'Road rage' }).first().click(); await wait(400); await shot('graph');
+  await page.getByRole('button', { name: 'Make a script of it' }).click(); check(await until(async () => /this\.on\('person:missed', /.test(await at('road-rage.js'))), "the game's graph Road rage as a script"); await page.locator('.sc-one .ctv-tab').filter({ hasText: 'road-rage' }).waitFor(); await wait(400); await shot('graph-script');
+  await page.getByRole('button', { name: 'As a graph' }).click(); check(await until(async () => await page.locator('.sg').count() > 20), `and that as a graph again: ${await page.locator('.sg').count()} nodes`); await wait(400); await shot('graph-again'); await rm(join(tmp, 'public/edits/scripts/road-rage.js')); await page.locator('.fr-doc').first().click();
   // and one on something that was placed
   const first = await run(() => Object.values(window.__accra.editor.store.getState().entities).find((e) => e.kind === 'asset' && e.data.assetId)?.id); await run((id) => window.__accra.editor.store.getState().select([id]), first);
   check(await until(async () => await page.getByText(/^Scripts on every /).count() > 0), 'a thing the city has takes scripts too'); await shot('thing');

@@ -1,0 +1,28 @@
+/* the Git tab and what it shows in the code's place (Git.tsx) */
+.gt { height: 100%; overflow: auto; box-sizing: border-box; padding: 6px 8px 24px; font-size: 12.5px; color: #c9c9c9; }
+.gt-none { margin: 0; padding: 10px 12px; color: #9a9a9a; font-size: 12.5px; line-height: 1.5; } .gt-none p { margin: 0 0 10px; } .clay .gt-none > button { margin-left: 0; }
+.gt-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.clay .gt-br { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: #e6e6e6; font: inherit; cursor: pointer; } .clay .gt-br:hover { background: #2b2b2d; }
+.gt-br span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clay .gt-top .fr-bt { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 9px; font-size: 12px; }
+.gt-say { display: flex; flex-direction: column; gap: 6px; }
+.clay .gt-say textarea { width: 100%; min-height: 48px; box-sizing: border-box; resize: vertical; padding: 8px 10px; border: 0; border-radius: 7px; outline: 0; background: #2b2b2d; color: #f2f2f2; font: inherit; line-height: 1.4; } .clay .gt-say textarea:focus { box-shadow: inset 0 0 0 1px var(--accent); }
+.clay .gt-say .fr-go { width: 100%; margin: 0; justify-content: center; }
+.gt-in { margin: 6px 2px; color: #8a8a8a; font-size: 11.5px; line-height: 1.45; }
+.gt-bad { margin: 8px 2px; color: #ffb4ad; font-size: 12px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.gt h4 { display: flex; align-items: center; gap: 8px; margin: 14px 0 4px; padding: 0 4px; color: #9a9a9a; font-size: 11.5px; font-weight: 500; } .gt h4 label { display: inline-flex; align-items: center; gap: 8px; } .gt h4 small { margin-left: auto; font-size: 11px; font-weight: 400; }
+.clay .gt input[type='checkbox'] { flex: none; width: 13px; height: 13px; margin: 0; accent-color: var(--accent); }
+.gt-row { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 6px 0 4px; border-radius: 5px; } .gt-row:hover { background: rgba(255, 255, 255, .04); } .gt-row.on, .clay .gt-was.on { background: #2b2b2d; }
+.clay .gt-row button { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.gt-row svg { flex: none; } .gt-row span { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gt-row small { flex: 1 1 0; min-width: 0; overflow: hidden; color: #7d7d7d; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.gt-row > i { flex: none; width: 10px; font-size: 11px; font-style: normal; text-align: center; color: #e0c07a; } .gt-row.new > i { color: #8cc98f; } .gt-row:is(.gone, .clash) > i { color: #ff9c92; } .gt-row.gone span { text-decoration: line-through; opacity: .7; }
+.clay .gt-was { display: flex; align-items: center; gap: 8px; width: 100%; height: 24px; padding: 0 6px 0 4px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; } .clay .gt-was:hover { background: rgba(255, 255, 255, .04); }
+.gt-was span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .gt-was small { flex: none; color: #7d7d7d; font-size: 11px; } .gt-was i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+/* what changed */
+.gt-diff { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #161616; }
+.gt-diff > header { flex: none; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px 0 14px; border-bottom: 1px solid #2b2b2b; font-size: 12.5px; } .clay .gt-diff > header .fr-bt { height: 24px; padding: 0 9px; font-size: 12px; } .gt-diff > header b { overflow: hidden; color: #f2f2f2; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; } .gt-diff > header small { flex: 1; min-width: 0; overflow: hidden; color: #8a8a8a; text-overflow: ellipsis; white-space: nowrap; }
+.gt-lines { flex: 1; min-height: 0; overflow: auto; padding: 6px 0 24px; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #c9c9c9; }
+.gt-lines > div { display: flex; min-width: max-content; } .gt-lines i { position: sticky; left: 0; flex: 0 0 40px; padding-right: 8px; box-sizing: border-box; color: #6a6a6a; font-style: normal; text-align: right; user-select: none; } .gt-lines code { padding: 0 16px 0 8px; font: inherit; white-space: pre; user-select: text; }
+.gt-lines .add { background: rgba(80, 180, 100, .15); } .gt-lines .del { background: rgba(230, 90, 80, .15); } .gt-lines .part { margin: 8px 0 4px; padding: 0 16px 0 88px; color: #7d8aa0; }
+.gt-lines h5 { position: sticky; top: -6px; z-index: 1; display: flex; align-items: center; gap: 8px; margin: 10px 0 0; padding: 7px 14px; background: #1f1f20; color: #e6e6e6; font: 500 12px/1.3 Inter, system-ui, sans-serif; } .gt-lines .gt-in { padding: 0 14px; font-family: Inter, system-ui, sans-serif; }

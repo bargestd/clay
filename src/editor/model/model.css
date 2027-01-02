@@ -9,7 +9,7 @@
 .mdl-options .car-btn { white-space: nowrap; }
 .mdl-options .veh-num { width: 64px; }
 
-.mdl-brush { fill: rgba(255, 138, 42, .08); stroke: #ff8a2a; stroke-width: 1.5; }
+.mdl-brush { fill: color-mix(in srgb, var(--accent) 8%, transparent); stroke: var(--accent-text); stroke-width: 1.5; }
 .mdl-win .veh-help-scrim { z-index: 30; }
 
 .mdl-win .veh-count b { font-weight: 500; }
@@ -144,7 +144,7 @@
 .mdl-rm-share b { font-weight: 500; color: var(--text); }
 .mdl-rm-run { padding: 8px 12px; flex-wrap: wrap; }
 .mdl-rm-run p { flex-basis: 100%; margin: 4px 0 0; font-size: 11.5px; }
-.mdl-rm-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.mdl-rm-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-on); }
 .car-btn.mdl-stale { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
 .mdl-rm-maps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
 .mdl-rm-map { margin: 0; }

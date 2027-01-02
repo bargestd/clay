@@ -21,6 +21,7 @@ import { InspectBar } from './inspect';
 import { installWhiteBox } from './whitebox';
 import { useTools } from './tools';
 import { snapshot } from './actions';
+import { startAccent } from './frame/accent';
 import { startMotion } from './frame/motion';
 import { roadIndex } from './roadEdit';
 import { readResume, writeLeft, writeResume } from '../core/resume';
@@ -41,6 +42,7 @@ export function boot(host: EditorHost, api: Api, on: EditorGame, editing = false
   installDevPerformanceBufferTrim();
   installWhiteBox();
   startMotion();
+  startAccent();
   startEngineUi();
   host.setFrameHook((dt) => {
     perfStats.renders++;

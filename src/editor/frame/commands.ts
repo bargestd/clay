@@ -39,7 +39,7 @@ const RUN: Record<string, () => void> = {
   duplicate: () => { const s = useEditor.getState(); if (s.selectedIds.length) s.duplicateEntities(s.selectedIds); },
   delete: () => { const s = useEditor.getState(); if (s.selectedIds.length) s.removeEntities(s.selectedIds); },
   find: () => { if (useOpenNow.getState().modal === 'find') useOpenNow.setState({ modal: null }); else openModal('find'); },
-  list: () => toggleList(frontDoc()?.kit?.useDock),
+  list: () => toggleList(frontDoc()?.kit?.useDock, frontDoc()?.kit?.home),
   settings: () => openModal('settings'),
   assets: () => { bringFront(CITY); openWide('assets'); },
   sounds: () => { bringFront(CITY); openWide('sound'); },

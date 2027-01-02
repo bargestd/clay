@@ -1,4 +1,5 @@
-// The dock: the panels on the right, one over the other, and the rail of their tabs on the outer edge; and the list's
+// The dock: the panels on the right, one over the other, and the rail of their tabs on the outer edge, and the same on the left where
+// a window asks for both (`rails`); and the list's
 // own pane on the left (Kobina, 26 Dec 2026). A click on a tab shows or minimises it; a drag moves it along the rail, to
 // another group or a new one, or out into a window; the line between two panels sizes them, a double-click evens them.
 import { useContext, useRef, type CSSProperties, type ReactNode, type PointerEvent as RPointerEvent } from 'react';
@@ -7,7 +8,7 @@ import { DockResizer } from '@sculptor/ui/DockResizer';
 import { DOCK_SIDES, useDockLayout } from '@sculptor/state/dockLayout';
 import { DockMenuButton, KitCtx, cityKit, PopOutButton, SlotHost, dockHeadMenu, menuAt, dockSections, openDockMenu, popOutTab, tabInfo, type DockKit } from '../ui/dockFloat';
 import { tipAttrs } from '../ui/ToolTip';
-import { MAX_GROUPS, type Group } from './dock';
+import { MAX_GROUPS, newOn, onSide, type Group, type Side } from './dock';
 import { carryTab, type Drop } from './dockDrag';
 import { setFrame, useFrame, useOpenNow } from './prefs';
 import { keyOf, shown } from './keys';
@@ -24,9 +25,11 @@ function Panel({ g, id }: { g: Group; id: string }) {
         onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('button')) carryTab(e, id, t.title, land(id, kit)); }}
         title="Double-click to minimise; drag to another group, or out into a window; right-click for its menu">
         <Icon name={t.icon} size={14} />
-        <h2 className="dock-group-title">{t.title}</h2>
+        <h2 className="dock-group-title">{t.title}{!!t.count && <small>{t.count}</small>}</h2>
         <span className="dock-group-actions">
-          <PopOutButton id={id} title={t.title} />
+          {t.acts}
+          {/* (with buttons of its own, this one is in the menu beside it) */}
+          {!t.acts && <PopOutButton id={id} title={t.title} />}
           <button type="button" className="dock-group-action" title={`Minimise ${t.title}`} aria-label={`Minimise ${t.title}`} onClick={() => shut(g.id)}><Icon name="g:min" size={14} /></button>
           <DockMenuButton id={id} group={g.id} title={t.title} />
         </span>
@@ -60,25 +63,25 @@ function Split({ a, b }: { a: Group; b: Group }) {
   return <div ref={ref} className="fr-spl" role="separator" aria-orientation="horizontal" onPointerDown={drag} onDoubleClick={() => dock.getState().shares({ [a.id]: 1, [b.id]: 1 })} title="Drag to size; double-click for equal heights" />;
 }
 
-export function DockPanels() {
-  const kit = useContext(KitCtx), groups = kit.useDock((s) => s.groups), wins = kit.useFloat((s) => s.wins);
-  const width = useDockLayout((s) => s.widths.right), setWidth = useDockLayout((s) => s.setWidth), reset = useDockLayout((s) => s.resetWidth);
+export function DockPanels({ side = 'right' }: { side?: Side }) {
+  const kit = useContext(KitCtx), groups = onSide(kit.useDock((s) => s.groups), side), wins = kit.useFloat((s) => s.wins);
+  const width = useDockLayout((s) => s.widths[side]), setWidth = useDockLayout((s) => s.setWidth), reset = useDockLayout((s) => s.resetWidth);
   const open = groups.filter((g) => g.active && !wins[g.active]);
   if (!open.length) return null;
   return (
-    <aside className="right-dock">
-      <DockResizer side={DOCK_SIDES.RIGHT} width={width} onCommit={setWidth} onReset={reset} />
+    <aside className={side === 'left' ? 'left-dock fr-ld' : 'right-dock'}>
+      <DockResizer side={side === 'left' ? DOCK_SIDES.LEFT : DOCK_SIDES.RIGHT} width={width} onCommit={setWidth} onReset={reset} />
       {open.map((g, i) => [i > 0 && <Split key={`s${g.id}`} a={open[i - 1]} b={g} />, <Panel key={g.id} g={g} id={g.active!} />])}
     </aside>
   );
 }
 
-export function DockRail() {
-  const kit = useContext(KitCtx), groups = kit.useDock((s) => s.groups), wins = kit.useFloat((s) => s.wins);
+export function DockRail({ side = 'right' }: { side?: Side }) {
+  const kit = useContext(KitCtx), groups = onSide(kit.useDock((s) => s.groups), side), wins = kit.useFloat((s) => s.wins);
   // (one along the bottom is not on the rail, as one in a window is not)
   const low = useOpenNow((s) => (kit === cityKit ? s.low : null));
   return (
-    <nav className="fr-rail" aria-label="Dock tabs" onContextMenu={(e) => { if (!(e.target as HTMLElement).closest('button')) { e.preventDefault(); menuAt([dockSections(kit)], { x: e.clientX, y: e.clientY }); } }}>
+    <nav className={`fr-rail ${side === 'left' ? 'left' : ''}`} aria-label={kit.rails === 'both' ? `Dock tabs on the ${side}` : 'Dock tabs'} onContextMenu={(e) => { if (!(e.target as HTMLElement).closest('button')) { e.preventDefault(); menuAt([dockSections(kit)], { x: e.clientX, y: e.clientY }); } }}>
       {groups.map((g) => {
         const tabs = g.tabs.filter((t) => !wins[t] && t !== low);
         return (
@@ -87,7 +90,7 @@ export function DockRail() {
               const t = tabInfo(id, kit), on = g.active === id;
               return (
                 <button key={id} type="button" className={`fr-tl ${on ? 'on' : ''}`} data-dock-tab={id} aria-pressed={on}
-                  {...tipAttrs({ name: t.title, side: 'left' })}
+                  {...tipAttrs({ name: t.title, side: side === 'left' ? 'right' : 'left' })}
                   onPointerDown={(e) => carryTab(e, id, t.title, land(id, kit), () => kit.useDock.getState().toggle(id))}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); kit.useDock.getState().toggle(id); } }}
                   onContextMenu={(e) => { e.preventDefault(); openDockMenu(id, { x: e.clientX, y: e.clientY }, g.id, kit); }}>
@@ -98,7 +101,7 @@ export function DockRail() {
           </div>
         );
       })}
-      {groups.length < MAX_GROUPS && <div className="fr-cl plus" data-dock-group="new" aria-hidden="true"><Icon name="plus" size={14} /></div>}
+      {groups.length < MAX_GROUPS && <div className="fr-cl plus" data-dock-group={newOn(side)} aria-hidden="true"><Icon name="plus" size={14} /></div>}
     </nav>
   );
 }

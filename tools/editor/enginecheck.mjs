@@ -26,7 +26,7 @@ try {
   await step('tables', async () => {
     await open('Tables');
     await page.getByLabel('A new table').click();
-    await page.locator('.en-doc .gx-new input, .en-doc form input, .en-doc .gx-pane input').first().fill('check.prices'); await page.keyboard.press('Enter');
+    await page.getByRole('dialog').getByLabel('Its name').fill('check.prices'); await page.keyboard.press('Enter');
     await page.waitForSelector('.en-sheet table');
     const c = page.locator('.en-sheet input[data-r="0"][data-c="value"]');
     await c.fill('12.5'); check(await c.inputValue() === '12.5', 'a number typed in a cell');

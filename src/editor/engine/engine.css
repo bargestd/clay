@@ -70,7 +70,7 @@
 .clay .en-fx > :is(input, textarea):is(:hover, :focus), .clay .en-num > input:is(:hover, :focus), .clay .en-area textarea:is(:hover, :focus) { background: var(--fr-f2); }
 .clay .en-fx.bad > :is(input, textarea) { box-shadow: inset 0 0 0 1px #ff6b6b; }
 .en-fx-add { position: absolute; right: 2px; top: 2px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 5px; color: var(--fr-t3); } .en-fx-add:hover { background: var(--fr-f2); color: #fff; }
-.clay .en-fx-add select { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; padding: 0; opacity: 0; cursor: pointer; } .en-fx-add:focus-within { outline: 2px solid #ffb27d; }
+.clay .en-fx-add select { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; padding: 0; opacity: 0; cursor: pointer; } .en-fx-add:focus-within { outline: 2px solid var(--accent-soft); }
 .en-fx-of { flex: 1; min-width: 0; } .en-wrong { display: block; padding: 2px 0 4px; color: #ff8d8d; font-size: 11px; line-height: 1.4; text-align: right; }
 .en-num { position: relative; flex: 0 0 64px; display: flex; } .en-num > i { position: absolute; right: 8px; top: 5px; font-style: normal; color: var(--fr-t3); font-size: 11px; pointer-events: none; }
 .en-kept { display: flex; gap: 2px; } .en-kept > div { flex: 1; min-width: 0; } .clay .en-kept > .fr-ib { flex: none; width: 20px; height: 26px; margin: 1px -6px 0 0; }

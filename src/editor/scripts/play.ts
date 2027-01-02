@@ -6,7 +6,7 @@ import { create } from 'zustand';
 import { useEditor } from '@sculptor/state/store';
 import { fault } from '../../core/faults';
 import type { AssetPlace } from '../../data/worldEdits';
-import { buildScript, dropScript, forgetScript, isBuilt, listScripts, Newer, placeOf, readScript, wasmOf, writeScript } from '../../script/files';
+import { buildScript, dropScript, forgetScript, isBuilt, listAll, Newer, placeOf, readScript, wasmOf, writeScript } from '../../script/files';
 import { heardIn, playerIn } from '../../script/city';
 import { stageOn } from '../../script/stage';
 import { getParam } from '../../game/params';
@@ -24,28 +24,28 @@ import { ready, Watched } from './watched';
 interface Text { text: string; saved: string; v: string; newer?: boolean }
 export interface Bad { file: string; on: string; text: string; line?: number; /** the compiler's advice: it runs */ soft?: boolean }
 export interface Said { file: string; line: number; text: string; kind: 'log' | 'warn' | 'error'; times: number }
-export const useScripts = create<{ /** what scripts wrote with console.log since Play, the last 300 */ said: Said[]; /** goes up when the console is cleared */ cleared: number; /** the script that is being built (Rust, Zig, C++) */ building: string; /** a line to show */ to: { path: string; line: number } | null;  files: string[]; read: boolean; texts: Record<string, Text>; bad: Bad[]; playing: boolean; running: number; open: boolean; file: string; block: string; busy: boolean; note: string; /** goes up when a script's text did */ n: number }>(() =>
-  ({ said: [], cleared: 0, building: '', to: null, files: [], read: false, texts: {}, bad: [], playing: false, running: 0, open: false, file: '', block: '', busy: false, note: '', n: 0 }));
+export const useScripts = create<{ /** what scripts wrote with console.log since Play, the last 300 */ said: Said[]; /** goes up when the console is cleared */ cleared: number; /** the script that is being built (Rust, Zig, C++) */ building: string; /** a line to show */ to: { path: string; line: number } | null;  /** goes up as one is opened */ opened: number; files: string[]; /** those they can be in */ folders: string[]; read: boolean; texts: Record<string, Text>; bad: Bad[]; playing: boolean; running: number; open: boolean; file: string; block: string; busy: boolean; note: string; /** goes up when a script's text did */ n: number }>(() =>
+  ({ said: [], cleared: 0, building: '', to: null, opened: 0, files: [], folders: [], read: false, texts: {}, bad: [], playing: false, running: 0, open: false, file: '', block: '', busy: false, note: '', n: 0 }));
 const get = useScripts.getState, set = useScripts.setState, say = (t: string): void => set({ note: t }), told = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 export const dirtyScripts = (): boolean => Object.values(get().texts).some((t) => t.text !== t.saved);
 addEventListener('beforeunload', (e) => { if (dirtyScripts()) e.preventDefault(); });
 
 export async function refresh(): Promise<void> {
-  try { const files = await listScripts(); set({ files, read: true }); broughtBack(files); set({ file: inHand() }); } catch (e) { say(told(e)); }
+  try { const { files, folders } = await listAll(); set({ files, folders, read: true }); broughtBack(files); set({ file: inHand() }); } catch (e) { say(told(e)); }
 }
 export const listScriptsOnce = async (): Promise<void> => { if (!get().read) await refresh(); };
 export async function openFile(file: string): Promise<void> {
-  show(file); set({ file, note: '' });
+  show(file); set((s) => ({ file, note: '', opened: s.opened + 1 }));
   if (file && !get().texts[file]) await reread(file);
 }
-async function reread(file: string): Promise<void> {
+export async function reread(file: string): Promise<void> {
   try { const { text, v } = await readScript(file); set((s) => ({ texts: { ...s.texts, [file]: { text, saved: text, v } } })); } catch (e) { say(told(e)); }
 }
 export const type = (file: string, text: string): void => set((s) => ({ texts: { ...s.texts, [file]: { ...s.texts[file], text } } }));
 /** every script is held, not only the one shown: a name is found, and changed, in all of them */
 export const readAll = async (): Promise<void> => { await Promise.all(get().files.filter((f) => !get().texts[f]).map(reread)); };
 /** a script is another than it was: whatever runs it takes the new one */
-function fresh(file: string, clean = true): void {
+export function fresh(file: string, clean = true): void {
   // (and those that take it in)
   const all = changedWith(file); for (const f of all) forgetScript(f);
   set((s) => ({ n: s.n + 1, bad: clean ? s.bad.filter((b) => !all.includes(b.file)) : s.bad }));
@@ -77,9 +77,12 @@ async function build(file: string): Promise<void> {
   } catch (e) { say(told(e)); }
   set((s) => (s.building === file ? { building: '' } : {}));
 }
-export async function save(file = get().file): Promise<void> {
+/** one after another: a save asked for while one is being made is made after it, with what is written by then */
+let saving: Promise<void> = Promise.resolve();
+export const save = (file = get().file): Promise<void> => (saving = saving.then(() => saveNow(file)));
+async function saveNow(file: string): Promise<void> {
   const t = get().texts[file];
-  if (!t || t.text === t.saved || get().busy) return;
+  if (!t || t.text === t.saved) return;
   set({ busy: true }); writing = { file, text: t.text };
   try {
     const v = await writeScript(file, t.text, t.v);
@@ -88,7 +91,8 @@ export async function save(file = get().file): Promise<void> {
   } catch (e) { if (e instanceof Newer) set((s) => ({ texts: { ...s.texts, [file]: { ...s.texts[file], newer: true } } })); else say(`${file} is not saved: ${told(e)}`); }
   writing = null; set({ busy: false });
 }
-export async function saveAll(): Promise<void> { for (const [f, t] of Object.entries(get().texts)) if (t.text !== t.saved) await save(f); }
+// (each is looked at when its turn comes: one put back as it was while it is being saved is as saved now, and is not once that is done)
+export async function saveAll(): Promise<void> { for (const f of Object.keys(get().texts)) await save(f); }
 export async function goLine(file: string, line: number): Promise<void> { await openFile(file); set({ to: { path: `scripts/${file}`, line } }); }
 /** somebody else's version is there: theirs in place of what is written here, or this over theirs */
 export async function settle(file: string, keep: 'mine' | 'theirs'): Promise<void> {
@@ -111,12 +115,13 @@ export async function drop(file: string): Promise<void> {
 const things = (): AssetPlace[] => {
   const l = Object.values(useEditor.getState().entities).filter(isAsset).map((e) => { const r = recOf(e); return { ...r, name: e.name }; }), all = host().worldEdits.laying.full('assets', l).map((p) => (p.name ? p : { ...p, name: nameOfAsset(p.asset) }));
   // (played before the editor was ever opened: its rows are not made yet, and the world is as it was saved)
-  return all.length ? all : (host().worldEdits.data.assets ?? []).filter((p) => !p.zone && !p.hidden).map((p) => ({ ...p, name: p.name ?? nameOfAsset(p.asset) }));
+  // (asked of the rows themselves: a prefab's copies are laid with no row there)
+  return l.length ? all : (host().worldEdits.data.assets ?? []).filter((p) => !p.zone && !p.hidden).map((p) => ({ ...p, name: p.name ?? nameOfAsset(p.asset) }));
 };
 
 const areas = (): TriggerRec[] => {
   const l = Object.values(useEditor.getState().entities).filter(isTrigger).map(areaOf), full = host().worldEdits.laying.full('triggers', l);
-  return (full.length ? full : host().worldEdits.data.triggers ?? [] as readonly TriggerRec[]).filter((a) => !a.hidden) as TriggerRec[];
+  return (l.length ? full : host().worldEdits.data.triggers ?? [] as readonly TriggerRec[]).filter((a) => !a.hidden) as TriggerRec[];
 };
 /** what is put in a console line, short */
 const brief = (v: unknown): string => {

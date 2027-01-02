@@ -20,8 +20,8 @@ import { AllFields } from './ScrubField';
 import { create } from 'zustand';
 import { EllipsisVertical, PanelRightOpen, PictureInPicture2, X } from 'lucide-react';
 import { Ray } from 'three';
-import { MAX_GROUPS, createDock, groupOf, useDock, type Layout, type UseDock } from '../frame/dock';
-import { openWide, useFrame, useOpenNow } from '../frame/prefs';
+import { MAX_GROUPS, createDock, groupOf, newOn, onSide, useDock, type Layout, type Side, type UseDock } from '../frame/dock';
+import { openWide, setFrame, useFrame, useOpenNow } from '../frame/prefs';
 import { dropAt, hoverAt, showGhost } from '../frame/dockDrag';
 import { MENU_ITEM, type MenuItem, type MenuSection } from '@sculptor/core/contextMenu';
 import { useEditor } from '@sculptor/state/store';
@@ -85,12 +85,25 @@ export interface DockKit {
   id: string;
   useDock: UseDock;
   useFloat: ReturnType<typeof createFloat>;
-  info: Map<string, { title: string; icon: string; C?: ComponentType }>;
+  info: Map<string, { title: string; icon: string; C?: ComponentType; /** in its head: its own buttons, and how many it has */ acts?: ReactNode; count?: ReactNode }>;
   slots: Map<string, HTMLDivElement>;
+  /** which rails it has */
+  rails: 'right' | 'both';
+  /** whether it has the options bar, until somebody turns it on or off for themselves (`barOn`) */
+  bar: boolean;
+  /** the tab that is its list, where it has no list of the frame's: what the List key shows */
+  home?: string;
 }
-const kitOf = (id: string, dock: UseDock, key: string): DockKit => ({ id, useDock: dock, useFloat: createFloat(key, dock), info: new Map(), slots: new Map() });
+/** what a window chooses of the frame (Kobina, 2 Jan 2027): one rail of tabs on the right or one on each side, the options bar or none. The frame's own
+ *  list is asked for by giving one (`list`, DocShell.tsx); a window with a list of its own in a tab says which here */
+export type Frame = Partial<Pick<DockKit, 'rails' | 'bar' | 'home'>>;
+const kitOf = (id: string, dock: UseDock, key: string, f: Frame = {}): DockKit => ({ rails: 'right', bar: true, ...f, id, useDock: dock, useFloat: createFloat(key, dock), info: new Map(), slots: new Map() });
 export const cityKit = kitOf('city', useDock, 'accra.dockFloat.v1');
-export const makeKit = (id: string, first: (tabs: readonly string[]) => Layout): DockKit => kitOf(id, createDock(`accra.dock.${id}`, first), `accra.dockFloat.${id}`);
+export const makeKit = (id: string, first: (tabs: readonly string[]) => Layout, f: Frame = {}): DockKit => kitOf(id, createDock(`accra.dock.${id}`, first, f.rails === 'both'), `accra.dockFloat.${id}`, f);
+/** whether a window's options bar shows: as it was set by hand, or as the window has it */
+export const useBarOn = (kit: DockKit = cityKit): boolean => useFrame((s) => s.bars[kit.id] ?? kit.bar);
+export const barOn = (kit: DockKit = cityKit): boolean => useFrame.getState().bars[kit.id] ?? kit.bar;
+export function setBar(kit: DockKit, on: boolean): void { const { [kit.id]: _, ...bars } = useFrame.getState().bars; setFrame({ bars: on === kit.bar ? bars : { ...bars, [kit.id]: on } }); }
 /** the dock what is drawn here belongs to */
 export const KitCtx = createContext<DockKit>(cityKit);
 export const useFloat = cityKit.useFloat;
@@ -135,7 +148,7 @@ export function docked(id: string, title: string, icon: string, C: ComponentType
   Docked.displayName = `Docked(${id})`;
   return Docked;
 }
-export const tabInfo = (id: string, kit: DockKit = cityKit): { title: string; icon: string } => kit.info.get(id) ?? { title: id, icon: 'group' };
+export const tabInfo = (id: string, kit: DockKit = cityKit): { title: string; icon: string; acts?: ReactNode; count?: ReactNode } => kit.info.get(id) ?? { title: id, icon: 'group' };
 
 /** bring what tab `id` shows on screen: its window in front, its tab in the dock, or, for Assets and Sounds, where they
  *  open; `soft` leaves a dismissed tab dismissed (a tool or a pick asked, not the person) */
@@ -183,7 +196,7 @@ function firstRect(id: string, from?: Element | null): FloatRect {
   const w = wide ? Math.min(960, innerWidth - 120) : Math.min(Math.max((g?.width ?? 300) + 20, 320), 520);
   const h = wide ? Math.min(560, innerHeight - 160) : Math.min(620, innerHeight - 160);
   if (!g) return { x: Math.round((innerWidth - w) / 2), y: Math.round((innerHeight - h) / 2), w, h };
-  return { x: Math.max(8, Math.min(g.left - w - 16, innerWidth - w - 8)), y: Math.min(Math.max(92, g.top + 12), innerHeight - h - 44), w, h };
+  return { x: Math.max(8, Math.min(g.left < innerWidth / 2 ? g.right + 16 : g.left - w - 16, innerWidth - w - 8)), y: Math.min(Math.max(92, g.top + 12), innerHeight - h - 44), w, h };
 }
 
 /** a docked tab into a window of its own, at `at` (its head under the pointer that dropped it) or by its group */
@@ -232,9 +245,10 @@ export function resetDocks(kit: DockKit = cityKit): void {
 }
 
 export function dockSections(kit: DockKit = cityKit): MenuSection {
-  const out = Object.keys(kit.useFloat.getState().wins).length, n = kit.useDock.getState().groups.length;
+  const out = Object.keys(kit.useFloat.getState().wins).length, both = kit.rails === 'both';
+  const more = (side: Side): MenuItem => { const n = onSide(kit.useDock.getState().groups, side).length; return { id: `addgroup-${side}`, kind: MENU_ITEM.ACTION, label: `New group${both ? ` on the ${side}` : ''} (${n} of ${MAX_GROUPS})`, icon: 'plus', disabled: n < MAX_GROUPS ? undefined : `${MAX_GROUPS} is the most there can be`, run: () => kit.useDock.getState().addGroup(side) }; };
   return { id: 'docks', label: 'Dock', items: [
-    { id: 'addgroup', kind: MENU_ITEM.ACTION, label: `New group (${n} of ${MAX_GROUPS})`, icon: 'plus', disabled: n < MAX_GROUPS ? undefined : `${MAX_GROUPS} is the most there can be`, run: () => kit.useDock.getState().addGroup() },
+    ...(both ? [more('left')] : []), more('right'),
     { id: 'allback', kind: MENU_ITEM.ACTION, label: 'Dock every window back', icon: 'dockBack',
       disabled: out ? undefined : 'No tab is in a window of its own', run: () => { const f = kit.useFloat.getState(); for (const id of Object.keys(f.wins)) f.dockBack(id); } },
     { id: 'reset', kind: MENU_ITEM.ACTION, label: 'Put every tab back where it began', icon: 'dockReset', run: () => resetDocks(kit) },
@@ -252,8 +266,9 @@ export function openDockMenu(id: string, at: { x: number; y: number }, group?: s
   items.push({
     id: 'move', kind: MENU_ITEM.SUBMENU, label: group ? 'Move to' : 'Dock it into', icon: 'dockMove',
     items: [
-      ...d.groups.map((g, i) => ({ id: `to-${g.id}`, kind: MENU_ITEM.RADIO, label: groupName(i, g.tabs.filter((t) => t !== id), kit), checked: home === g.id, run: () => to(g.id) })),
-      ...(d.groups.length < MAX_GROUPS ? [{ id: 'to-new', kind: MENU_ITEM.ACTION, label: 'A new group', icon: 'plus', run: () => to('new') }] : []),
+      ...(kit.rails === 'both' ? ['left', 'right'] as const : ['right'] as const).flatMap((side): MenuItem[] => { const l = onSide(d.groups, side), on = kit.rails === 'both' ? ` on the ${side}` : ''; return [
+        ...l.map((g, i): MenuItem => ({ id: `to-${g.id}`, kind: MENU_ITEM.RADIO, label: `${kit.rails === 'both' ? (side === 'left' ? 'Left, ' : 'Right, ') : ''}${groupName(i, g.tabs.filter((t) => t !== id), kit)}`, checked: home === g.id, run: () => to(g.id) })),
+        ...(l.length < MAX_GROUPS ? [{ id: `to-${newOn(side)}`, kind: MENU_ITEM.ACTION, label: `A new group${on}`, icon: 'plus', run: () => to(newOn(side)) } as MenuItem] : [])]; }),
     ],
   });
   if (group) {
@@ -365,7 +380,8 @@ function FloatWindow({ id, at, z }: { id: string; at: FloatRect; z: number }) {
       <header className="dfw-head" onPointerDown={(e) => drag(e, 'move')} onContextMenu={dockHeadMenu(id, undefined, kit)} onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest('button')) dockBack(id); }}
         title="Drag to move, or onto a group to dock it there; double-click to dock it back; right-click for its menu">
         <Icon name={t.icon} size={14} />
-        <span className="dfw-title">{t.title}</span>
+        <span className="dfw-title">{t.title}{!!t.count && <small>{t.count}</small>}</span>
+        {t.acts}
         <button type="button" className="dfw-btn" title={`Dock ${t.title} back`} aria-label={`Dock ${t.title} back`} onClick={() => dockBack(id)}>
           <PanelRightOpen size={15} />
         </button>

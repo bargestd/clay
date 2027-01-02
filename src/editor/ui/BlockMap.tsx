@@ -17,6 +17,7 @@ import { menuAt } from './dockFloat';
 import { blockAt, blockBounds, blockPickable, clickBlock, hoverBlock } from '../modules/blocks';
 import { blockCalled, blockLabel, blockOwnLabel, blockSaid, isLocked, lockWhy, namedOrLocked, ownLock } from '../blockMeta';
 import { useTools } from '../tools';
+import { accentNow } from '../frame/accent';
 
 /** metres a pixel, at the nearest and the farthest: a block 125 px wide and 4 (one drawn again as it comes near: 1500) */
 const least = (): number => host().frame.chunk / (blockSource().near ? 1500 : 125), most = (): number => (host().frame.chunk * 120) / 500;
@@ -202,7 +203,7 @@ export function BlockMap({ api, ground, follow, onFollow, onHover, onIsolate }: 
       ctx.beginPath(); ctx.arc(x + w / 2, y + hh / 2, Math.max(2, Math.min(5, w / 6)), 0, Math.PI * 2); ctx.fill();
     }
     if (!src.shape) picked();
-    ctx.strokeStyle = '#f06808';
+    ctx.strokeStyle = accentNow();
     ctx.lineWidth = 2;
     for (const k of isolated) { const [x, y, w, hh] = rect(k); ctx.strokeRect(x + 1, y + 1, w - 2, hh - 2); }
     if (hover && blockPickable(hover)) { const [x, y, w, hh] = rect(hover); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.strokeRect(x + 0.75, y + 0.75, w - 1.5, hh - 1.5); }

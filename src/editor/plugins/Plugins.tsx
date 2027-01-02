@@ -78,7 +78,7 @@ function Doc({ front }: { front: boolean }) {
       tool={{ icon: 'fr.plug', name: e?.file?.name ?? (s.id || 'Plugins') }} hint={writes ? 'A plugin adds tools and panels to the editor, for everybody in the project' : 'Admins and owners put plugins in. What runs is there for you too'}
       options={s.id ? <span className="sc-parts">{PARTS.map((p) => <button type="button" key={p} className={`gx-chip ${s.part === p ? 'on' : ''}`} aria-pressed={s.part === p} onClick={() => void openPart(s.id, p)}>{p}</button>)}</span> : undefined}
       list={{ title: `Plugins · ${s.list.length}`, icon: 'fr.plug', node: <div className="gx-pane">
-        {naming && <NameNew example="ama.row" note="You and what it is, with a dot between" close={() => setNaming(false)} issue={(id) => (!PLUGIN.test(id) ? 'Two names with a dot between: small letters, figures, dashes' : s.list.some((x) => x.id === id) ? 'There is one of that name' : '')}
+        {naming && <NameNew title="New plugin" example="ama.row" note="You and what it is, with a dot between" close={() => setNaming(false)} issue={(id) => (!PLUGIN.test(id) ? 'Two names with a dot between: small letters, figures, dashes' : s.list.some((x) => x.id === id) ? 'There is one of that name' : '')}
           make={(id) => { const p = firstOf(guide, id); if (p) void put(id, p, true); }} />}
         <Rows on={s.id} pick={(id) => void openPart(id)} items={s.list.map((x) => ({ id: x.id, name: x.file?.name ?? x.id, sub: PARTS.some((p) => dirtyText(s.texts[`${x.id}/${p}`])) ? 'not saved' : x.state === 'runs' ? undefined : SAYS[x.state], bad: x.bad.length > 0 }))} />
         {!s.list.length && !naming && <p className="hint">No plugins yet.</p>}

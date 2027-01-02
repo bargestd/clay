@@ -51,8 +51,8 @@
 .clay .hist-menu .hist-row, .clay .chm-menu-row { min-height: 30px; padding: 0 10px; border-radius: 7px; font: inherit; color: var(--text-strong); }
 .clay .hist-menu .hist-row.on, .clay .chm-menu-row.mark { background: var(--fr-f2); color: #fff; }
 .clay .hist-row.on .hist-n { color: var(--fr-t2); }
-.clay .hist-row:focus-visible { outline-color: #ffb27d; }
-.clay .chm-menu-row.on, .clay .chm-menu-row.on .chm-menu-value { color: #ff9a55; }
+.clay .hist-row:focus-visible { outline-color: var(--accent-soft); }
+.clay .chm-menu-row.on, .clay .chm-menu-row.on .chm-menu-value { color: var(--accent-text); }
 .clay .hist-foot { white-space: normal; line-height: 1.45; padding: 8px 16px; border-color: var(--fr-ln); color: var(--fr-t3); }
 .clay .hist-clear { padding: 0 10px 10px; }
 .clay .hist-clear-btn { height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--fr-f); font: inherit; color: var(--text-strong); }

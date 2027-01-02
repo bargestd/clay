@@ -162,7 +162,7 @@ function Doc({ front }: { front: boolean }) {
     <DocShell kit={kit} front={front} title="Tables" icon="tables" label="Tables" className="en-doc" close={close} bar={<FileBar files={files} hint="Written into src/game/tables" />}
       tool={{ icon: 'tables', name: t ? t.title || t.table : 'Tables' }} hint="Enter goes down, Tab across · rows copied in a spreadsheet paste in · a row's number picks it"
       list={{ title: `Tables · ${s.list.length}`, icon: 'tables', node: <div className="gx-pane">
-        {naming && <NameNew example="vehicle.prices" close={() => setNaming(false)} issue={(id) => (!TABLE_ID.test(id) ? 'Lower case letters, digits, dots and dashes' : s.list.some((k) => k.data.table === id) ? 'There is one of that name' : '')}
+        {naming && <NameNew title="New table" example="vehicle.prices" close={() => setNaming(false)} issue={(id) => (!TABLE_ID.test(id) ? 'Lower case letters, digits, dots and dashes' : s.list.some((k) => k.data.table === id) ? 'There is one of that name' : '')}
           make={(id) => files.add(`${id}.table.json`, { table: id, columns: [{ name: 'value', type: 'number' }], rows: [{ id: 'row1', cells: { value: 0 } }] })} />}
         <Rows on={s.file} pick={(f) => files.use.setState({ file: f })} items={s.list.map((k) => ({ id: k.file, name: k.data.title || k.data.table, sub: `${k.data.rows.length} rows`, bad: checkTable(k.data).length > 0 }))} />
         {!s.list.length && !naming && <p className="hint">No tables yet.</p>}

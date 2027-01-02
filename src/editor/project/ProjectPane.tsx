@@ -6,6 +6,7 @@ import { assetStore, type AssetDef } from '@sculptor/modules/assets/assetRegistr
 import { formatBytes } from '@sculptor/modules/assets/assetPath';
 import { Icon } from '@sculptor/ui/icons';
 import type { AssetFile } from '../../data/worldEdits';
+import { askName } from '../frame/Ask';
 import { Pic } from '../frame/Pic';
 import { takeFile, useAccepts } from '../plugins/parts';
 import { armTool } from '../toolAvailability';
@@ -22,7 +23,7 @@ const say = (t: string): void => useEditor.getState().setStatus(t);
 
 export function ProjectPane() {
   const { n, state, busy } = useProject(), defs = useSyncExternalStore(assetStore.subscribe, assetStore.list, assetStore.list), world = useDeferredValue(useEditor((s) => s.entities));
-  const [at, setAt] = useState(''), [naming, setNaming] = useState<string | null>(null), pickFile = useRef<HTMLInputElement>(null);
+  const [at, setAt] = useState(''), pickFile = useRef<HTMLInputElement>(null);
   useEffect(() => { void look(); }, []);
   const { own, used } = useMemo(() => {
     const count = uses(), files = projectFiles(), ids = new Set(files.map((f) => f.id)), by = new Map(defs.map((d) => [d.id, d])), name = (a: Row, b: Row) => a.name.localeCompare(b.name);
@@ -36,19 +37,16 @@ export function ProjectPane() {
   const row = own.find((r) => r.id === at) ?? used.find((r) => r.id === at), f = row?.file, st = row && state[row.id];
   const place = (id: string) => { useTools.getState().set({ assetId: id }); armTool('place.asset', 'Place Asset'); };
   const where = (id: string) => { const s = useEditor.getState(); s.select(Object.values(s.entities).filter((e) => (e.data.model || e.data.assetId) === id).map((e) => e.id)); };
-  const named = (to: string | null) => { if (row && to) rename(row.id, to); setNaming(null); };
+  const named = (r: Row) => askName({ title: 'Rename', start: r.name, note: 'What is placed of it stands', make: (to) => rename(r.id, to) });
   const accepts = useAccepts();
   const bring = async (l: FileList | null) => { for (const x of Array.from(l ?? [])) try { if (!(await takeFile(x))) setAt(await bringIn(x)); } catch (e) { say(`${x.name} not imported: ${(e as Error).message}`); } };
   const links = own.filter((r) => r.file?.link), waits = own.some((r) => state[r.id] === 'ask');
   const act = (icon: string, label: string, title: string, run: () => void, off = false) => <button type="button" className="fr-ib" aria-label={label} title={title} disabled={off || !!busy} onClick={run}><Icon name={icon} size={14} /></button>;
   const line = (r: Row): ReactNode => {
     const bad = said(r.file, state[r.id]), on = r.id === at;
-    if (on && naming !== null) return <div key={r.id} className="pj-m pj-r on"><span className="pj-p"><Pic id={`asset:${r.id}`} icon="place.asset" /></span>
-      <input autoFocus className="pj-i" aria-label="Its name" value={naming} onChange={(e) => setNaming(e.target.value)} onFocus={(e) => e.target.select()} onBlur={() => named(naming)}
-        onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') named(naming); if (e.key === 'Escape') named(null); }} /></div>;
     return <button key={r.id} type="button" role="option" aria-selected={on} data-project={r.id} className={`pj-m pj-r ${on ? 'on' : ''}`} title={`${r.name}: double-click to place it, or drag it into the view`} draggable
       onDragStart={(e: DragEvent) => { e.dataTransfer.setData('text/plain', `asset:${r.id}`); e.dataTransfer.effectAllowed = 'copy'; }}
-      onClick={(e) => { if (e.detail === 0 && on) place(r.id); else setAt(r.id); }} onDoubleClick={() => place(r.id)} onKeyDown={(e) => { if (e.key === 'F2' && r.file) { e.preventDefault(); setAt(r.id); setNaming(r.name); } }}>
+      onClick={(e) => { if (e.detail === 0 && on) place(r.id); else setAt(r.id); }} onDoubleClick={() => place(r.id)} onKeyDown={(e) => { if (e.key === 'F2' && r.file) { e.preventDefault(); setAt(r.id); named(r); } }}>
       <span className="pj-p" key={r.file?.v}><Pic id={`asset:${r.id}`} icon="place.asset" /></span><span>{r.name}</span>
       {bad ? <small className="bad">{bad}</small> : <small>{r.used ? `${r.used}×` : ''}</small>}{r.file?.link && <Icon name="pj.link" size={12} />}</button>;
   };
@@ -73,7 +71,7 @@ export function ProjectPane() {
             {f?.link && (st === 'missing' || st === 'away') && <button type="button" className="fr-bt" onClick={() => void findAgain(row.id)}>Find it…</button>}
             </div>
             {row.used > 0 && act('fr.frame', 'Select what uses it', 'Select what uses it', () => where(row.id))}
-            {f && act('pj.name', 'Rename', 'Rename (F2). What is placed of it stands', () => setNaming(row.name))}
+            {f && act('pj.name', 'Rename', 'Rename (F2). What is placed of it stands', () => named(row))}
             {f?.from && act(f.link ? 'pj.embed' : 'pj.link', f.link ? 'Embed' : 'Link', f.link ? 'Embed: a copy of its own, which changes only when you say' : 'Link: follow the file on the drive', () => void setLink([row.id], !f.link))}
             {f && act('delete', 'Take out of the project', row.used ? `Used ${row.used}×: delete those first` : 'Take out of the project. The file on the drive stays', () => { void remove(row.id); setAt(''); }, row.used > 0)}
             <button type="button" className="fr-pri" title={`Place ${row.name}: then click the ground`} onClick={() => place(row.id)}>Place</button>

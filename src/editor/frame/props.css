@@ -18,7 +18,7 @@
 .clay .fr-acts .fr-ib:disabled { opacity: .35; cursor: default; background: none; color: var(--fr-t3); }
 .clay .fr-acts .hint-chip, .clay .fr-acts .hint-chip button { width: 20px; height: 20px; }
 .clay .fr-acts .hint-chip svg { width: 12px; height: 12px; }
-.fr-wi { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 9px; background: #29292b; color: #ff9a55; }
+.fr-wi { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 9px; background: #29292b; color: var(--accent-text); }
 .fr-who h3 { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; color: var(--text-strong); }
 .fr-who p { margin: 2px 0 0; font-size: 11px; color: var(--fr-t3); }
 .fr-qa { display: flex; align-items: center; gap: 1px; padding: 0 12px 10px 16px; }
@@ -82,7 +82,7 @@
   background-color: var(--fr-f); color: var(--text-strong); font: inherit; outline: 0; }
 .clay .fr-props textarea { height: auto; padding: 6px 9px; }
 .clay .fr-props :is(.field input, select, textarea):is(:hover, :focus) { background-color: var(--fr-f2); }
-.clay .fr-props :is(input, select, textarea, .btn, .sw):focus-visible { outline: 2px solid #ffb27d; outline-offset: 1px; }
+.clay .fr-props :is(input, select, textarea, .btn, .sw):focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 1px; }
 .clay :is(.fr-props, .fr-opts) select { appearance: none; padding: 0 24px 0 9px; text-overflow: ellipsis; cursor: pointer; background-repeat: no-repeat; background-position: right 7px center; background-size: 12px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23868686' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
 .clay :is(.fr-props, .fr-opts) select option { background: #232323; }
@@ -148,7 +148,7 @@
 .clay .hierarchy .hier-search input::placeholder { color: var(--fr-t3); }
 .clay .hierarchy .hier-foot-btn { position: absolute; right: 16px; top: 4px; width: 22px; height: 22px; border: 0; border-radius: 6px; background: none; color: var(--fr-t3); }
 .clay .hierarchy .hier-foot-btn:hover { background: var(--fr-f2); color: var(--text-strong); }
-.clay .hierarchy .hier-foot-btn[aria-expanded='true'] { color: #ff9a55; background: none; }
+.clay .hierarchy .hier-foot-btn[aria-expanded='true'] { color: var(--accent-text); background: none; }
 .clay .hierarchy .hier-filter-pop { top: calc(100% - 6px); bottom: auto; left: 12px; right: 12px; border: 0; border-radius: 10px; background: #1f1f1f; box-shadow: var(--fr-sh); }
 .clay .hierarchy .hier-filter-head { background: #1f1f1f; border-color: var(--fr-ln); padding: 8px; }
 .clay .hierarchy .hier-filter-head button { height: 26px; border: 0; border-radius: 6px; background: var(--fr-f); font-size: 12px; }
@@ -167,7 +167,7 @@
 /* ---- the options bar: one line of it, always */
 .clay .fr-opts { height: 38px; min-height: 0; flex-wrap: nowrap; padding: 0 8px 0 14px; gap: 8px; position: relative; z-index: 12; }
 .clay .fr-opts .fr-o1 { height: 32px; padding-right: 12px; border-color: var(--fr-ln); }
-.clay .fr-opts .fr-o1 svg { color: #ff9a55; }
+.clay .fr-opts .fr-o1 svg { color: var(--accent-text); }
 .clay .fr-opts.to-picked .fr-o1 { border: 0; padding-right: 0; }
 .fr-osb { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 6px; position: relative; height: 100%; }
 .fr-os { flex: 0 1 auto; min-width: 0; height: 26px; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 14px; overflow: hidden; color: var(--fr-t2); }

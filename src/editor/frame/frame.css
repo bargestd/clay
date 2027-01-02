@@ -8,7 +8,7 @@
 .fr-t3 { color: var(--fr-t3); margin: 0 0 8px; }
 :where(.clay) :where(.fr-ib, .fr-tl, .fr-mark, .fr-save, .fr-go, .fr-bt, .fr-seg button, .fr-sw, .fr-kc, .fr-ltab, .fr-tray button, .fr-hits button, .fr-sets nav button, .fr-heard) {
   font: inherit; color: inherit; background: none; border: 0; margin: 0; padding: 0; cursor: pointer; }
-.clay :is(.fr-top, .fr-pal, .fr-cam, .fr-rail, .fr-mod, .fr-fnd, .fr-low) :focus-visible { outline: 2px solid #ffb27d; outline-offset: 1px; }
+.clay :is(.fr-top, .fr-pal, .fr-cam, .fr-rail, .fr-mod, .fr-fnd, .fr-low) :focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 1px; }
 .clay .fr-ib { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 7px; color: var(--fr-t2); flex: none; }
 .clay .fr-ib:hover { background: var(--fr-f2); color: var(--text-strong); }
 
@@ -48,6 +48,9 @@
 .viewport-host { grid-area: view; position: relative; min-width: 0; min-height: 0; }
 .left-dock, .right-dock { position: relative; min-height: 0; background: var(--bg); display: flex; flex-direction: column; box-sizing: border-box; }
 .left-dock { grid-area: left; width: var(--dock-w-left); border-right: 1px solid var(--fr-ln); }
+/* (the accent's softest: ./accent.ts has the rest where a colour was picked) */
+.clay, .ctx-root, .hint-pop { --accent-soft: #ffb27d; }
+.left-dock.fr-ld { grid-area: ldock; }
 .right-dock { grid-area: right; width: var(--dock-w-right); border-left: 1px solid var(--fr-ln); }
 .clay .dock-resizer { position: absolute; top: 0; bottom: 0; width: 7px; z-index: 8; background: none; }
 .left-dock > .dock-resizer { right: -4px; }
@@ -82,6 +85,8 @@
 .clay .dock-group-header { height: 38px; padding: 0 6px 0 16px; gap: 8px; background: none; border: 0; font-weight: 600; color: var(--text-strong); user-select: none; cursor: grab; }
 .clay .dock-group-header svg { color: var(--fr-t2); }
 .clay .dock-group-title { font-size: 13px; font-weight: 600; margin: 0; }
+.dock-group-title > small { margin-left: 8px; font-size: 11px; font-weight: 400; color: var(--fr-t3); }
+.clay .dock-group-actions > .fr-ib { width: 26px; height: 26px; }
 .clay .dock-group-action { width: 26px; height: 26px; color: var(--fr-t3); }
 .clay .dock-group-action:hover { background: var(--fr-f2); }
 .fr-spl { height: 7px; margin: -3px 0; flex: none; z-index: 7; cursor: ns-resize; position: relative; touch-action: none; }
@@ -91,6 +96,9 @@
 /* the rail: a cluster for each group, the tab showing grey with a white icon (never orange: Kobina, 26 Dec 2026) */
 .fr-rail { grid-area: rail; position: relative; background: var(--bg); border-left: 1px solid var(--fr-ln); display: flex; flex-direction: column; justify-content: space-between; gap: 11px;
   padding: 6px 4px; min-height: 0; overflow: hidden auto; scrollbar-width: none; }
+/* (the one on the left, where a window has both; empty, it is out of the way until something is carried) */
+.fr-rail.left { grid-area: lrail; border-left: 0; border-right: 1px solid var(--fr-ln); }
+body:not(.fr-carry) .fr-rail.left:not(:has(.fr-tl)) { display: none; }
 .fr-cl { position: relative; display: flex; flex-direction: column; gap: 2px; border-radius: 8px; min-height: var(--fr-tl); flex: none; }
 .fr-cl + .fr-cl:not(.plus)::before { content: ""; position: absolute; left: 7px; right: 7px; top: -6px; height: 1px; background: var(--fr-ln); }
 .fr-cl.mt { flex: 0 1 var(--fr-tl); min-height: 14px; width: var(--fr-tl); }
@@ -104,7 +112,7 @@ body.fr-carry, body.fr-carry * { cursor: grabbing !important; user-select: none;
 .clay .fr-tl { position: relative; width: var(--fr-tl); height: var(--fr-tl); flex: none; display: grid; place-items: center; border-radius: 7px; color: var(--fr-t2); touch-action: none; }
 .clay .fr-tl > svg { width: 16px; height: 16px; stroke-width: 1.6; }
 .clay .fr-tl:hover { background: var(--fr-f2); color: #fff; }
-.clay .fr-tl.on, .clay .fr-tl.lit { background: var(--accent); color: #fff; }
+.clay .fr-tl.on, .clay .fr-tl.lit { background: var(--accent); color: var(--accent-on); }
 .clay :is(.fr-pal, .fr-cam) .fr-tl:is(.on, .lit):hover { background: color-mix(in srgb, var(--accent), #fff 12%); }
 /* (the toolbox's orange is on the family that is open; the tool in hand meanwhile keeps a tint, and has it back when the
    tray shuts with nothing taken: Kobina, 27 Dec 2026) */
@@ -150,7 +158,7 @@ body.fr-carry, body.fr-carry * { cursor: grabbing !important; user-select: none;
 .fr-tiles .on > span { background: #323234; color: #fff; box-shadow: 0 0 0 2px var(--accent); }
 .clay .fr-tiles button:disabled { opacity: .4; cursor: default; }
 .clay .fr-tiles button:focus-visible { outline: 0; }
-.fr-tiles button:focus-visible > span { outline: 2px solid #ffb27d; outline-offset: 3px; }
+.fr-tiles button:focus-visible > span { outline: 2px solid var(--accent-soft); outline-offset: 3px; }
 .clay .fr-opts .to-kind { height: 26px; display: inline-flex; align-items: center; gap: 7px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--fr-f); color: var(--text-strong); font: inherit; cursor: pointer; }
 .clay .fr-opts .to-kind:hover { background: var(--fr-f2); }
 .to-kind b { font-weight: 400; }
@@ -207,7 +215,7 @@ body.fr-carry, body.fr-carry * { cursor: grabbing !important; user-select: none;
 .fr-sets nav button svg { color: var(--fr-t3); }
 .clay .fr-sets nav button:hover { color: #fff; }
 .clay .fr-sets nav button.on { background: var(--fr-f2); color: #fff; font-weight: 550; }
-.fr-sets nav button.on svg { color: #ff9a55; }
+.fr-sets nav button.on svg { color: var(--accent-text); }
 .clay .fr-sets nav button:disabled { opacity: .35; }
 .fr-page { overflow: auto; padding: 0 28px 28px 16px; color: var(--text-strong); }
 .fr-page h4 { margin: 22px 0 4px; font-size: 13px; font-weight: 600; }
@@ -266,7 +274,7 @@ body.fr-carry, body.fr-carry * { cursor: grabbing !important; user-select: none;
 .clay .fr-kbr button.w { flex-grow: 1.5; font-size: 11px; }
 .clay .fr-kbr button.u { background: #ffffff26; color: #fff; }
 .clay .fr-kbr button:hover { box-shadow: inset 0 0 0 1px #ffffff66; }
-.clay .fr-kbr button.on { background: var(--accent); color: #fff; }
+.clay .fr-kbr button.on { background: var(--accent); color: var(--accent-on); }
 .fr-kg { margin-top: 16px; }
 .fr-kr { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 32px; padding-left: 2px; border-bottom: 1px solid var(--fr-ln); }
 .fr-kr > svg, .fr-kn0 { width: 16px; height: 16px; flex: none; color: var(--fr-t2); }
@@ -277,8 +285,8 @@ body.fr-carry, body.fr-carry * { cursor: grabbing !important; user-select: none;
 .clay .fr-kc kbd { margin: 0; min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 5px; display: grid; place-items: center; border: 0; border-radius: 4px; background: var(--fr-f2); box-shadow: none; color: var(--text-strong); font: inherit; font-size: 11px; }
 .fr-kr.fixed kbd { color: var(--fr-t2); }
 .fr-kc i { font-style: normal; color: var(--fr-t3); }
-.clay .fr-kc.rec { justify-content: center; background: var(--accent-tint); color: #ffc196; box-shadow: 0 0 0 1px var(--accent); }
-.fr-kn { flex: 1 0 100%; display: flex; align-items: center; gap: 6px; margin: 0; padding: 0 0 8px 28px; color: #ffc196; }
+.clay .fr-kc.rec { justify-content: center; background: var(--accent-tint); color: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+.fr-kn { flex: 1 0 100%; display: flex; align-items: center; gap: 6px; margin: 0; padding: 0 0 8px 28px; color: var(--accent-soft); }
 .fr-keys > .fr-kn { padding-left: 0; }
 .fr-kfree { margin: 16px 2px; }
 .fr-kt .fr-t3, .fr-kly .fr-t3 { margin: 0; }
@@ -322,3 +330,21 @@ body.fr-carry, body.fr-carry * { cursor: grabbing !important; user-select: none;
 
 /* what scrolls inside a small window of the status bar stays under its heading */
 .clay .status-dropup-title { z-index: 3; }
+/* a name asked for (./Ask.tsx) */
+.fr-mod.fr-ask { width: min(420px, 100%); height: auto; max-height: 100%; }
+.fr-ask > :not(header) { margin: 0 22px; }
+.fr-askin { flex: none; display: flex; align-items: center; height: 38px; padding: 0 12px; border-radius: 8px; background: var(--fr-f); }
+.fr-askin:focus-within { background: var(--fr-f2); } .fr-askin.bad { box-shadow: inset 0 0 0 1px #a8503f; }
+.clay .fr-askin input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--text-strong); font: inherit; font-size: 14px; }
+.fr-askin span { color: var(--fr-t3); font-size: 14px; }
+.fr-ask > p { margin-top: 8px; color: var(--fr-t3); line-height: 1.45; } .fr-ask > p.bad { color: #ffb4ad; }
+.fr-ask > footer { display: flex; justify-content: flex-end; gap: 8px; margin: 18px 22px 20px; }
+.clay .fr-ask > footer .fr-go { padding: 0 16px; } .clay .fr-ask .fr-go:disabled { opacity: .4; }
+/* the colours to pick from (Settings, ./accent.ts) */
+.fr-accs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.clay .fr-accs > :is(button, label) { position: relative; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: var(--at); cursor: pointer; }
+.clay .fr-accs > .on { box-shadow: 0 0 0 2px #1f1f1f, 0 0 0 4px var(--at); }
+.fr-accs > label { overflow: hidden; } .fr-accs > label:not(.on) { background: conic-gradient(#e5484d, #e0a020, #6bb83a, #16958f, #3b82f6, #9355e0, #e5484d); }
+.fr-accs > label.on { overflow: visible; }
+.fr-accs input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
+.fr-accs > label:focus-within { outline: 2px solid var(--accent-soft); outline-offset: 2px; }

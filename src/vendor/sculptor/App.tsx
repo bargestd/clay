@@ -18,7 +18,7 @@ import GameViewport from '../../editor/GameViewport';
 import { registerGame } from '../../editor/modules';
 import { placeAsset } from '../../editor/modules/assets';
 // (Accra Flight, Kobina 12 Dec 2026: dock tabs popped out into windows, src/editor/ui/dockFloat.tsx)
-import { FloatingDockWindows, TabPortals, showTab } from '../../editor/ui/dockFloat';
+import { FloatingDockWindows, TabPortals, showTab, useBarOn } from '../../editor/ui/dockFloat';
 import { useDock } from '../../editor/frame/dock';
 import { DockPanels, DockRail, ListPane, dockVars } from '../../editor/frame/DockSide';
 import { CITY, useDocs } from '../../editor/frame/docs';
@@ -46,7 +46,7 @@ export default function App() {
   const widths = useDockLayout((s) => s.widths);
   const list = useFrame((s) => s.list), size = useFrame((s) => s.size), calm = useFrame((s) => s.calm);
 
-  const editing = useEditor((s) => s.editing);
+  const editing = useEditor((s) => s.editing), bar = useBarOn();
 
   useEffect(() => {
     registerGame();
@@ -123,7 +123,7 @@ export default function App() {
   return (
     <div className={`editor clay ${editing ? 'editing' : 'playing'} ${calm ? 'fr-calm' : ''}`} style={{ '--fr-tl': `${size}px` } as CSSProperties}>
       {editing && <TopBar />}
-      {chrome && <ToolOptions />}
+      {chrome && bar && <ToolOptions />}
       {/* Every pane's width rides as a CSS custom property rather than as a
           width on each element: a resize drag then only has to touch this one
           node, which is what keeps it off React's render path entirely. */}

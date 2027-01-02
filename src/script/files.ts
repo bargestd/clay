@@ -12,7 +12,14 @@ export interface Loaded { file: string; /** the version this is */ n: number; /*
 /** what a script may make one of its own of */
 export const SYSTEMS = new Set(['clouds']);
 
-export const FILE = /^[a-z0-9][a-z0-9-]{0,59}\.(js|rs|zig|cpp)$/;
+/** a script's name is its path from the folder of scripts: move.js, or enemies/move.js */
+export const FILE = /^(?:[a-z0-9][a-z0-9-]{0,59}\/){0,7}[a-z0-9][a-z0-9-]{0,59}\.(js|rs|zig|cpp)$/;
+export const FOLDER = /^(?:[a-z0-9][a-z0-9-]{0,59}\/){0,6}[a-z0-9][a-z0-9-]{0,59}$/;
+/** without the folders it is in; and those folders, with a stroke at the end ('' where it is in none) */
+export const lastOf = (file: string): string => file.slice(file.lastIndexOf('/') + 1);
+export const folderOf = (file: string): string => file.slice(0, file.lastIndexOf('/') + 1);
+/** where the folder of scripts itself is, for what a script takes in */
+export const scriptsAt = (): string => new URL(`${at()}/`, location.href).pathname;
 /** it is not run as it is written: it is built (clay-host's native.rs), and what it was built to lies beside it */
 export const isBuilt = (file: string): boolean => /\.(rs|zig|cpp)$/.test(file);
 export const wasmOf = (file: string): string => file.replace(/\.\w+$/, '.wasm');
@@ -21,11 +28,20 @@ export const langName = (file: string): string => (file.endsWith('.rs') ? 'Rust'
 const TYPES = new Set(['number', 'text', 'yes', 'color', 'choice', 'thing']), KIND = Symbol.for('clay.kind');
 const at = (file = ''): string => `${project().scripts}${file && `/${file}`}`;
 
-export async function listScripts(): Promise<string[]> {
+/** the scripts, and the folders they can be in */
+export async function listAll(): Promise<{ files: string[]; folders: string[] }> {
   const r = await fetch(at(), { cache: 'no-store' });
   if (!r.ok) throw new Error(await r.text() || `the scripts could not be read (${r.status})`);
-  return (await r.json() as string[]).filter((f) => FILE.test(f));
+  const l = await r.json() as string[];
+  return { files: l.filter((f) => FILE.test(f)), folders: l.filter((f) => f.endsWith('/')).map((f) => f.slice(0, -1)).filter((f) => FOLDER.test(f)) };
 }
+export const listScripts = async (): Promise<string[]> => (await listAll()).files;
+const folders = async (what: object): Promise<void> => { const r = await fetch(at(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(what) }); if (!r.ok) throw new Error(await r.text() || `not done (${r.status})`); };
+export const makeFolder = (folder: string): Promise<void> => folders({ folder });
+/** only once nothing is in it */
+export const dropFolder = (drop: string): Promise<void> => folders({ drop });
+/** a script or a folder, to another name or another folder; never over one that is there */
+export const moveOnDisk = (move: string, to: string): Promise<void> => folders({ move, to });
 /** a file's text, and the version that is; null: there is none */
 export async function readText(url: string): Promise<{ text: string; v: string } | null> {
   const r = await fetch(url, { cache: 'no-store' });
@@ -120,6 +136,6 @@ export function placeOf(e: unknown): { file: string; line: number } | null {
   if (e instanceof Placed) return e.line ? { file: e.file, line: e.line } : null;
   if (saying) return saying;
   // (not where the count of its loops is asked, which is put before its first line: wasm/clay-guard)
-  const m = /\/scripts\/([a-z0-9-]+\.js)[^\s:)]*:(\d+)/.exec(e instanceof Error ? (e.stack ?? '').replace(/^\s*(at )?\$clay_*[ @].*$/gm, '') : '');
+  const m = /\/scripts\/((?:[a-z0-9-]+\/)*[a-z0-9-]+\.js)[^\s:)]*:(\d+)/.exec(e instanceof Error ? (e.stack ?? '').replace(/^\s*(at )?\$clay_*[ @].*$/gm, '') : '');
   return m && { file: m[1], line: +m[2] };
 }

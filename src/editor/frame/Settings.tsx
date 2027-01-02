@@ -13,6 +13,7 @@ import { host } from '../host';
 import { resetDocks } from '../ui/dockFloat';
 import { hasBuilds, useBuilds } from '../project/builds';
 import { usePacks } from '../project/packs';
+import { ACCENTS, ORANGE } from './accent';
 import { Keymap, keysFound } from './Keymap';
 import { keyOf, shown } from './keys';
 import { FRAME_DEFAULTS, closeModal, setFrame, setWhere, useFrame, useOpenNow, type FrameSet, type GraphView, type Where } from './prefs';
@@ -31,6 +32,17 @@ function Seg<T extends string | number>({ name, value, options, onChange }: { na
 }
 function Switch({ name, value, off, onChange }: { name: string; value: boolean; off?: boolean; onChange: (v: boolean) => void }) {
   return <button type="button" role="switch" disabled={off} aria-checked={value} aria-label={name} className={`fr-sw ${value ? 'on' : ''}`} onClick={() => onChange(!value)}><i /></button>;
+}
+
+/** the editor's colour: Clay's own, one of the good ones, or any */
+function Accent({ value }: { value: string }) {
+  const own = !!value && !ACCENTS.some((a) => a.at === value), put = (at: string) => setFrame({ accent: at === ORANGE ? '' : at });
+  return (
+    <span className="fr-accs" role="radiogroup" aria-label="Colour">
+      {ACCENTS.map((a) => { const on = a.at === (value || ORANGE); return <button key={a.at} type="button" role="radio" aria-checked={on} aria-label={a.name} title={a.name} className={on ? 'on' : ''} style={{ ['--at' as string]: a.at }} onClick={() => put(a.at)} />; })}
+      <label className={own ? 'on' : ''} title="One of your own" style={{ ['--at' as string]: value || ORANGE }}><input type="color" aria-label="A colour of your own" value={value || ORANGE} onChange={(e) => put(e.target.value)} /></label>
+    </span>
+  );
 }
 
 /** the screen in small, the part in question lit: [x, y, w, h, class] over 132 × 78 */
@@ -78,6 +90,7 @@ function useInterface(): Group[] {
       { name: 'Graphs open', note: 'The switch in their own bar moves them too', big: true, back: back('graphs'), at: <Pics name="Graphs open" value={f.graphs} options={[['dock', 'In the dock'], ['window', 'A window'], ['bottom', 'Along the bottom'], ['tab', 'A tab']]} onChange={graphs} /> },
     ] },
     { title: 'How it feels', rows: [
+      { name: 'Colour', note: 'What is lit, picked or ready to press', back: back('accent'), at: <Accent value={f.accent} /> },
       { name: 'Tool, camera and tab buttons', back: back('size'), at: <Seg name="Button size" value={f.size} options={[[26, 'Small'], [30, 'Normal'], [36, 'Large']]} onChange={(size) => setFrame({ size })} /> },
       { name: 'Name and key on hover', back: back('tips'), at: <Seg name="Name and key on hover" value={f.tips} options={[['on', 'At once'], ['slow', 'After a moment'], ['off', 'Never']]} onChange={(tips) => setFrame({ tips })} /> },
       sw('next', 'Say what to do next', 'The grey line at the end of the options bar'),

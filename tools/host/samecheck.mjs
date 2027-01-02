@@ -91,10 +91,14 @@ try {
   for (const f of ['kept.glb', 'free.gltf']) await same('its copy deleted', 'DELETE', `${p}/assets/${f}`, { words: true });
   const one = 'export default 1;\n', two = 'export default 2;\n', q1 = `${p}/scripts/spin.js`;
   await same('no scripts yet', 'GET', `${p}/scripts`);
-  for (const f of ['Spin.js', 'a.ts', '-a.js', '..%2fworld.js', `${'a'.repeat(61)}.js`, 'a/b.js']) for (const m of ['GET', 'POST']) await same('a script of a wrong name', m, `${p}/scripts/${f}`, { ...(m === 'POST' ? { body: one, heads: { 'x-onto': '' } } : {}), words: true });
+  for (const f of ['Spin.js', 'a.ts', '-a.js', '..%2fworld.js', `${'a'.repeat(61)}.js`, 'A/b.js', 'a/b/c/d/e/f/g/h/i/j.js', 'a%2f..%2fb.js']) for (const m of ['GET', 'POST']) await same('a script of a wrong name', m, `${p}/scripts/${f}`, { ...(m === 'POST' ? { body: one, heads: { 'x-onto': '' } } : {}), words: true });
   await same('a script made', 'POST', q1, { body: one, heads: { 'x-onto': '' } }); await same('made twice', 'POST', q1, { body: two, heads: { 'x-onto': '' }, words: true }); await same('no version said', 'POST', q1, { body: two, words: true });
   await same('read', 'GET', q1); await same('written on', 'POST', q1, { body: two, heads: { 'x-onto': sha(one) } }); await same('late', 'POST', q1, { body: one, heads: { 'x-onto': sha(one) }, words: true });
   await same('listed', 'GET', `${p}/scripts`); await same('one that is not there', 'GET', `${p}/scripts/none.js`, { words: true }); await same('of no project', 'GET', '/__projects/none/scripts', { words: true });
+  const put = (what) => ['POST', `${p}/scripts`, { body: JSON.stringify(what), words: true }];
+  for (const [n, w] of [['made', { folder: 'foes' }], ['made again', { folder: 'foes' }], ['of a wrong name', { folder: 'Foes' }], ['out of the project', { folder: '../up' }], ['in it, one more', { folder: 'foes/boss' }], ['a script into it', { move: 'spin.js', to: 'foes/spin.js' }], ['one that is not there', { move: 'none.js', to: 'foes/none.js' }],
+    ['deleted, not empty', { drop: 'foes' }], ['into itself', { move: 'foes', to: 'foes/boss/foes' }], ['called another name', { move: 'foes', to: 'people' }], ['onto one that is there', { move: 'people/boss', to: 'people' }], ['an empty one deleted', { drop: 'people/boss' }], ['deleted twice', { drop: 'people/boss' }], ['nothing said', {}]]) { await same(`a folder ${n}`, ...put(w)); await same(`and the list`, 'GET', `${p}/scripts`); }
+  await same('read where it went', 'GET', `${p}/scripts/people/spin.js`); await same('and back', ...put({ move: 'people/spin.js', to: 'spin.js' })); await same('its folder deleted', ...put({ drop: 'people' }));
   await same('deleted late', 'DELETE', q1, { heads: { 'x-onto': sha(one) }, words: true }); await same('deleted', 'DELETE', q1, { heads: { 'x-onto': sha(two) } }); await same('none again', 'GET', `${p}/scripts`);
   // the whole game's own scripts, and what would open one elsewhere (only where there is nothing to open: nothing is shown on this screen)
   const c1 = '/__city/scripts/rules.js';

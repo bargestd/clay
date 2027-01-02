@@ -157,7 +157,7 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
 /* Layers takes the focus when clicked (its Ctrl/⌘+− and + shut and open groups: Hierarchy.tsx); no ring for that */
 .hierarchy:focus { outline: none; }
 /* the Blocks tool's Shift-drag rectangle */
-.block-rect { position: fixed; z-index: 50; border: 1px solid #f06808; background: rgba(240, 104, 8, 0.12); pointer-events: none; }
+.block-rect { position: fixed; z-index: 50; border: 1px solid var(--accent, #f06808); background: var(--accent-tint, rgba(240, 104, 8, .12)); pointer-events: none; }
 
 /* the Blocks tab's map (src/editor/ui/BlocksModal.tsx, BlockMap.tsx) */
 .bgrid-map { position: absolute; inset: 0; }
@@ -390,7 +390,7 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
 .fmod-tools { display: inline-flex; gap: 2px; padding: 2px; background: var(--sunken); border: 1px solid var(--border); border-radius: 7px; }
 .fmod-tools button { font: inherit; font-size: 12px; padding: 3px 9px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); cursor: pointer; }
 .fmod-tools button:hover { color: var(--text); }
-.fmod-tools button.on { background: var(--accent); color: #fff; }
+.fmod-tools button.on { background: var(--accent); color: var(--accent-on); }
 .fmod-hint { font-size: 11px; color: var(--muted); opacity: .8; }
 @media (max-width: 900px) {
   .fmod { grid-template-columns: 1fr; grid-template-rows: auto 160px minmax(260px, 1fr) auto; padding: 12px 12px 12px 12px; overflow-y: auto; }

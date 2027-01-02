@@ -9,6 +9,7 @@ import { DRAWN, drawn } from '../frame/drawn';
 import { BONES, PARENT } from '../../npc/pose';
 import { SHOWN, boneTitle } from '../../rig/skeleton';
 import type { SavedPose } from '../rig/poseRow';
+import { askName } from '../frame/Ask';
 import type { BrushMode } from '../rig/paint';
 
 export type Mode = 'clothes' | 'rig' | 'pose' | 'anim';
@@ -94,22 +95,15 @@ export function WeightScale() {
 export function SavedPoses({ list, onApply, onKeep, onRename, onDelete, onAdd }: { list: SavedPose[]; onApply(i: number): void; onKeep(i: number): void; onRename(i: number, name: string): void;
   onDelete(i: number): void; onAdd(name: string): void }) {
   const [name, setName] = useState('');
-  const [naming, setNaming] = useState<number | null>(null);
-  const [draft, setDraft] = useState('');
   const add = () => { const n = name.trim(); if (!n) return; onAdd(n); setName(''); };
   return (
     <div className="pose-saved">
       {list.length === 0 && <p className="pose-none">No pose kept yet.</p>}
       {list.map((p, i) => (
         <div key={`${i}:${p.name}`} className="pose-row">
-          {naming === i ? (
-            <input autoFocus value={draft} aria-label="Pose name" onChange={(e) => setDraft(e.target.value)} onBlur={() => setNaming(null)}
-              onKeyDown={(e) => { if (e.key === 'Enter') { const n = draft.trim(); if (n) onRename(i, n); setNaming(null); } else if (e.key === 'Escape') setNaming(null); e.stopPropagation(); }} />
-          ) : (
-            <button type="button" className="pose-name" title={`Stand in "${p.name}"`} onClick={() => onApply(i)}><Icon name="ppl.stand" size={14} /><span>{p.name}</span></button>
-          )}
+          <button type="button" className="pose-name" title={`Stand in "${p.name}"`} onClick={() => onApply(i)}><Icon name="ppl.stand" size={14} /><span>{p.name}</span></button>
           <button type="button" className="pose-act" title={`Keep the pose as it is now as "${p.name}"`} aria-label={`Keep as ${p.name}`} onClick={() => onKeep(i)}><Icon name="ppl.keep" size={13} /></button>
-          <button type="button" className="pose-act" title="Name it again" aria-label={`Rename ${p.name}`} onClick={() => { setDraft(p.name); setNaming(i); }}><Icon name="ppl.name" size={13} /></button>
+          <button type="button" className="pose-act" title="Name it again" aria-label={`Rename ${p.name}`} onClick={() => askName({ title: 'Rename the pose', start: p.name, make: (n) => onRename(i, n) })}><Icon name="ppl.name" size={13} /></button>
           <button type="button" className="pose-act" title={`Throw "${p.name}" away`} aria-label={`Delete ${p.name}`} onClick={() => onDelete(i)}><Icon name="ppl.bin" size={13} /></button>
         </div>
       ))}

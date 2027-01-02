@@ -66,6 +66,7 @@ import '../ui/carsLibrary.css';
 import '../model/model.css';
 import { project } from '../../data/project';
 import './human.css';
+import { askName } from '../frame/Ask';
 import './icons';
 
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -732,7 +733,6 @@ function Characters({ editor, saved }: { editor: HumanEditor; saved(): Readonly<
   const row = useEditor((s) => s.entities[HUMANS]);
   const ids = useMemo(() => editor.listIds(), [editor, row, current, draft]);
   const [q, setQ] = useState('');
-  const [naming, setNaming] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const all = charactersOf(row);
   const list = ids.map((id) => {
@@ -741,10 +741,10 @@ function Characters({ editor, saved }: { editor: HumanEditor; saved(): Readonly<
     return { id, name: d?.name || id, age: d?.body.age ?? 30, sex: d?.body.sex ?? 0.5, draft: !text && draft };
   }).filter((c) => !q || c.name.toLowerCase().includes(q.toLowerCase()));
   const rename = (id: string, to: string) => {
-    setNaming(null);
     const d = useHuman.getState().dna;
     if (d && useHuman.getState().current === id && to.trim() !== (d.name ?? '')) void editor.commit('Rename', { ...d, name: to.trim() || undefined });
   };
+  const named = (c: { id: string; name: string }) => askName({ title: 'Rename', start: c.name, make: (to) => rename(c.id, to.slice(0, 64)) });
   // (a row's own: opened first when it is not the one open, as a click opens it)
   const opened = async (id: string) => { if (useHuman.getState().current !== id) { useHuman.setState({ picked: [id] }); await editor.select(id); } };
   /** a row's context menu (Kobina, 24 Nov 2026): what the buttons under the list do, and Save as and rename, for that
@@ -754,7 +754,7 @@ function Characters({ editor, saved }: { editor: HumanEditor; saved(): Readonly<
     const isOpen = c.id === current, kept = !!all[c.id], wasSaved = saved()[c.id] !== undefined;
     const items: MenuItem[] = [
       { kind: MENU_ITEM.ACTION, id: 'open', label: 'Open', icon: 'chm.human', disabled: isOpen ? 'This character is open' : undefined, run: () => void opened(c.id) },
-      { kind: MENU_ITEM.ACTION, id: 'rename', label: 'Rename', run: () => void opened(c.id).then(() => setNaming(c.id)) },
+      { kind: MENU_ITEM.ACTION, id: 'rename', label: 'Rename…', run: () => void opened(c.id).then(() => named(c)) },
       { kind: MENU_ITEM.ACTION, id: 'duplicate', label: 'Duplicate', icon: 'duplicate', disabled: kept || c.draft ? undefined : 'Nothing to copy yet', run: () => void editor.duplicate(c.id) },
       { kind: MENU_ITEM.ACTION, id: 'save-as', label: 'Save as…', icon: 'save', shortcut: isOpen ? mod('S', true) : undefined, run: () => void opened(c.id).then(openSaveAs) },
       { kind: MENU_ITEM.ACTION, id: 'revert', label: 'Back to as last saved', disabled: !wasSaved ? 'Never saved: nothing to go back to' : all[c.id] === saved()[c.id] ? 'No change since it was saved' : undefined,
@@ -777,13 +777,10 @@ function Characters({ editor, saved }: { editor: HumanEditor; saved(): Readonly<
           <div key={c.id} role="option" aria-selected={picked.includes(c.id)}
             className={`mdl-obj chm-obj ${picked.includes(c.id) ? 'on' : ''} ${c.id === current ? 'active' : ''}`}
             title={`${c.name}${c.draft ? ': new, kept on its first change' : ''} (${MAC ? '⌘' : 'Ctrl'}-click adds or takes out, Shift-click a run; ← → the next; a double click renames; right-click for more)`}
-            onClick={(e) => editor.pick(c.id, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey })} onDoubleClick={() => setNaming(c.id)}
+            onClick={(e) => editor.pick(c.id, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey })} onDoubleClick={() => named(c)}
             onContextMenu={(e) => menu(e, c)}>
             <span className="chm-obj-icon"><Icon name="chm.human" size={14} /></span>
-            {naming === c.id ? (
-              <input className="mdl-name" autoFocus defaultValue={c.name} maxLength={64} onClick={(e) => e.stopPropagation()} onBlur={(e) => rename(c.id, e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setNaming(null); }} />
-            ) : <span className="mdl-obj-name">{c.name}</span>}
+            <span className="mdl-obj-name">{c.name}</span>
             {c.draft ? <span className="mdl-dot" title="New: kept on its first change">+</span> : <span />}
             <span className="mdl-obj-n">{Math.round(c.age)} y · {c.sex < 0.34 ? '♀' : c.sex > 0.66 ? '♂' : '⚥'}</span>
           </div>

@@ -3,16 +3,17 @@
 import { create } from 'zustand';
 import { MENU_ITEM, type MenuItem, type MenuSection } from '@sculptor/core/contextMenu';
 import { useEditor } from '@sculptor/state/store';
-import { appsHere, openIn, showFolder, type On } from '../../script/files';
+import { appsHere, FILE, folderOf, lastOf, openIn, showFolder, type On } from '../../script/files';
+import { askName } from '../frame/Ask';
 import { onBlocks } from '../../script/stage';
 import { actIcon } from '../code/actIcons';
 import { iconOf } from '../code/fileIcons';
 import { isAsset } from '../modules/placedAssets';
-import { setData } from '../ui/props';
 import { bringFront, CITY } from '../frame/docs';
-import { hookName, hooksNow, renameHooks } from './hooks';
+import { bare, moveAll, nameTaken } from './folders';
+import { hookName, hooksNow } from './hooks';
 import { add, drop, openFile, useScripts } from './play';
-import { calledNow, move, shut, split, useViews } from './views';
+import { move, shut, split, useViews } from './views';
 
 /** the programs of this computer it can be opened in; none: not known yet, or this is not the computer Clay runs on */
 export const useApps = create<{ here: boolean; list: string[] }>(() => ({ here: false, list: [] }));
@@ -29,24 +30,13 @@ export function whereOn(file: string): { id: string; name: string }[] {
   for (const [k, h] of Object.entries(hooksNow())) if (has(h.on)) out.push({ id: useEditor.getState().entities[k] ? k : 'game', name: hookName(k, h) });
   return out;
 }
-/** the same script by another name, and what has it on told. The files that take it in by its name are the writer's own to change */
-export async function renameScript(was: string, now: string): Promise<void> {
-  const t = all(was); if (!t || was === now) return;
-  const onto = whereOn(was).length, text = t.text, to = (l: On[]): On[] => l.map((o) => (o.file === was ? { ...o, file: now } : o));
-  await add(now, text);
-  if (!useScripts.getState().files.includes(now)) return;
-  if (onto) {
-    const s = useEditor.getState(); s.pushHistory(`Rename ${was}`);
-    for (const e of Object.values(s.entities)) if (isAsset(e) && Array.isArray(e.data.scripts) && (e.data.scripts as On[]).some((o) => o.file === was)) setData(e.id, 'scripts', to(e.data.scripts as On[]));
-    const f = s.entities.floor, by = f ? onBlocks(f.data.scripts) : {};
-    if (f && Object.values(by).some((l) => l.some((o) => o.file === was))) setData('floor', 'scripts', JSON.stringify(Object.fromEntries(Object.entries(by).map(([b, l]) => [b, to(l)]))));
-  }
-  if (onto) renameHooks(was, now);
-  for (const [i, v] of useViews.getState().views.entries()) if (v.tabs.includes(was) && v.tabs.includes(now)) shut(i, [now]);
-  calledNow(was, now);
-  await drop(was);
-  await openFile(now);
-  if (onto) useScripts.setState({ note: `${now} is on what ${was} was on. Save the project to keep that` });
+/** small letters, figures, dashes, and a stroke between folders */
+export const tidyPath = (v: string): string => v.toLowerCase().replace(/[\s_]+/g, '-').replace(/[^a-z0-9/-]/g, '').replace(/^[-/]+/, '').replace(/\/[-/]+/g, '/');
+/** another name for it, or another folder, asked for */
+export function askRename(file: string): void {
+  const end = file.slice(bare(file).length);
+  askName({ title: `Rename ${lastOf(file)}`, start: bare(file), end, tidy: tidyPath, note: 'What has it on, and the files that take it in, go with it. Put folder/ before it to move it there',
+    issue: (id) => (!FILE.test(id + end) ? 'Small letters, figures and dashes' : nameTaken(id + end, file) ? 'There is one of that name' : ''), make: (id) => void moveAll([[file, id + end]]) });
 }
 export async function copyScript(file: string): Promise<void> {
   const t = all(file); if (!t) return;
@@ -55,8 +45,15 @@ export async function copyScript(file: string): Promise<void> {
   await add(`${name}-${n}${end}`, t.text);
 }
 
-/** `at`: the view it is asked from, on a tab or in the code; `ask`: to begin typing another name */
-export function fileMenu(file: string, writes: boolean, o: { at?: number; rename?(): void; short?: boolean } = {}): MenuSection[] {
+/** to another folder, picked from those there are */
+export function moveTo(list: readonly string[], no?: string): MenuItem {
+  const act = (id: string, label: string, to: string): MenuItem => ({ id, kind: MENU_ITEM.ACTION, label, run: () => void moveAll(list.map((p) => [p, to + lastOf(p)] as const)) });
+  const to = useScripts.getState().folders.filter((d) => list.some((p) => folderOf(p) !== `${d}/`) && !list.some((p) => d === p || d.startsWith(`${p}/`)));
+  const items = [...(list.some((p) => folderOf(p)) ? [act('top', 'Out of every folder', '')] : []), ...to.map((d) => act(`f ${d}`, d, `${d}/`))];
+  return no || !items.length ? { id: 'to', kind: MENU_ITEM.ACTION, label: 'Move to', icon: actIcon('move'), disabled: no ?? 'There is no other folder yet', run: () => {} } : { id: 'to', kind: MENU_ITEM.SUBMENU, label: 'Move to', icon: actIcon('move'), items };
+}
+/** `at`: the view it is asked from, on a tab or in the code */
+export function fileMenu(file: string, writes: boolean, o: { at?: number; short?: boolean } = {}): MenuSection[] {
   const { views } = useViews.getState(), { here, list } = useApps.getState(), at = o.at ?? -1, tabs = views[at]?.tabs ?? [], on = whereOn(file), no = writes ? undefined : 'Admins and owners write scripts', far = here ? undefined : 'Only at the computer Clay runs on';
   const act = (id: string, label: string, run: () => void, more: { icon?: string; disabled?: string; destructive?: boolean } = {}): MenuItem => ({ id, kind: MENU_ITEM.ACTION, label, run, ...more });
   const away = (f: Promise<void>): void => { void f.catch(say); };
@@ -72,7 +69,7 @@ export function fileMenu(file: string, writes: boolean, o: { at?: number; rename
     act('name', 'Copy its name', () => void navigator.clipboard.writeText(file).catch(say), { icon: actIcon('copy') })] });
   if (!o.short) out.push({ id: 'on', items: [
     on.length ? { id: 'where', kind: MENU_ITEM.SUBMENU, label: `On ${on.length} ${on.length === 1 ? 'thing' : 'things'}`, icon: actIcon('on'), items: on.slice(0, 30).map((x, i) => act(`w${i}`, x.name, () => { bringFront(CITY); useEditor.getState().select([x.id]); })) } : act('where', 'On nothing yet', () => {}, { disabled: 'Pick a thing, then Properties, Scripts, Add' }),
-    ...(o.rename ? [act('rename', 'Rename…', o.rename, { icon: actIcon('rename'), disabled: no })] : []), act('copy', 'Make a copy', () => void copyScript(file), { icon: actIcon('copy'), disabled: no }),
+    act('rename', 'Rename…', () => askRename(file), { icon: actIcon('rename'), disabled: no }), moveTo([file], no), act('copy', 'Make a copy', () => void copyScript(file), { icon: actIcon('copy'), disabled: no }),
     no ? act('drop', 'Delete', () => {}, { icon: actIcon('delete'), disabled: no }) : { id: 'drop', kind: MENU_ITEM.SUBMENU, label: 'Delete', icon: actIcon('delete'), items: [act('sure', on.length ? `Delete ${file}, and it is on ${on.length}` : `Delete ${file} for good`, () => void drop(file), { destructive: true })] }] });
   return out;
 }

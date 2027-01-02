@@ -36,7 +36,7 @@ try {
   page.on('pageerror', (e) => wrong.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') wrong.push(m.text()); });
   const shot = (n) => (SHOTS ? page.screenshot({ path: join(SHOTS, `code-${n}.png`) }) : 0), box = codeBox(page), foot = page.locator('.ck-foot'), pick = page.locator('.ck-pick'), MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
   await page.goto(`${base}/project.html?key=${KEY}&p=mine`); await page.waitForFunction(() => window.__accra?.editor?.open, null, { timeout: 60000 });
-  await page.locator('.fr-docs .fr-ib').first().click(); await page.getByText('Scripts', { exact: true }).last().click(); await page.getByRole('button', { name: 'door', exact: true }).click(); await box.waitFor();
+  await page.locator('.fr-docs .fr-ib').first().click(); await page.getByText('Scripts', { exact: true }).last().click(); await page.locator('.fd-row', { hasText: 'door' }).click(); await box.waitFor();
 
   const inkOf = (t) => box.at.evaluate((e, t) => { const w = document.createTreeWalker(e, 4); let n; while ((n = w.nextNode())) if (n.data === t) return getComputedStyle(n.parentElement).color; }, t);
   check(await box.text() === DOOR, 'the file as it is'); check(await until(async () => (await foot.innerText()).includes('1 error')), 'a name that is not there is said to be wrong');

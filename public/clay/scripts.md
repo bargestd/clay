@@ -4,7 +4,7 @@ A script makes something in your project do something: a door that opens when yo
 
 ## Your first one
 
-1. Open **+ ▸ Scripts**, press **+** in the list, call it `spin`, leave **JavaScript** picked, and press **Create**. It starts as this:
+1. Open **+ ▸ Scripts**, press **+** in **Files**, on the left, call it `spin`, leave **JavaScript** picked, and press **Create**. It starts as this:
 
 ```js spin.js
 import { Script, prop } from 'clay/script';
@@ -48,9 +48,8 @@ export default class Door extends Script {
   start() {
     this.shut = this.thing.turn;
     this.to = this.shut;
-    const how = { within: this.props.within };
-    this.on('player:near', () => { this.to = this.shut + this.props.opens; this.world.say('Come in'); }, how);
-    this.on('player:far', () => { this.to = this.shut; }, how);
+    this.on('player:near', () => { this.to = this.shut + this.props.opens; this.world.say('Come in'); }, { within: this.props.within });
+    this.on('player:far', () => { this.to = this.shut; }, { within: this.props.within });
   }
   update(dt) {
     this.thing.turn += (this.to - this.thing.turn) * Math.min(1, dt * 4);
@@ -349,8 +348,38 @@ The **Time** tab says how long each script takes in a frame, whatever it is writ
 
 - Every script opens in a tab. A tab can be dragged along the row. **Split right**, the button at the end of the row, or the tab's own menu gives two views; a tab can be dragged, or sent with its menu, from one to the other. A view whose last tab is closed goes away.
 - The **Console** is along the bottom. Its buttons put it in the dock at the side or in a window of its own, and the button in the status bar hides and shows it.
-- A right click works everywhere: on the list, on a script, on a tab, in the code. From a script's menu you can rename it, make a copy, see what it is on, open it **in another program** or show its **folder**.
+- A right click works everywhere: in Files, on a script, on a tab, in the code. From a script's menu you can rename it, make a copy, see what it is on, open it **in another program** or show its **folder**.
 - At the bottom right, in the status bar: where you are, the colours, line ends, what a line is set in by, and a lock against typing.
+
+## Files and folders
+
+**Files**, on the left, has the project's scripts. Press the folder with a **+** to make a folder, and carry scripts into it, or folders into each other. Ctrl or ⌘ picks one more, Shift picks all from one to the other. F2 gives a script or a folder another name.
+
+When a script or a folder moves, everything that uses it follows: what it is put on, and the scripts that take it in. A script in a folder takes in another by its path: `import { ease } from '../ease.js'`.
+
+Any tab can be carried to the other side, or onto another tab to share its place. **Put every tab back where it began**, in a tab's menu, undoes that.
+
+## As a graph
+
+The button **As a graph**, at the end of the row of open scripts, shows a JavaScript script as nodes and wires. It is the same script: change a node and its line of code changes, change the code and the nodes change. Press **Split the view** first to have the code on one side and the graph on the other.
+
+- White wires say what comes next. Coloured ones carry a value. Drag from a dot to a dot; let go on the canvas to pick what comes there.
+- **Add a node**, a double click or Tab lists everything a script can do. With a node picked, the new one goes after it.
+- Delete takes a node out and joins what was before it to what was after. Ctrl or ⌘ with C, V, D and Z copy, paste, double and undo.
+- Code with no node of its own stands in a **Code** node, as it is written.
+- While a graph cannot be written as a script, a line on it says why, and the script stays as it was.
+
+Scripts in Rust, Zig, C++ and the rest are written only. Where the nodes stand is kept in your browser, not in the project.
+
+## Git
+
+The second tab on the left keeps the project's history with git, in the Clay app on the computer the project is on. **Start with git** begins it.
+
+- It lists what has changed. Click a file to see its lines, tick what belongs together, write what it does and press **Commit**.
+- **Throw away what changed**, in a file's right-click menu, puts it back as it was.
+- The branch's name at the top makes a new branch or changes to another.
+- **Add a place to send it** takes the address of an empty repository, on GitHub or anywhere else. Then **Send** and **Get** do what they say, with the sign-in git already has on your computer. Clay asks for no password and keeps none.
+- Click a line of the history to see what that commit did.
 
 ## Writing it
 

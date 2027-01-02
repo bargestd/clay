@@ -11,7 +11,7 @@
 .sc-guide p, .sc-guide ol, .sc-guide ul { margin: 6px 0; }
 .sc-guide ol, .sc-guide ul { padding-left: 18px; }
 .sc-guide code { font: 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #f0d9a8; }
-.sc-guide a, .sc-guide .sc-a { font: inherit; color: #ff9a55; padding: 0; border: 0; background: none; text-decoration: none; cursor: pointer; } .sc-guide a:hover, .sc-guide .sc-a:hover { text-decoration: underline; }
+.sc-guide a, .sc-guide .sc-a { font: inherit; color: var(--accent-text); padding: 0; border: 0; background: none; text-decoration: none; cursor: pointer; } .sc-guide a:hover, .sc-guide .sc-a:hover { text-decoration: underline; }
 .sc-guide pre { overflow-x: auto; padding: 9px 11px; border-radius: 7px; background: #161616; }
 .sc-guide pre, .sc-ref { font: 11px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: text; }
 .sc-ref { white-space: pre-wrap; }

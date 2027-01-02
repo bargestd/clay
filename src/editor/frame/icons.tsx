@@ -19,6 +19,7 @@ export function registerFrameIcons(): void {
   // (one thing in another: a master and its copy)
   for (const k of ['prefab', 'prefabs']) registerIcon(k, glyph('M4 4h11v11H4zM9 20h11V9M9 15v5'));
   registerIcon('fr.console', glyph('M4 7l5 5-5 5M12 17h8'));
+  registerIcon('fr.bar', drawn(['M4 6.500h16v4H4z', 'M4 14.500h16M4 18.500h10']));
   registerIcon('fr.code', glyph('M8 7l-5 5 5 5M16 7l5 5-5 5'));
   registerIcon('fr.plug', glyph('M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4'));
   registerIcon('sculpt.erosion', glyph(GLYPHS.erosion));

@@ -4,7 +4,7 @@
    (docs/editor/08-visual-style.md). The sheets these had from when each editor was a window are laid over here. */
 .clay .veh-help-scrim.veh-help-scrim { position: absolute; z-index: 60; padding: 24px; background: rgba(0, 0, 0, .6); -webkit-backdrop-filter: none; backdrop-filter: none; font-size: 12px; }
 .clay .veh-help-scrim :is(.veh-help, .veh-ask) { border: 0; border-radius: 16px; background: #1f1f1f; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 30px 90px rgba(0, 0, 0, .8), 0 0 0 1px rgba(255, 255, 255, .08); }
-.clay .veh-help-scrim button:focus-visible { outline: 2px solid #ffb27d; outline-offset: 1px; }
+.clay .veh-help-scrim button:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 1px; }
 
 /* the help: columns of keys, told apart by space */
 .clay .veh-help-scrim .veh-help { width: min(1120px, 100%); padding: 0 0 18px; }

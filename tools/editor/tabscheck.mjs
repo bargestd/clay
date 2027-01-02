@@ -29,16 +29,16 @@ try {
   page.on('pageerror', (e) => errors.push(e.message));
   const shot = (n) => (args.shots ? page.screenshot({ path: join(args.shots, `${n}.png`) }) : null);
   const load = async () => { await page.goto(`${base}/project.html?key=${KEY}&p=mine`); await page.waitForFunction(() => window.__accra?.editor?.open, null, { timeout: 60000 }); };
-  const openDoc = async () => { await page.getByRole('button', { name: 'New or open' }).or(page.locator('.fr-docs .fr-ib')).first().click(); await page.getByText('Scripts', { exact: true }).last().click(); await page.locator('.gx-graph').first().waitFor(); };
-  const row = (n) => page.locator('.gx-graph', { hasText: new RegExp(`^${n}`) }), view = (i) => page.locator('.sc-one').nth(i), tabs = (i) => view(i).locator('.ctv-tab').evaluateAll((l) => l.map((e) => e.dataset.id.replace('.js', '')).join());
+  const openDoc = async () => { await page.getByRole('button', { name: 'New or open' }).or(page.locator('.fr-docs .fr-ib')).first().click(); await page.getByText('Scripts', { exact: true }).last().click(); await page.locator('.fd-row').first().waitFor(); };
+  const row = (n) => page.locator('.fd-row', { hasText: new RegExp(`^${n}`) }), view = (i) => page.locator('.sc-one').nth(i), tabs = (i) => view(i).locator('.ctv-tab').evaluateAll((l) => l.map((e) => e.dataset.id.replace('.js', '')).join());
   const item = (n) => page.getByRole('menuitem', { name: n }).or(page.locator('[role^=menuitem]', { hasText: n })).first();
   await load(); await openDoc();
 
   // tabs
   for (const n of ['one', 'two', 'three']) { await row(n).click(); await page.locator('.ctv-tab[aria-selected=true]', { hasText: `${n}.js` }).waitFor(); }
   check(await tabs(0) === 'one,two,three', 'a script opened has a tab, beside those open already');
-  const h = await page.evaluate(() => ['.sc-one .ctv-head', '.fr-list > header', '.dock-group-header'].map((s) => document.querySelector(s)?.getBoundingClientRect()).map((r) => r && [r.top, r.height].join()));
-  check(h[0] === h[2], `its row stands level with the dock's head, and as high (${h.join(' | ')})`);
+  const h = await page.evaluate(() => ['.sc-one .ctv-head', '.dock-group-header'].map((s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility({ visibilityProperty: true })).at(-1)?.getBoundingClientRect()).map((r) => r && [r.top, r.height].join()));
+  check(h[0] === h[1], `its row stands level with the dock's head, and as high (${h.join(' | ')})`);
   check(await view(0).locator('.ctv-tab svg').count() >= 3, 'each with the icon of what it is written in'); await shot('tabs-1');
   await view(0).locator('.ctv-tab', { hasText: 'two.js' }).locator('.ctv-tab-x').click({ force: true });
   check(await until(async () => await tabs(0) === 'one,three'), 'its cross closes it');

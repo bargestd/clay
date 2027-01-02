@@ -86,7 +86,7 @@ try {
   // wrong ones
   await writeFile(join(P, 'scripts/bell.js'), "import { Script } from 'clay/script';\nexport default class Bell extends Script {\n  update() {\n    console.log('ding', { turn: 1 / 3 });\n    this.nothing.here = 1;\n  }\n}\n");
   check(await until(async () => /1 stopped/.test(await page.locator('.sc-run').textContent())), 'changed on the disk while it plays, and wrong: it alone is stopped');
-  await page.locator('.sc-run').click(); await page.locator('.gx-graph', { hasText: 'bell' }).click();
+  await page.locator('.sc-run').click(); await page.locator('.fd-row', { hasText: 'bell' }).click();
   check(await until(async () => /Line 5.*here/.test(await page.locator('.sc-foot').textContent().catch(() => ''))), 'what went wrong is said, and in which line'); await shot('4-wrong');
   await page.getByRole('button', { name: 'Reference' }).or(page.getByRole('tab', { name: 'Reference' })).first().click(); await wait(200); await shot('6-reference');
   const says = page.locator('.sc-says button', { hasText: 'ding' }); check(await until(async () => /ding \{"turn":0\.3333\}.*bell\.js:4/s.test(await says.first().innerText())), 'the Console has what it wrote, and where'); await shot('6-console');

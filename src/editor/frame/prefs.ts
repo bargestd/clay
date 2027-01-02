@@ -32,6 +32,8 @@ export interface FrameSet {
   lowH: number;
   /** the Assets and Sounds window's size, or its own (px) */
   wide: { w: number; h: number } | null;
+  /** how far that window was carried from the middle */
+  wideAt: { x: number; y: number } | null;
   /** its category list's and preview's widths, in the window and along the bottom (px) */
   cats: number; info: number; lowCats: number; lowInfo: number;
   /** how each lists what it has, in the window and along the bottom (`low…`) */
@@ -52,11 +54,15 @@ export interface FrameSet {
   pal: { x: number; y: number } | null;
   /** what was taken from Find any tool, the last first */
   found: string[];
+  /** the editor's one colour, '#rrggbb' (none: Clay's orange): ./accent.ts */
+  accent: string;
+  /** the options bar of a window turned on or off by hand, by the window's id (none: as the window has it) */
+  bars: Record<string, boolean>;
   /** the tool used last of each of the toolbox's families, by the family's id */
   last: Record<string, string>;
 }
 export const FRAME_DEFAULTS: FrameSet = {
-  list: 'left', listOpen: true, assets: 'window', sound: 'window', graphs: 'dock', lowH: 300, wide: null, cats: 176, info: 268, lowCats: 168, lowInfo: 236, arr: {}, found: [], stars: [], recent: [], size: 30, tips: 'on', next: true, openOnPick: true, calm: false, pal: null, last: {},
+  list: 'left', listOpen: true, assets: 'window', sound: 'window', graphs: 'dock', lowH: 300, wide: null, cats: 176, info: 268, lowCats: 168, lowInfo: 236, arr: {}, found: [], stars: [], recent: [], size: 30, tips: 'on', next: true, openOnPick: true, calm: false, pal: null, last: {}, accent: '', bars: {}, wideAt: null,
 };
 
 const KEY = 'accra.frame.v1';
@@ -105,10 +111,11 @@ export function setWhere(w: Wide, where: Where): void {
   if (where === 'bottom' && o.modal === w) useOpenNow.setState({ modal: null, low: w });
   else if (where === 'window' && o.low === w) useOpenNow.setState({ low: null });
 }
-/** the list shown or hidden: its pane, or its tab in `dock` (the city's, or the document's in front) */
-export const toggleList = (dock?: { getState(): { toggle(tab: string): void } }): void => {
+/** the list shown or hidden: its pane, or its tab in `dock` (the city's, or the document's in front); `home`: the tab that is that window's list */
+export const toggleList = (dock?: { getState(): { toggle(tab: string): void } }, home?: string): void => {
   const f = useFrame.getState();
-  if (f.list === 'left') setFrame({ listOpen: !f.listOpen });
+  if (dock && home) dock.getState().toggle(home);
+  else if (f.list === 'left') setFrame({ listOpen: !f.listOpen });
   else if (dock) dock.getState().toggle('layers');
   else void import('./dock').then((m) => m.useDock.getState().toggle('layers'));
 };

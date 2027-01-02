@@ -1,0 +1,19 @@
+/* the Files tab (Files.tsx): a tree of its own, not the frame's list */
+.fd { height: 100%; overflow: auto; box-sizing: border-box; padding: 4px 6px 24px; }
+.fd-tree { outline: 0; border-radius: 6px; } .fd-tree.over { box-shadow: inset 0 0 0 1px var(--accent); }
+.fd-row { display: flex; align-items: center; gap: 6px; height: 24px; padding-right: 8px; border-radius: 5px; color: #c9c9c9; font-size: 12.5px; white-space: nowrap; cursor: default; user-select: none; }
+.fd-row:hover { background: rgba(255, 255, 255, .04); }
+.fd-row.on { background: #2b2b2d; color: #f2f2f2; }
+.fd-tree:focus-visible .fd-row.at { box-shadow: inset 0 0 0 1px var(--accent-soft); }
+.fd-row.over { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.fd-row > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fd-row > :is(svg, .fd-ic) { flex: none; }
+.fd-row > .fd-ch { flex: none; width: 12px; color: #7d7d7d; transition: rotate .12s; } .fd-row[aria-expanded='true'] > .fd-ch { rotate: 90deg; }
+.fd-row small { flex: none; color: #8a8a8a; font-size: 11px; }
+.fd-row .fd-dot { width: 6px; height: 6px; border-radius: 50%; background: #d6d6d6; }
+.fd-row .en-bad { flex: none; margin: 0; }
+.fd-row.new > span { color: #8cc98f; } .fd-row.changed > span { color: #e0c07a; } .fd-row.clash > span { color: #ff9c92; }
+.fd-ic { display: inline-flex; } .fd-ic svg { width: 100%; height: 100%; }
+.fd-none { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin: 8px; color: #8a8a8a; font-size: 12px; }
+.sc-made .sc-name em { color: var(--fr-t3); font-size: 14px; font-style: normal; }
+[data-calm] .fd-row > .fd-ch { transition: none; }

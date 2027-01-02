@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@sculptor/ui/icons';
 import { SaveButton } from '../frame/DocShell';
+import { NameBox, type NameAsk } from '../frame/Ask';
 import { frameTakes } from '../frame/docs';
 import { tipAttrs } from '../ui/ToolTip';
 import { dirtyOf, type Files } from './files';
@@ -17,17 +18,8 @@ export function Rows({ items, on, pick, menu }: { items: { id: string; name: str
 }
 /** a new one's id, typed: what is wrong with it is said as it is typed. `meant`: what it is called if nothing is typed; `children`: what else
  *  is chosen for it, drawn for the name as it stands */
-export function NameNew({ issue, example, note = 'Its name, as graphs and code call it', meant = '', start = '', does = 'Create', make, close, children }: { issue(id: string): string; example: string; note?: string; meant?: string; /** what stands there to begin with, and what the button says */ start?: string; does?: string; make(id: string): void; close(): void; children?(id: string): ReactNode }) {
-  const [v, setV] = useState(start), id = v.trim() || meant, bad = id ? issue(id) : '';
-  return (
-    <form className="gx-newrow" onSubmit={(e) => { e.preventDefault(); if (id && !bad) { make(id); close(); } }}>
-      <input className="gx-find" autoFocus value={v} placeholder={example} aria-label="Its name" spellCheck={false} onChange={(e) => setV(e.target.value.toLowerCase())}
-        onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }} />
-      <small className={`gx-newnote ${bad ? 'bad' : ''}`}>{bad || note}</small>
-      {children?.(id)}
-      <div className="gx-newacts"><button type="button" className="gx-chip" onClick={close}>Cancel</button><button type="submit" className="gx-chip on" disabled={!id || !!bad}>{does}</button></div>
-    </form>
-  );
+export function NameNew({ note = 'Its name, as graphs and code call it', ...p }: NameAsk & { close(): void; children?(id: string): ReactNode }) {
+  return <NameBox note={note} tidy={(v) => v.toLowerCase()} {...p} />;
 }
 /** pressed twice */
 export function Sure({ label, ask = 'Press again to delete', run, children }: { label: string; ask?: string; run(): void; children?: ReactNode }) {

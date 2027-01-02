@@ -25,7 +25,7 @@ import { openFaults } from '../engine/Faults';
 import { openPanels } from '../engine/Panels';
 import { PlayMore } from '../engine/Play';
 import { openTables } from '../engine/Tables';
-import { cityKit, dismissTab, dockSections, menuAt, showTab, tabInfo } from '../ui/dockFloat';
+import { barOn, cityKit, dismissTab, dockSections, menuAt, setBar, showTab, tabInfo } from '../ui/dockFloat';
 import ToolTips, { tipAttrs } from '../ui/ToolTip';
 import { run } from './commands';
 import { CITY, bringFront, frontDoc, setFrameKey, useDocs } from './docs';
@@ -52,7 +52,7 @@ function tabsMenu(): MenuItem {
 }
 
 function clayMenu(): MenuSection[] {
-  const s = useEditor.getState(), f = useFrame.getState(), some = s.selectedIds.length ? undefined : 'Select something first', doc = frontDoc();
+  const s = useEditor.getState(), f = useFrame.getState(), some = s.selectedIds.length ? undefined : 'Select something first', doc = frontDoc(), kit = doc?.kit ?? cityKit, home = kit.home;
   return [
     // (a document with a history of its own has these in the bar)
     ...(doc?.own ? [] : [{ id: 'work', items: [
@@ -63,8 +63,9 @@ function clayMenu(): MenuSection[] {
         act('del', 'Delete', 'delete', () => run('delete'), { at: 'delete', disabled: some })]),
     ] }]),
     { id: 'view', items: [
-      { id: 'list', kind: MENU_ITEM.CHECKBOX, label: 'List', icon: 'fr.list', shortcut: shown(keyOf('list')) || undefined,
-        checked: f.list === 'left' ? f.listOpen : (doc?.kit ?? cityKit).useDock.getState().groups.some((g) => g.active === 'layers'), run: () => run('list') },
+      { id: 'list', kind: MENU_ITEM.CHECKBOX, label: home ? tabInfo(home, kit).title : 'List', icon: 'fr.list', shortcut: shown(keyOf('list')) || undefined,
+        checked: f.list === 'left' && !home ? f.listOpen : kit.useDock.getState().groups.some((g) => g.active === (home ?? 'layers')), run: () => run('list') },
+      { id: 'bar', kind: MENU_ITEM.CHECKBOX, label: 'Options bar', icon: 'fr.bar', checked: barOn(kit), run: () => setBar(kit, !barOn(kit)) },
       tabsMenu(),
       act('assets', 'Assets', 'assets', () => run('assets'), { at: 'assets' }),
       ...(game().plays ? [act('sounds', 'Sounds', 'sound', () => run('sounds'), { at: 'sounds' })] : []),

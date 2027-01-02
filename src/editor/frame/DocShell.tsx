@@ -8,7 +8,7 @@ import { useLayoutEffect, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useDockLayout } from '@sculptor/state/dockLayout';
 import { Icon } from '@sculptor/ui/icons';
-import { FloatingDockWindows, KitCtx, KitPortals, type DockKit } from '../ui/dockFloat';
+import { FloatingDockWindows, KitCtx, KitPortals, useBarOn, type DockKit } from '../ui/dockFloat';
 import ToolTips, { tipAttrs } from '../ui/ToolTip';
 import { DockPanels, DockRail, ListPane, dockVars } from './DockSide';
 import { useDocs } from './docs';
@@ -31,7 +31,7 @@ import './windows.css';
 registerFrameIcons();
 startMotion();
 
-export interface ShellTab { title: string; icon: string; node: ReactNode }
+export interface ShellTab { title: string; icon: string; node: ReactNode; /** in its head: its own buttons, and how many it has */ acts?: ReactNode; count?: ReactNode }
 export interface ShellProps {
   kit: DockKit;
   front: boolean;
@@ -54,7 +54,7 @@ export interface ShellProps {
   /** at the row's right end, whatever the tool: how the view is framed, whose keys */
   optionsEnd?: ReactNode;
   hint?: string;
-  /** `find`: a search over the list, what it looks for (the list keeps what matches: listFind.ts) */
+  /** the frame's own list, for a window that wants one. `find`: a search over the list, what it looks for (the list keeps what matches: listFind.ts) */
   list?: ShellTab & { acts?: ReactNode; find?: string };
   tabs: Record<string, ShellTab>;
   /** the view: a `main.viewport-host` with what is over it */
@@ -73,9 +73,9 @@ export function DocShell(p: ShellProps) {
   const list = p.list && (p.list.find ? { ...p.list, title: head!.name, node: <><Find id={kit.id} label={p.list.find} q={q} />{p.list.node}</> } : { ...p.list, title: head!.name });
   const bar = useDocs((s) => s.bar), widths = useDockLayout((s) => s.widths);
   const side = useFrame((s) => s.list), listOpen = useFrame((s) => s.listOpen), size = useFrame((s) => s.size), next = useFrame((s) => s.next), calm = useFrame((s) => s.calm);
-  const docked = list && side === 'dock', all: Record<string, ShellTab> = list ? { layers: list, ...tabs } : tabs;
+  const docked = list && side === 'dock', options = useBarOn(kit), both = kit.rails === 'both', all: Record<string, ShellTab> = list ? { layers: list, ...tabs } : tabs;
   kit.info.clear();
-  for (const [id, t] of Object.entries(all)) kit.info.set(id, { title: t.title, icon: t.icon });
+  for (const [id, t] of Object.entries(all)) kit.info.set(id, { title: t.title, icon: t.icon, acts: t.acts, count: t.count });
   const ids = [...(docked ? ['layers'] : []), ...Object.keys(tabs)].join();
   useLayoutEffect(() => { kit.useDock.getState().install(ids ? ids.split(',') : []); }, [kit, ids]);
   return (
@@ -91,14 +91,16 @@ export function DocShell(p: ShellProps) {
             <button type="button" className="fr-ib" onClick={p.close} {...tipAttrs({ name: 'Close', key: 'Esc' })}><Icon name="x" /></button>
           </div>
         )}
-        <div className="tool-options">
+        {options && <div className="tool-options">
           {p.tool && <span className="fr-o1"><Icon name={p.tool.icon} /><b>{p.tool.name}</b></span>}
           {p.options}
           {next && p.hint ? <span className="fr-next" title={p.hint}>{p.hint}</span> : <span className="fr-sp" />}
           {p.optionsEnd && <div className="fr-oend">{p.optionsEnd}</div>}
-        </div>
+        </div>}
         <div className="workspace" data-kit={kit.id} style={dockVars(widths)}>
+          {both && <DockRail side="left" />}
           {list && <ListPane title={list.title} acts={list.acts} count={head!.count && <small>{head!.count}</small>} />}
+          {both && <DockPanels side="left" />}
           {p.view}
           {p.chips && <div className="fr-chips">{p.chips}</div>}
           {p.under && <div className="fr-under">{p.under}</div>}

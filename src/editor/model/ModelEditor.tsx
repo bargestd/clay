@@ -65,6 +65,7 @@ import { Studio, studioPlacer } from './studio';
 import { WorldPlacer, WorldView, enterWorld, leaveWorld, refreshGame } from './world';
 import { closeHosted, hostNow, saveHosted, type AddedPiece, type ModelHost, type ModelSource, type Scenery } from './hosted';
 import { create } from 'zustand';
+import { askName } from '../frame/Ask';
 import { SERVED } from '../../core/served';
 
 registerIcon('model.vsel', (p: { size?: number | string; strokeWidth?: number | string; className?: string }) => (
@@ -1262,7 +1263,7 @@ const fadeItems = (keys: readonly string[]): MenuItem[] => {
 
 function Objects({ doc, ss, scenery }: { doc: Doc; ss: Session; scenery: readonly Scenery[] }) {
   const osel = useModel((s) => s.osel), active = useModel((s) => s.active), fade = useModel((s) => s.fade), setFade = useModel((s) => s.setFade);
-  const [naming, setNaming] = useState<string | null>(null), anchor = useRef<string | null>(null), list = useRef<HTMLDivElement>(null);
+  const anchor = useRef<string | null>(null), list = useRef<HTMLDivElement>(null);
   const drag = useRef<string[] | null>(null), [drop, setDrop] = useState<{ key: string; where: 'before' | 'after' | 'into' } | null>(null);
   useScenery(scenery);
   const { isolatedOn, nameOf, scrollTo, isolate, showAll, hideOrShow, withRows, view, nHidden } = objTools(doc, ss);
@@ -1307,7 +1308,7 @@ function Objects({ doc, ss, scenery }: { doc: Doc; ss: Session; scenery: readonl
       ] },
       { id: 'layers', label: 'Layers', items: layerItems(doc, ss, keys, withRows) },
       { id: 'edit', items: [
-        act('rename', 'Rename', () => setNaming(r.key), { disabled: one ? undefined : 'One at a time' }),
+        act('rename', 'Rename…', () => named(r), { disabled: one ? undefined : 'One at a time' }),
         act('dup', 'Duplicate', () => withRows(keys, () => ss.duplicate()), { icon: 'model.copy', shortcut: mod('D') }),
         transformMenu(useModel.getState().tk.tool, (x) => ss.setTool(x)),
         act('join', 'Join into one object', () => withRows(keys, () => ss.join()), { icon: 'model.merge', shortcut: mod('J'), disabled: keys.length > 1 ? undefined : 'Select two objects or more (Ctrl or Shift on the rows)' }),
@@ -1317,6 +1318,7 @@ function Objects({ doc, ss, scenery }: { doc: Doc; ss: Session; scenery: readonl
     openMenuAt(sections, { x: e.clientX, y: e.clientY }, { pointer: { x: e.clientX, y: e.clientY }, ray: new Ray(), selection: [], tool: 'select', hit: null });
   };
 
+  const named = (r: { key: string; group?: unknown }): void => { const was = r.group ? layerName(doc, r.key) : doc.objs[r.key].name; askName({ title: r.group ? 'Rename the group' : 'Rename', start: was, make: (to) => { if (r.group) ss.renameGroup(r.key, to); else ss.rename(r.key, to); } }); };
   // (a row dragged up or down the list: the selected layers where it is one of them, else its own; dropped before or
   // after a row, or on a group's lower half, into it)
   const dragStart = (r: Row, e: React.DragEvent) => {
@@ -1405,9 +1407,9 @@ function Objects({ doc, ss, scenery }: { doc: Doc; ss: Session; scenery: readonl
             : `${o!.name}${o!.inst ? `: one shape drawn ${o!.inst.count.toLocaleString()} times (shown; its shape is not edited here yet)` : ''}${o!.fresh ? ' · made here' : o!.touched ? ' · edited by hand: the Blender script no longer changes it' : ''}`;
           const dropCls = drop?.key === r.key ? ` drop-${drop.where}` : '';
           return (
-            <div key={r.key} data-key={r.key} role="option" aria-selected={on} draggable={naming !== r.key}
+            <div key={r.key} data-key={r.key} role="option" aria-selected={on} draggable
               className={`mdl-obj ${g ? 'mdl-group' : ''} ${r.depth ? 'mdl-member' : ''} ${on ? 'on' : ''} ${!g && r.key === active ? 'active' : ''} ${hidden ? 'off' : ''}${dropCls}`}
-              onClick={(e) => click(r, e)} onDoubleClick={() => setNaming(r.key)} onContextMenu={(e) => menu(r, e)}
+              onClick={(e) => click(r, e)} onDoubleClick={() => named(r)} onContextMenu={(e) => menu(r, e)}
               onDragStart={(e) => dragStart(r, e)} onDragOver={(e) => dragOver(r, e)} onDragLeave={() => drop?.key === r.key && setDrop(null)} onDrop={(e) => dropOn(r, e)} onDragEnd={dragEnd}
               title={`${title}${sit ? ` · sits on ${layerName(doc, sit)}: kept to its surface` : ''}`}>
               <span className="mdl-lead">
@@ -1421,10 +1423,7 @@ function Objects({ doc, ss, scenery }: { doc: Doc; ss: Session; scenery: readonl
                 )}
                 {g && <Icon name={g.shut ? 'model.folder' : 'model.folderOpen'} size={13} className="mdl-folder" />}
               </span>
-              {naming === r.key ? (
-                <input className="mdl-name" autoFocus defaultValue={g ? g.name : o!.name} onClick={(e) => e.stopPropagation()} onBlur={(e) => { if (g) ss.renameGroup(r.key, e.target.value); else ss.rename(r.key, e.target.value); setNaming(null); }}
-                  onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setNaming(null); }} />
-              ) : <span className="mdl-obj-name">{g ? g.name : o!.name}{!g && (fade[r.key] ?? 1) < 1 && <span className="mdl-fade" title="Drawn see-through (Opacity, above)">{Math.round(fade[r.key] * 100)}%</span>}</span>}
+              <span className="mdl-obj-name">{g ? g.name : o!.name}{!g && (fade[r.key] ?? 1) < 1 && <span className="mdl-fade" title="Drawn see-through (Opacity, above)">{Math.round(fade[r.key] * 100)}%</span>}</span>
               {o && (o.touched || o.fresh) ? <span className="mdl-dot" title={o.fresh ? 'Made here' : 'Edited by hand'}>{o.fresh ? '+' : '•'}</span> : <span />}
               <span className="mdl-obj-n">{g ? `${mine.length} · ${tris.toLocaleString()}` : o!.inst ? `${tris.toLocaleString()} × ${o!.inst.count.toLocaleString()}` : tris.toLocaleString()}</span>
               {/* (locked: not taken in the picture; shown while locked, else as the pointer is over the row) */}
@@ -1581,7 +1580,7 @@ function EditTab({ doc, ss }: { doc: Doc | null; ss: Session | null }) {
         row('Stands', stands(o)),
         row('Made by', o.fresh ? 'You, here' : o.touched ? 'The script, then edited by hand' : 'The Blender script'),
         toggle('Hidden here', o.hidden, (v) => ss.setHidden([o.key], v), { hint: 'Out of this editor\'s picture only: the game still draws it' }),
-        buttons(button('Rename', () => { const n = window.prompt('Its name (the game reads how it stands from it: drape…, ground-<group>-…)', o.name); if (n) ss.rename(o.key, n); })),
+        buttons(button('Rename…', () => askName({ title: 'Rename', start: o.name, note: 'The game reads how it stands from it: drape…, ground-<group>-…', make: (n) => ss.rename(o.key, n) }))),
       ]),
     ], { tone: 'plain', key: 'obj', open: false }),
   ];

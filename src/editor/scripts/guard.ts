@@ -2,7 +2,7 @@
 // its text and in Rust, Zig or C++ in what it was built to (wasm/clay-guard, which clay-host runs for an exported game: one of each, so what is tried here is
 // what is played there). What is on the disk is as it was written.
 // The files a script takes in (import './ease.js') come the same way, so one that is changed is taken up by those that use it.
-import { bring, FILE, readScript } from '../../script/files';
+import { bring, FILE, readScript, scriptsAt } from '../../script/files';
 import { limitLoops } from '../../script/limit';
 
 limitLoops(3);
@@ -14,13 +14,13 @@ const made = new Map<string, Promise<string>>(), uses = new Map<string, Set<stri
 class Plain extends Error {}
 const own = (text: string, name: string): string => URL.createObjectURL(new Blob([`${text}\n//# sourceURL=${name}`], { type: 'text/javascript' }));
 async function build(file: string, text: string, name: string, above: string[]): Promise<string> {
-  const { withFiles, takesIn } = await import('../code/reads'), l = takesIn(text), to = new Map<string, string>(), base = new URL(name, location.href);
+  const { withFiles, takesIn } = await import('../code/reads'), l = takesIn(text), to = new Map<string, string>(), base = new URL(name, location.href), root = scriptsAt();
   uses.set(file, new Set());
   // (what cannot be followed is run as it is written: found by a name worked out, or in a ring)
   if (!l) throw new Plain();
   for (const t of l) {
-    const u = new URL(t.file, base), f = u.pathname.slice(u.pathname.lastIndexOf('/') + 1);
-    if (u.origin !== base.origin || u.pathname !== new URL(f, base).pathname || !FILE.test(f) || !f.endsWith('.js')) { to.set(t.file, u.href); continue; }
+    const u = new URL(t.file, base), f = u.pathname.startsWith(root) ? u.pathname.slice(root.length) : '';
+    if (u.origin !== base.origin || !FILE.test(f) || !f.endsWith('.js')) { to.set(t.file, u.href); continue; }
     if (above.includes(f)) throw new Plain();
     uses.get(file)!.add(f);
     let m = made.get(f);

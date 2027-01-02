@@ -10,6 +10,7 @@
 .fr-wrz:is(.n, .nw, .ne) { top: -5px; } .fr-wrz:is(.s, .sw, .se) { bottom: -5px; }
 .fr-wrz:is(.w, .nw, .sw) { left: -5px; } .fr-wrz:is(.e, .ne, .se) { right: -5px; }
 .fr-wide > header { height: 60px; gap: 8px; padding: 0 14px 0 24px; }
+.fr-wide > header { cursor: grab; } .fr-wide > header.held { cursor: grabbing; }
 .fr-wide > header h2 { flex: none; margin-right: 12px; font-size: 17px; letter-spacing: -.01em; }
 .fr-bfind { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 60px; height: 34px; box-sizing: border-box; padding: 0 6px 0 11px; border-radius: 7px; background: var(--fr-f); color: var(--fr-t3); }
 .fr-bfind:focus-within { background: var(--fr-f2); }
@@ -70,7 +71,7 @@
 .clay .fr-br .asset-card.on { color: #fff; }
 .clay .fr-br .asset-card.on .as-pic { box-shadow: 0 0 0 2px var(--accent); }
 .clay .fr-br .asset-card:focus-visible { outline: 0; }
-.clay .fr-br .asset-card:focus-visible .as-pic { outline: 2px solid #ffb27d; outline-offset: 3px; }
+.clay .fr-br .asset-card:focus-visible .as-pic { outline: 2px solid var(--accent-soft); outline-offset: 3px; }
 .clay .fr-br .asset-name { max-width: 100%; font-size: 12px; font-weight: 400; color: inherit; text-align: left; white-space: normal; line-height: 1.3; }
 
 /* a list: a row to each, its small picture, its name, its category and a line about it */

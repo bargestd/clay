@@ -161,6 +161,8 @@ impl Native {
         // (both would be built to the one .wasm)
         if let Some(k) = KINDS.iter().find(|k| **k != kind && scripts.join(format!("{name}.{k}")).is_file()) { return no(0, &format!("there is a script {name}.{k} too: give one of them another name")); }
         let to = std::env::temp_dir().join(format!("clay-native-{}", std::process::id()));
+        // (built by its own name, whatever folder it is in)
+        let file = file.rsplit('/').next().unwrap_or(file);
         let done = if kind == "rs" { rust(&mut found.0, root, kept, &to, file, &text) } else { by_zig(&mut found.1, root, kept, &to, file, &text) };
         let done = done.and_then(|(ok, mut l)| {
             if ok {

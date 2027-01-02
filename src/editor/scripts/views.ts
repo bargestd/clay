@@ -4,16 +4,16 @@ import { create } from 'zustand';
 import { project } from '../../data/project';
 
 export interface View { tabs: string[]; on: string }
-interface Views { views: View[]; /** the one in hand */ at: number; /** the first one's share of the width */ share: number }
+interface Views { views: View[]; /** the one in hand */ at: number; /** the first one's share of the width */ share: number; /** those drawn as a graph, each as its view and its file: one script may stand as code in one view and as a graph in the other */ graph: Record<string, true> }
 const KEY = (): string => `clay.scripttabs.${project().scripts}`, none = (): View => ({ tabs: [], on: '' });
 /** good against what there is: two at most, none of them empty but the first, and each showing one it has */
 function right(s: Views): Views {
   let views = s.views.slice(0, 2).map((v) => { const tabs = [...new Set(v.tabs)]; return { tabs, on: tabs.includes(v.on) ? v.on : tabs[0] ?? '' }; });
   let at = Math.min(Math.max(0, s.at), views.length - 1);
   if (views.length > 1 && views.some((v) => !v.tabs.length)) { const keep = views.findIndex((v) => v.tabs.length); views = keep < 0 ? [none()] : [views[keep]]; at = 0; }
-  return { views: views.length ? views : [none()], at: Math.max(0, at), share: Math.min(0.85, Math.max(0.15, s.share || 0.5)) };
+  return { views: views.length ? views : [none()], at: Math.max(0, at), share: Math.min(0.85, Math.max(0.15, s.share || 0.5)), graph: s.graph ?? {} };
 }
-export const useViews = create<Views>(() => ({ views: [none()], at: 0, share: 0.5 }));
+export const useViews = create<Views>(() => ({ views: [none()], at: 0, share: 0.5, graph: {} }));
 const get = useViews.getState;
 function put(p: Partial<Views>): void {
   const s = right({ ...get(), ...p });
@@ -56,4 +56,9 @@ export function move(file: string, from: number, to: number, before: string | nu
 /** the file in hand beside itself, or beside what else is open */
 export const split = (file: string, from: number): void => move(file, from, from ? 0 : 1, null, true);
 export const shared = (share: number): void => put({ share });
-export const calledNow = (was: string, now: string): void => put({ views: get().views.map((v) => ({ on: v.on === was ? now : v.on, tabs: v.tabs.map((f) => (f === was ? now : f)) })) });
+/** a graph is drawn of JavaScript only (./graph) */
+export const hasGraph = (file: string): boolean => file.endsWith('.js');
+/** as a graph in that view, or as code again */
+export function asGraph(at: number, file: string, on = !get().graph[`${at} ${file}`]): void { const { [`${at} ${file}`]: _, ...graph } = get().graph; put({ graph: on ? { ...graph, [`${at} ${file}`]: true } : graph }); }
+/** some have other names now */
+export const calledNow = (went: ReadonlyMap<string, string>): void => put({ graph: Object.fromEntries(Object.keys(get().graph).map((k) => [`${k[0]} ${went.get(k.slice(2)) ?? k.slice(2)}`, true as const])), views: get().views.map((v) => ({ on: went.get(v.on) ?? v.on, tabs: v.tabs.map((f) => went.get(f) ?? f) })) });

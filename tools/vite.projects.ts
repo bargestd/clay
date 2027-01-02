@@ -8,7 +8,9 @@
 //   GET, POST, DELETE /__projects/<id>/icon.png, loading.jpg   what its game shows; 204 where there is none
 //   GET  /__projects/<id>/<file>            one of its files: clay.project.json, world.json, assets/<model>
 //   POST /__projects/<id>/world.json        saved whole, and only onto the version the page read (x-onto: tools/guard.mjs)
-//   GET, POST, DELETE /__projects/<id>/scripts[/<name>.js]   its scripts (src/script), each kept onto the version it was read at
+//   GET, POST, DELETE /__projects/<id>/scripts[/<name>.js]   its scripts (src/script), each kept onto the version it was read at. A name is a path:
+//                                           enemies/move.js. The list has the folders too, each with a stroke at its end
+//   POST /__projects/<id>/scripts {folder} | {move, to} | {drop}   a folder made; a script or a folder moved; an empty folder deleted
 //   POST /__projects/<id>/scripts/<name>.js/open, /folder   opened in another program of this machine (the body: which; none: its own choice
 //                                           for text), or shown in its folder. Which there are: clay-host says (/__apps); here there are none
 //   .../__city/scripts[...]                 the same for the whole game's own scripts, in public/edits/scripts
@@ -17,7 +19,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { cp, mkdir, readFile, readdir, rename, rm, rmdir, stat, unlink, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, readFile, readdir, rename, rm, rmdir, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
@@ -37,7 +39,7 @@ const body = (req: IncomingMessage, most: number): Promise<Buffer> => new Promis
   req.on('end', () => ok(Buffer.concat(l))); req.on('error', no);
 });
 
-const SCRIPT = /^[a-z0-9][a-z0-9-]{0,59}\.js$/, PLUGIN = /^[a-z0-9][a-z0-9-]{0,39}\.[a-z0-9][a-z0-9-]{0,39}$/;
+const DEEP = 8, SCRIPT = /^(?:[a-z0-9][a-z0-9-]{0,59}\/){0,7}[a-z0-9][a-z0-9-]{0,59}\.js$/, PATH = /^(?:[a-z0-9][a-z0-9-]{0,59}\/){0,7}[a-z0-9][a-z0-9-]{0,59}$/, PLUGIN = /^[a-z0-9][a-z0-9-]{0,39}\.[a-z0-9][a-z0-9-]{0,39}$/;
 const TARGETS = ['web', 'mac', 'windows', 'xbox', 'ps5'], plain = (o: unknown): o is Record<string, unknown> => typeof o === 'object' && o !== null && !Array.isArray(o);
 const targets = (t: unknown): object => { if (plain(t) && Object.entries(t).every(([k, v]) => TARGETS.includes(k) && plain(v))) return t; throw new Said(400, `targets are ${TARGETS.join(', ')}`); };
 const PACKS = ['sky', 'water', 'plants', 'cars', 'people'], packs = (t: unknown): object => { if (plain(t) && Object.entries(t).every(([k, v]) => PACKS.includes(k) && plain(v))) return t; throw new Said(400, `packs are ${PACKS.join(', ')}`); };
@@ -68,25 +70,62 @@ export function projects(root: string): Plugin {
     }
     throw new Said(409, 'there are a hundred of that name');
   };
+  /** every script, and every folder with a stroke at its end (as wasm/clay-host/src/folders.rs) */
+  const within = async (dir: string, above = '', deep = 1): Promise<string[]> => (await Promise.all((await readdir(dir, { withFileTypes: true }).catch(() => [])).map(async (e) => {
+    const at = above + e.name;
+    return e.isDirectory() ? (PATH.test(e.name) && deep < DEEP ? [`${at}/`, ...await within(`${dir}/${e.name}`, `${at}/`, deep + 1)] : []) : SCRIPT.test(e.name) ? [at] : [];
+  }))).flat();
+  const there = (f: string): Promise<boolean> => lstat(f).then(() => true, () => false);
+  const linked = async (dir: string, name: string): Promise<boolean> => { let at = dir; for (const p of name.split('/').slice(0, -1)) { at += `/${p}`; if (await lstat(at).then((s) => s.isSymbolicLink(), () => false)) return true; } return false; };
+  const folders = async (dir: string, j: Record<string, unknown>): Promise<void> => {
+    const get = (k: string): string | null => (typeof j[k] === 'string' ? j[k] as string : null), NAME = "a folder's name is small letters, figures and dashes", LINK = 'that folder is a link to somewhere else', parts = (s: string): number => s.split('/').length;
+    const made = get('folder'), dropped = get('drop'), from = get('move'), to = get('to');
+    if (made !== null) {
+      if (!PATH.test(made) || parts(made) >= DEEP) throw new Said(400, NAME);
+      if (await linked(dir, `${made}/x`)) throw new Said(403, LINK);
+      if (await there(`${dir}/${made}`)) throw new Said(409, 'there is one of that name');
+      await mkdir(`${dir}/${made}`, { recursive: true }); return;
+    }
+    if (dropped !== null) {
+      if (!PATH.test(dropped)) throw new Said(400, NAME);
+      if (await linked(dir, `${dropped}/x`)) throw new Said(403, LINK);
+      const l = await readdir(`${dir}/${dropped}`).catch(() => { throw new Said(404, 'no such folder'); });
+      if (l.some((n) => n !== '.DS_Store')) throw new Said(409, 'there are files in it');
+      await unlink(`${dir}/${dropped}/.DS_Store`).catch(() => {}); await rmdir(`${dir}/${dropped}`); return;
+    }
+    if (from === null || to === null) throw new Said(400, 'a folder to make, something to move, or a folder to delete');
+    const a = SCRIPT.test(from);
+    if (a !== SCRIPT.test(to) || (!a && !(PATH.test(from) && PATH.test(to) && parts(to) < DEEP))) throw new Said(400, NAME);
+    if (!a && to.startsWith(`${from}/`)) throw new Said(400, 'a folder cannot go into itself');
+    if (await linked(dir, `${from}/x`) || await linked(dir, to)) throw new Said(403, LINK);
+    if (!a && Math.max(0, ...(await within(`${dir}/${from}`)).map((n) => parts(n.replace(/\/$/, '')))) + parts(to) > DEEP) throw new Said(400, 'that is too many folders in each other');
+    if (!(await there(`${dir}/${from}`))) throw new Said(404, 'no such file');
+    if (await there(`${dir}/${to}`)) throw new Said(409, 'there is one of that name');
+    await mkdir(dirname(`${dir}/${to}`), { recursive: true }); await rename(`${dir}/${from}`, `${dir}/${to}`);
+  };
   /** scripts and plugins, in the folder `at`: text, each written onto the version it was read at */
   const code = async (req: IncomingMessage, res: ServerResponse, at: string, rest: string[]): Promise<void> => {
     const what = rest[0], json = (o: unknown): void => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(o)); };
     const scripts = what === 'scripts', dir = `${at}/${what}`, name = rest.slice(1).join('/'), f = `${dir}/${name}`, onto = String(req.headers['x-onto'] ?? '?');
     if (rest.length === 1 && req.method === 'GET') {
-      const l = (await readdir(dir).catch(() => [])).filter((n) => (scripts ? SCRIPT : PLUGIN).test(n)).sort();
+      const l = scripts ? (await within(dir)).sort() : (await readdir(dir).catch(() => [])).filter((n) => PLUGIN.test(n)).sort();
       json(scripts ? l : (await Promise.all(l.map((n) => stat(`${dir}/${n}/plugin.json`).then(() => [n], () => [])))).flat());
       return;
     }
-    if (scripts && rest.length === 3 && req.method === 'POST' && (rest[2] === 'open' || rest[2] === 'folder')) {
-      const file = `${dir}/${rest[1]}`, which = (await body(req, 1e3)).toString('utf8'), [cmd, ...a] = process.env.CLAY_OPENER ? [process.env.CLAY_OPENER] : ['/usr/bin/open'];
-      if (!SCRIPT.test(rest[1]) || !(await stat(file).catch(() => null))) throw new Said(404, 'no such file');
+    if (scripts && rest.length === 1 && req.method === 'POST') { let j: unknown; try { j = JSON.parse((await body(req, 1e4)).toString('utf8')); } catch (e) { throw new Said(400, String(e)); } await folders(dir, plain(j) ? j : {}); res.end('ok'); return; }
+    // (a script's name is its path: what is asked of it can only come after it)
+    const how = rest[rest.length - 1], of = rest.slice(1, -1).join('/');
+    if (scripts && of && req.method === 'POST' && (how === 'open' || how === 'folder')) {
+      const file = `${dir}/${of}`, which = (await body(req, 1e3)).toString('utf8'), [cmd, ...a] = process.env.CLAY_OPENER ? [process.env.CLAY_OPENER] : ['/usr/bin/open'];
+      if (!SCRIPT.test(of) || !(await stat(file).catch(() => null))) throw new Said(404, 'no such file');
       if (which) throw new Said(400, `there is no ${which} on this computer`);
-      execFile(cmd, [...a, rest[2] === 'folder' ? '-R' : '-t', file], () => {});
+      execFile(cmd, [...a, how === 'folder' ? '-R' : '-t', file], () => {});
       res.end('ok'); return;
     }
-    if (rest.length > (scripts ? 2 : 3)) throw new Said(404, 'no such file');
-    if (scripts ? rest.length !== 2 || !SCRIPT.test(name) : !(name === 'allowed.json' || rest.length === 3 && PLUGIN.test(rest[1]) && (rest[2] === 'plugin.json' || rest[2] === 'main.js')))
-      throw new Said(400, scripts ? "a script's name is small letters, figures and dashes, and ends in .js" : "a plugin is who.what/plugin.json and who.what/main.js, in small letters, figures and dashes");
+    if (!scripts && rest.length > 3) throw new Said(404, 'no such file');
+    if (scripts ? !SCRIPT.test(name) : !(name === 'allowed.json' || rest.length === 3 && PLUGIN.test(rest[1]) && (rest[2] === 'plugin.json' || rest[2] === 'main.js')))
+      throw new Said(400, scripts ? "a script's name, and its folders', is small letters, figures and dashes, and it ends in .js" : "a plugin is who.what/plugin.json and who.what/main.js, in small letters, figures and dashes");
+    if (!reads(req) && await linked(dir, name)) throw new Said(403, 'that folder is a link to somewhere else');
     if (req.method === 'POST') {
       const text = (await body(req, 1 << 20)).toString('utf8');
       await mkdir(dirname(f), { recursive: true });

@@ -167,7 +167,7 @@ try {
     console.log(`---- ${l.name}`); const file = `flock-${k}.${k}`, built = [];
     for (const f of ['flock', 'turn', 'market', 'welcome', 'rules']) { const t = Date.now(), r = await build(`${f}-${k}.${k}`); built.push(Date.now() - t); if (!r.ok || r.wrong.length) check(false, `${f}-${k}.${k} is built, with nothing said against it: ${JSON.stringify(r)}`); }
     console.log(`     built in ${built.join(', ')} ms; ${(await Promise.all(['flock', 'turn'].map(async (f) => `${f} ${((await readFile(join(P, `scripts/${f}-${k}.wasm`))).length / 1024).toFixed(0)} KB`))).join(', ')}`);
-    await page.locator('.gx-graph', { hasText: `flock-${k}` }).first().click(); await box.waitFor(); check(await until(async () => (await box.text()).length > 200) && !(await foot()), 'what a new one starts as, for a thing and for a block, is built, and nothing is said against it');
+    await page.locator('.fd-row', { hasText: `flock-${k}` }).first().click(); await box.waitFor(); check(await until(async () => (await box.text()).length > 200) && !(await foot()), 'what a new one starts as, for a thing and for a block, is built, and nothing is said against it');
     for (const [, t] of guide.matchAll(new RegExp(`\`\`\`${k === 'rs' ? 'rust' : k}\\n([\\s\\S]*?)\`\`\``, 'g'))) { await writeFile(join(P, `scripts/guide-${k}.${k}`), t); const r = await build(`guide-${k}.${k}`); check(r.ok && !r.wrong.length, `the guide's own is built as printed: ${/struct \w+|\w+ = struct/.exec(t)?.[0]}`) || console.log(r); }
     const [a, b, said] = l.typo, wrongText = l.text.replace(a, b); await save(wrongText);
     check(await until(async () => { const f = await foot(); return new RegExp(`Line ${lineOf(wrongText, b)}\\b`).test(f) && said.test(f); }, 30000), 'a mistake is said at its line') || console.log(await foot()); await shot(`${k}-wrong`);
@@ -194,13 +194,13 @@ try {
     await on(24); await pick('floor'); await Play(); const size = async (id) => { const m = await el(id); return m ? Math.hypot(m[0], m[1], m[2]) : 0; };
     check(await until(async () => (await size('s1')) < 0.01 && (await size('s2')) < 0.01) && (await size('far')) > 0.9, 'on a block: it has those in it, and not one elsewhere'); await shot(`${k}-block`);
     await on(0); check(await until(async () => (await size('s1')) > 0.9), 'and what is set for it there is taken while it plays');
-    await page.locator('.gx-graph', { hasText: `market-${k}` }).first().click(); await tabOf('Values');
+    await page.locator('.fd-row', { hasText: `market-${k}` }).first().click(); await tabOf('Values');
     check(await until(async () => /stalls\s+2 things[\s\S]*open\s+(true|Some\(true\))/.test(await vals())), 'and its values are in the list') || console.log(await vals()); await tabOf('Guide'); await Stop(); await put('floor', undefined);
   }
   // one on the whole game, one on an area that the view moves into, and a script that scores
   await put('asset:lead', [{ file: 'point.js' }]);
   await run((ks) => { const s = window.__accra.editor.store.getState(), up = (x) => x[0].toUpperCase() + x.slice(1); s.updateEntity('game', { data: { ...s.entities.game.data, hooks: { game: { on: ks.map((k) => ({ file: `rules-${k}.${k}`, name: `rules${up(k)}` })) }, yard: { on: ks.map((k) => ({ file: `welcome-${k}.${k}`, name: `welcome${up(k)}` })) } } } }); }, ITS.map(([k]) => k));
-  await pick(null); await Play(); for (const [k, l] of ITS) { await page.locator('.gx-graph', { hasText: `rules-${k}` }).first().click(); await tabOf('Values'); check(await until(async () => /score\s+3/.test(await vals())), `${l.name}: one on the whole game hears a point`) || console.log(await vals(), await foot()); await page.locator('.gx-graph', { hasText: `welcome-${k}` }).first().click(); check(await until(async () => /came\s+1/.test(await vals())), `${l.name}: one on an area is told who came in`) || console.log(await vals(), await foot()); await tabOf('Guide'); }
+  await pick(null); await Play(); for (const [k, l] of ITS) { await page.locator('.fd-row', { hasText: `rules-${k}` }).first().click(); await tabOf('Values'); check(await until(async () => /score\s+3/.test(await vals())), `${l.name}: one on the whole game hears a point`) || console.log(await vals(), await foot()); await page.locator('.fd-row', { hasText: `welcome-${k}` }).first().click(); check(await until(async () => /came\s+1/.test(await vals())), `${l.name}: one on an area is told who came in`) || console.log(await vals(), await foot()); await tabOf('Guide'); }
   await Stop(); await run(() => { const s = window.__accra.editor.store.getState(); s.updateEntity('game', { data: { ...s.entities.game.data, hooks: {} } }); });
   await put('asset:lead', [{ file: 'clock.js' }, { file: 'same.js' }, { file: 'clock.js' }]); await Play(); await wait(600); ms.JavaScript = await cost(); await Stop();
   console.log(`     ${N} things moved a frame, ms (the middle one): ${Object.entries(ms).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', ')}`);

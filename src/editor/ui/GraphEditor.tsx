@@ -57,6 +57,8 @@ import { getParam, isBound, onParam, paramVersion, setParam } from '../../game/p
 
 /** a graph's name, as the compiler takes it (src/game/graph/compile.ts GRAPH_ID) */
 const GRAPH_NAME = /^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*$/;
+import { NameBox } from '../frame/Ask';
+import { drawn } from '../frame/drawn';
 import type { GraphComment, GraphFile, NodeDef, NodeInst, PinDef, PinType, Value } from '../../game/graph/types';
 
 /** whether a value typed on a "Set game value" node is set in the running game at once */
@@ -258,6 +260,7 @@ const MULTI = ['Meta', 'Control'];
 // list, the details over the nodes to add in the dock, the canvas as the view. The dock's Graphs tab gives way while it is
 // open: there is one canvas at a time, and what it held, saved or not, goes with it (`kept`)
 for (const [k, v] of Object.entries({ note: MessageSquare, lay: LayoutGrid, live: Radio, in: ZoomIn, out: ZoomOut, fit: Maximize, nodes: Plus, dock: PanelRight, window: PictureInPicture2, bottom: PanelBottom, tab: PanelTop })) registerIcon(`gx.${k}`, v);
+registerIcon('gx.script', drawn(['M8.500 7.500L4 12l4.500 4.500M15.500 7.500L20 12l-4.500 4.500']));
 const kit = makeKit('graphs', layoutOf([[['details'], 'details'], [['nodes'], 'nodes']]));
 export const openGraphs = () => showGraphs('tab');
 const closeGraphs = () => useGraphs.setState({ open: false });
@@ -838,16 +841,16 @@ function Editor({ doc }: { doc?: { front: boolean } }) {
     return () => removeEventListener('keydown', down, true);
   }, [inFront]);
 
+  /** this graph as a script of the project's, opened beside it. The graph is left as it is */
+  const toScript = async (): Promise<void> => {
+    const [{ fromGame }, play, { openScripts }] = await Promise.all([import('../scripts/graph/fromGame'), import('../scripts/play'), import('../scripts/Scripts')]);
+    const { text, left } = fromGame(graph), base = graph.graph.replace(/[^a-z0-9]+/g, '-'); await play.refresh();
+    const { files } = play.useScripts.getState(); let file = `${base}.js`; for (let i = 2; files.includes(file); i++) file = `${base}-${i}.js`;
+    await play.add(file, text); if (!play.useScripts.getState().files.includes(file)) { setStatus(play.useScripts.getState().note || 'The script was not made'); return; }
+    openScripts(file); setStatus(`Made ${file}.${left.length ? ` Only noted in it, as a script cannot do them yet: ${left.join(', ')}.` : ''} The graph still runs: use one or the other`);
+  };
   const newGraph = naming !== null && (
-    <form className="gx-newrow" onSubmit={(e) => { e.preventDefault(); fresh(naming.trim()); }}>
-      <input className="gx-find" autoFocus value={naming} placeholder="vehicle.boost" aria-label="The new graph's name" spellCheck={false}
-        onChange={(e) => setNaming(e.target.value.toLowerCase())} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setNaming(null); } }} />
-      <small className={`gx-newnote ${nameIssue(naming.trim()) ? 'bad' : ''}`}>{nameIssue(naming.trim()) || 'Its name: what it is about, then what it does'}</small>
-      <div className="gx-newacts">
-        <button type="button" className="gx-chip" onClick={() => setNaming(null)}>Cancel</button>
-        <button type="submit" className="gx-chip on" disabled={!naming.trim() || !!nameIssue(naming.trim())}>Create</button>
-      </div>
-    </form>
+    <NameBox title={kind ? `New graph for “${kind}”` : 'New graph'} example="vehicle.boost" note="What it is about, then what it does" tidy={(v) => v.toLowerCase()} issue={nameIssue} make={fresh} close={() => setNaming(null)} />
   );
   const stage = (
     <div className="gx-stage" ref={stageRef} tabIndex={-1}
@@ -946,6 +949,7 @@ function Editor({ doc }: { doc?: { front: boolean } }) {
             {stage}
             <Palette items={[B('add', 'Add a node', 'plus', addAt, { key: 'A' }), B('note', 'Comment box', 'gx.note', () => comment(), { key: 'C', hint: 'Round the nodes selected, or on its own' }), null,
               B('lay', 'Lay out', 'gx.lay', relayout, { hint: 'The graph laid out again by its flow' }),
+              B('script', 'Make a script of it', 'gx.script', () => void toScript(), { off: none ? 'no graph is open' : undefined, hint: 'The same in code, in Scripts. What a script cannot do yet is noted there; the graph stays as it is' }),
               B('live', 'Live values', 'gx.live', () => setLive(!live), { on: live, off: undefined, hint: live ? 'A value typed on a "Set game value" node is set in the running game at once' : 'Off: values on nodes wait for the graph to run' }),
               B('watch', 'Watch it run', 'gx.watch', toggleWatch, { on: watching, off: undefined, hint: watching ? 'The nodes light as the game reaches them, with what goes into them; the dot at a node\'s corner stops the game there' : 'Light the nodes as the running game reaches them, and stop at one' }),
               ...(held ? [B('go', 'Go on', 'fr.play', () => goOn(false), { off: undefined, hint: 'To the next stop' }), B('step', 'One node on', 'gx.step', () => goOn(true), { off: undefined })] : [])]} />
