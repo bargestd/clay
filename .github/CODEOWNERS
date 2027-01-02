@@ -6,3 +6,6 @@
 /.github/CODEOWNERS @archx3
 /.github/rulesets/ @archx3
 /.github/workflows/release-please.yml @archx3
+/.github/workflows/installers.yml @archx3
+/apps/desktop/release.mjs @archx3
+/wasm/clay-host/src/update.pub @archx3

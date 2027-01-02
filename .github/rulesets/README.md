@@ -20,4 +20,6 @@ Who merges ticks *Merge without waiting for requirements to be met*, or adds `--
 
 The action writes to `staging` with a deploy key, whose secret half is `STAGING_KEY` in the `staging` environment: only jobs on `main` are given it, and it opens no other branch that has a rule.
 
+The key Clay's updates are signed with is `CLAY_UPDATE_KEY` in the `updates` environment, which also gives it to jobs on `main` alone. Who can change what runs on `main`, or that environment, can sign an update for every Clay.
+
 An admin of the repository can change all of this in its settings, so admins are kept few.
