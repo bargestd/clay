@@ -32,7 +32,7 @@ feat/my-change  ──pull request──▶  main  ──by itself──▶  sta
    | `city:` | the Accra game |
    | `perf:` `refactor:` `docs:` `test:` `build:` `ci:` `chore:` `revert:` | everything else |
 
-4. **Merge it** when the checks are green. Use *Create a merge commit*, so the commits stay as they were written and folders that have them already can catch up. *Squash* is for a branch whose commits are not worth keeping: the title then becomes the commit.
+4. **A maintainer merges it** when the checks are green ([who, and how](rulesets/README.md)), with *Create a merge commit*, so the commits stay as they were written and folders that have them already can catch up. *Squash* is for a branch whose commits are not worth keeping: the title then becomes the commit.
 
 `staging` is a copy of `main`, made on every push. Never commit to it: the next push writes over it. Versions, tags and `CHANGELOG.md` are made by Release Please, never by hand: [releasing](../docs/releasing.md).
 
