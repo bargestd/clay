@@ -1,21 +1,82 @@
-# Clay's next version, kept ready as a pull request: what is new since the last one, and the version written everywhere it stands.
-# Merging that pull request makes a draft release. The installers are made and signed on a Mac: docs/releasing.md
-name: Release Please
+# What happens to each push on main (docs/releasing.md):
+#   always                       `staging` is moved to where main is
+#   an ordinary change           Release Please brings its pull request, the next version, up to date, and the checks are run on it
+#   Release Please's own, merged the version's tag and release are made, and public at once
+# The installers are made and signed on a Mac and join the release after that. Until they are there the release before it stays GitHub's
+# "latest", because that is the one every Clay asks for its updates.
+name: Release
 on:
   push:
     branches: [main]
 concurrency:
   group: release-please
-permissions:
-  contents: write
-  issues: write
-  pull-requests: write
+permissions: {}
 jobs:
+  staging:
+    name: staging follows main
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      # (where main is now, and not this run's own commit: an old run started again must not take staging back)
+      - run: |
+          at=$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)
+          if gh api "repos/$REPO/git/ref/heads/staging" --silent 2>/dev/null; then
+            gh api -X PATCH "repos/$REPO/git/refs/heads/staging" -f sha="$at" -F force=true --silent
+          else
+            gh api -X POST "repos/$REPO/git/refs" -f ref=refs/heads/staging -f sha="$at" --silent
+          fi
+          echo "staging is at $at" >> "$GITHUB_STEP_SUMMARY"
+
   release-please:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      released: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+      branch: ${{ steps.release.outputs.pr && fromJSON(steps.release.outputs.pr).headBranchName }}
     steps:
       # (v5.0.4, held by its commit)
-      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc
+      - id: release
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+  publish:
+    name: publish the release
+    needs: release-please
+    if: needs.release-please.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.release-please.outputs.tag }}
+      VERSION: ${{ needs.release-please.outputs.version }}
+    steps:
+      # (Release Please makes a draft, since it cannot make a release that is not "latest")
+      - run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Clay $VERSION" --draft=false --latest=false
+
+  # GitHub starts no checks on a pull request that an action made, and without them it could not be merged
+  check-release:
+    name: check the next version
+    needs: release-please
+    if: needs.release-please.outputs.branch != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ needs.release-please.outputs.branch }}
+    steps:
+      - run: |
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+          gh workflow run pr-title.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"

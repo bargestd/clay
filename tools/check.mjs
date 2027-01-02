@@ -4,6 +4,7 @@
 //                                    and the five that open the editor and the game (two minutes, and what the Rust takes to build)
 //   npm run check -- --all           everything in the table, and the tests of every Rust crate
 //   npm run check -- save power      only the ones with these in their name or group (types, rust, plain, editor, game…)
+//   npm run check -- --clean      only the ones a clean copy can run, with none of the city's data: what GitHub runs (.github/workflows/ci.yml)
 //   npm run check -- --list          the table, and which old scripts are not in it and why
 //   --base=http://localhost:5173/    on a server that is running (else one of its own, with no hot reload: what other
 //                                    sessions change does not load a page again in the middle of a check)
@@ -158,6 +159,8 @@ const TABLE = [
   ['sea-programs', 'game', 'node tools/sea/programscheck.mjs --base={host}', 240],
   ['lights', 'game', 'node tools/lights/gamecheck.mjs {out} --base={host}', 240],
 ];
+/** those that need nothing but what is in git: no city data, no browser, no Rust to build */
+const CLEAN = new Set(['types', 'graphs', 'changes', 'core', 'borders', 'money', 'words', 'corners', 'frameplan', 'keep', 'guard', 'graph', 'site']);
 const NO_PAGE = new Set(['types', 'plain', 'rust']);
 
 /** scripts that are not in the table, and why */
@@ -236,6 +239,7 @@ const rust = (c) => ({ name: c.replace(/^accra-/, ''), group: 'rust', limit: 900
 const table = TABLE.map(([name, group, line, limit, quick]) => ({ name, group, limit, quick, cmd: line.split(' ') }));
 let run;
 if (names.length) run = [...table, ...crates(false).map(rust)].filter((c) => names.some((n) => c.group === n || c.name.includes(n)));
+else if (flags.clean) run = table.filter((c) => CLEAN.has(c.name));
 else if (flags.all) run = [...table, ...crates(false).map(rust)];
 else run = [...table.filter((c) => c.quick), ...crates(true).map(rust)];
 
@@ -300,7 +304,7 @@ function one(c) {
 const lane = (list, n) => Promise.all(Array.from({ length: n }, async () => { for (let c; (c = list.shift());) await one(c); }));
 
 const t0 = performance.now(), of = (f) => run.filter(f), paged = of((c) => !NO_PAGE.has(c.group));
-console.log(`${run.length} checks${names.length || flags.all ? '' : ' (the quick set: --all for every one)'}`);
+console.log(`${run.length} checks${names.length || flags.all || flags.clean ? '' : ' (the quick set: --all for every one)'}`);
 try {
   if (paged.length) await serve();
   // the ones with no page first, so nothing else loads the machine while a page is timed or waited for

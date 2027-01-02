@@ -42,6 +42,10 @@ so under the position readout),
 | `node tools/waterprof.mjs [--q=ultra] [--poses=…] [--variants=…]` | What the water costs: uncapped frame time with the plane and painted water, and with gpuocean |
 | `npm run deploy` | Build and publish to Cloudflare Pages (run `npx wrangler@4.148.0 login` once first) |
 
+## Working on it
+
+[How a change gets in](.github/CONTRIBUTING.md), [how a version goes out](docs/releasing.md), and [every version of Clay](https://github.com/bargestd/clay/releases).
+
 ## Licence
 
 The code written for this project is under the [MIT licence](LICENSE). It does not cover, and nobody may assume it for:

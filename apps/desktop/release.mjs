@@ -3,8 +3,8 @@
 //                                               goes into the repository: whoever has it can put any program on every Clay, and without it
 //                                               no Clay that is out can be brought up to date. Its public half goes into clay-host
 //   npm run release -- list [--notes="…"]       out/installers/latest.json and its signature, of the installers that are there
-//   npm run release -- publish [--notes="…"]    the list, and all of it put into the draft Release Please made (docs/releasing.md), which is
-//                                               then public. From a clean copy at its tag only; the notes are the release's own
+//   npm run release -- publish [--notes="…"]    the list, and all of it put into the release that merging Release Please's pull request made
+//                                               (docs/releasing.md), which is then the one every Clay finds. From a clean copy at its tag only; the notes are the release's own
 import { execFileSync } from 'node:child_process';
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -40,8 +40,9 @@ if (process.argv[1] === import.meta.filename) {
     const stands = () => { try { return JSON.parse(gh('release', 'view', v, '--repo', REPO, '--json', 'isDraft,assets,body')); } catch (e) { if (/release not found/.test(e.stderr)) return null; throw e; } };
     if (what === 'publish') {
       const there = stands();
-      if (!there) throw new Error(`there is no draft of ${VERSION}: merge Release Please's pull request first (docs/releasing.md)`);
-      if (!there.isDraft) throw new Error(`${VERSION} is out already: a new one needs a new version`);
+      if (!there) throw new Error(`there is no release of ${VERSION} yet: merge Release Please's pull request first (docs/releasing.md)`);
+      // (public since the merge, but not "latest", which is the one every Clay asks for: it becomes that here, once it is whole)
+      if (JSON.parse(gh('release', 'list', '--repo', REPO, '--json', 'tagName,isLatest')).some((r) => r.isLatest && r.tagName === v)) throw new Error(`${VERSION} is out already: a new one needs a new version`);
       notes ||= plain(there.body);
     }
     const l = list(key, VERSION, `https://github.com/${REPO}/releases/download/v${VERSION}/`, files.map((a) => [a.which, a.dmg]), notes);
@@ -56,7 +57,7 @@ if (process.argv[1] === import.meta.filename) {
     }
     writeFileSync(join(OUT, 'latest.json'), l.text); writeFileSync(join(OUT, 'latest.json.sig'), l.sig); console.log(l.text);
     if (what === 'publish') {
-      // (a slow line drops: everything goes one by one into a draft nobody sees, what is there already is not sent again, and it is public only when whole)
+      // (a slow line drops: everything goes one by one into a release no Clay looks at yet, what is there already is not sent again, and it is "latest" only when whole)
       const all = [...files.map((a) => a.dmg), join(OUT, 'latest.json'), join(OUT, 'latest.json.sig')].sort((a, b) => statSync(a).size - statSync(b).size);
       const digest = (f) => `sha256:${createHash('sha256').update(readFileSync(f)).digest('hex')}`, left = () => { const l = stands().assets; return all.filter((f) => !l.some((a) => a.name === basename(f) && a.state === 'uploaded' && a.digest === digest(f))); };
       for (let n = 1, l = left(); l.length; l = left(), n++) {

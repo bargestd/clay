@@ -1,0 +1,34 @@
+name: Something is wrong
+description: Clay, or the Accra game, does not do what it should
+labels: [bug]
+body:
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options: [The Clay app, An exported game, The Accra game, The website or help, Somewhere else]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what should have
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      placeholder: |
+        1.
+        2.
+  - type: input
+    id: version
+    attributes:
+      label: Clay's version and your computer
+      placeholder: Clay 0.5.0, MacBook Air M2, macOS 15
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Pictures, or what the console says. Leave out anything private.
