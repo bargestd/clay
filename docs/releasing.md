@@ -4,7 +4,7 @@
 
 1. **While working.** A commit that somebody who uses Clay would notice begins with `feat: ` (new) or `fix: ` (mended), in words for them: `fix: the library's models show in the desktop app`. One commit can tell several, each on a line of its own at the end. Everything else (the city, documents, checks) is written as always, and is left out of the notes.
 2. **The pull request.** Code reaches `main` by pull request ([how](../.github/CONTRIBUTING.md)). On each push there the action (`.github/workflows/release-please.yml`) brings its pull request up to date: `CHANGELOG.md`, and the version in the eight places it stands (`release-please-config.json`). `fix` moves the last number, `feat` the middle one.
-3. **Merge it** when a version should go out. Its tag and its release are made, and are public within a minute. The release before it stays GitHub's **latest** until the installers are in: every Clay that is out asks the latest one for its updates, and must never find it empty.
+3. **Merge it** when a version should go out. Its tag and its release are made, and are public within a minute. The release before it stays GitHub's **latest** until the installers are in: every Clay that is out asks the latest one for its updates, and must never find it empty. Only the people named in [`CODEOWNERS`](../.github/CODEOWNERS) can let it in: anybody else's merge waits for their approval.
 4. **Pack and publish**, on a Mac that has the update key (`~/.clay-release`), from a clean copy at the tag:
 
    ```bash

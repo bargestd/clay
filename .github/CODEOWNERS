@@ -1,0 +1,8 @@
+# What only the people named here may let into main (the rule is .github/rulesets/releases.json). Everything else needs no approval.
+# A release's pull request always changes the first, so nobody else can merge one without their approval. For more people: add their names to
+# each line, and to the rule's bypass_actors.
+/.release-please-manifest.json @archx3
+/release-please-config.json @archx3
+/.github/CODEOWNERS @archx3
+/.github/rulesets/ @archx3
+/.github/workflows/release-please.yml @archx3
