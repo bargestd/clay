@@ -46,7 +46,11 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .pair { display: grid; grid-template-columns: 1fr 1.5fr; gap: 56px; padding-block: 112px 0; align-items: start; } .pair.even { grid-template-columns: 1fr 1fr; } .pair .code { margin: 0; min-width: 0; } .pair p { margin: 0 0 14px; max-width: 460px; }
 .packs, .runs { padding-top: 112px; } .packs dl { margin: 32px 0 0; } .packs dl div { display: grid; grid-template-columns: 1fr 2.4fr; gap: 24px; padding: 16px 0; border-top: 1px solid var(--ln); } .packs dd { margin: 0; }
 .runs th { width: 29.4%; font-size: 16px; } .runs td { font-size: 16px; } .runs tr:first-child > * { border-top: 1px solid var(--ln); } .runs tr > * { padding-block: 16px; }
-.last { padding-top: 112px; padding-bottom: 20px; } .last .does { margin: 22px 0 0; }
+.art { width: 100%; border-radius: 12px; border: 1px solid var(--ln); } .packs .art { margin-top: 32px; } .packs .art + dl { margin-top: 12px; } .pair .art { margin-bottom: 24px; } .narrow > .art { margin: 28px 0 0; } .narrow > .art + .gets { margin-top: 14px; }
+/* (wide: the words on the picture's own dark side, light in both themes. On a phone: under it) */
+.last { padding-top: 112px; } .last > div { position: relative; } .last .does { margin: 0; }
+@media (min-width: 761px) { .last h2, .last .does { position: absolute; left: 5%; } .front .last h2 { color: #ededed; top: 34%; max-width: 9em; margin: 0; } .last .does { top: calc(34% + 106px); } .last .go { background: #ededed; color: #141414; } }
+@media (max-width: 760px) { .last .art { aspect-ratio: 3 / 2; object-fit: cover; object-position: 84% 50%; margin-bottom: 24px; } }
 .foot { max-width: 1160px; margin: 96px auto 0; padding: 24px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 32px; font-size: 14px; color: var(--t3); border-top: 1px solid var(--ln); } .foot p { margin: 0; } .foot nav { display: flex; gap: 20px; } .foot a { color: var(--t2); }
 
 /* the download */
