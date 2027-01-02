@@ -95,6 +95,11 @@ export function pickQuality(params: URLSearchParams): PresetName | undefined {
 
 /** the panels' names for it (src/game/kit/menus.ts): how the quality was come by */
 export const qualityBy = (): string => { const k = readKept(); return !k ? '' : k.by === 'player' ? 'your own choice' : 'picked by a test of this device'; };
+/** the page loaded again at this address. (An address that differs only after its # is a jump within the page to a browser, and loads nothing) */
+export function loadAgain(u: URL): void {
+  if (u.pathname + u.search !== location.pathname + location.search) { location.assign(u); return; }
+  history.replaceState(history.state, '', u); location.reload();
+}
 let again: (() => void) | null = null;
 /** what was kept is forgotten, and the game loads again with a new test */
 export function testAgain(): void { keep(null); again?.(); }

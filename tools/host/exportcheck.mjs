@@ -134,7 +134,7 @@ try {
   check(new Set(data.map((v, i) => (i % 4 === 0 ? v >> 4 : -1))).size > 5, 'something is drawn');
   // (docs/game/kit.md, 15: the quality is the player's once chosen, and a test's when they ask)
   const back = () => until(() => g.evaluate(() => window.__clay?.scripts() === 2).catch(() => false)), kept2 = () => g.evaluate(() => JSON.parse(localStorage.getItem('clay.quality') ?? 'null')), settings = async () => { await g.keyboard.press('Escape'); await g.getByRole('button', { name: 'Settings' }).click(); await wait(200); };
-  await settings(); await g.evaluate(() => { window.before = 1; }); await g.locator('.gs-hold select').last().selectOption({ label: 'Medium' }); await until(() => g.evaluate(() => !window.before).catch(() => false)); await back();
+  await settings(); await g.evaluate(() => { window.before = 1; location.hash = 'here'; }); await g.locator('.gs-hold select').last().selectOption({ label: 'Medium' }); await until(() => g.evaluate(() => !window.before).catch(() => false)); await back();
   await settings(); await shot(g, '4-quality'); const chose = await kept2(); check(chose?.by === 'player' && chose.q === 'medium' && await g.getByText('your own choice').count() === 1, 'a quality chosen is kept, and it starts with it');
   await g.evaluate(() => { window.before = 1; history.replaceState(null, '', '?pick=1'); }); await g.getByRole('button', { name: 'Pick the quality for me' }).click(); await until(() => g.evaluate(() => !window.before).catch(() => false)); await back();
   const tested = await kept2(); check(tested?.by === 'test', `asked to, it tests the device and picks (${tested?.q})`);

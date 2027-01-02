@@ -128,7 +128,7 @@ import { Waders } from './render/shore/waders';
 import { Sky } from './render/sky';
 import { shaking } from './camera/shake';
 import { defineKeys, isKey, taken } from './game/kit/keys';
-import { pickQuality, qualitySetting, watchPick } from './core/pick';
+import { loadAgain, pickQuality, qualitySetting, watchPick } from './core/pick';
 import './airport/keys';
 import './rail/keys';
 import { FreeCamera, type View } from './camera/freecam';
@@ -1449,7 +1449,7 @@ async function main(): Promise<void> {
     if (sky.night) u.searchParams.set('night', '1'); else u.searchParams.delete('night');
     const agl = Math.max(1, p.y - terrain.heightAt(p.x, -p.z));
     u.hash = `@${ll.lat.toFixed(6)},${ll.lon.toFixed(6)},${agl.toFixed(1)},${((-cam.yaw * 180) / Math.PI).toFixed(1)},${((cam.pitch * 180) / Math.PI).toFixed(1)}`;
-    location.assign(u.toString());
+    loadAgain(u);
   };
   // named areas (the editor's area tool) feed the labels and the where line here, and the editor's search itself
   const userAreas = (areas: AreaEdit[]) => labels.setUserAreas(areas);
