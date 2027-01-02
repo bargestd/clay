@@ -94,7 +94,7 @@ async function start(): Promise<void> {
     const named: AssetPlace[] = things.map((p) => ({ ...p, name: p.name ?? nameOfAsset(p.asset) }));
     run = new Run(stageOn({ placed, lights: w.lights, lamps: w.lamps, camera, ground: (x, y) => terrain.heightAt(x, y), side: frame.chunk, things: () => named, floor: () => ground, hour: w.hour,
       areas: () => (world.triggers ?? []).filter((a) => !a.hidden), world: { data: () => world },
-      clouds: w.own?.clouds.door, say, bad: (f, on, e) => console.error(`the script ${f} on ${on} stopped${placeOf(e) ? `, at line ${placeOf(e)!.line}` : ''}:`, e) }));
+      doors: w.own?.doors, rain: w.own?.rain, say, bad: (f, on, e) => console.error(`the script ${f} on ${on} stopped${placeOf(e) ? `, at line ${placeOf(e)!.line}` : ''}:`, e) }));
     await run.sync();
   }
   step();

@@ -61,6 +61,8 @@ export class StreetMirror {
   private readonly moved = plan.part('street mirror', { gone: GONE });
   /** whoever draws more into the sky (src/systems/clouds), after each of its sides */
   over: ((to: THREE.WebGLCubeRenderTarget, face: number, cam: THREE.Camera) => void) | null = null;
+  /** whoever draws the whole sky in our own's place (src/systems/sky): a side of it */
+  draws: ((to: THREE.WebGLCubeRenderTarget, face: number, cam: THREE.Camera) => void) | null = null;
   /** faces taken, and the page's ms for the last */
   readonly timing = { faces: 0, faceMs: 0, skies: 0 };
 
@@ -83,6 +85,7 @@ export class StreetMirror {
 
   /** one side of the sky into its cube */
   private skySide(eye: THREE.Camera, dt: number): boolean {
+    if (this.draws) { const i = this.skyFace, cam = this.cam.children[i] as THREE.PerspectiveCamera; this.draws(this.sky, i, cam); this.over?.(this.sky, i, cam); return true; }
     const f = this.skyFace, d = new THREE.Vector3(f === 0 ? 1 : f === 1 ? -1 : 0, f === 2 ? 1 : f === 3 ? -1 : 0, f === 4 ? 1 : f === 5 ? -1 : 0), c = this.side, r = this.renderer;
     c.position.copy(eye.position); c.up.set(0, f === 2 || f === 3 ? 0 : 1, f === 2 || f === 3 ? 1 : 0); c.lookAt(d.add(eye.position)); c.updateMatrixWorld(true);
     const got = this.vsky!.square(dt, c, this.sky.width);
@@ -96,8 +99,8 @@ export class StreetMirror {
   /** the sky is another (night, the sun has moved, a storm): it is taken again, and the street under it */
   invalidate(): void { this.skyFace = 0; this.moved.forget(); }
   /** the sun stands elsewhere: with the hours running it does in every frame, so the sky is taken again for every three degrees */
-  sunAt(d: THREE.Vector3): void { if (this.skyFace === 6 && this.sunWas.angleTo(d) > 0.052) this.invalidate(); }
-  private readonly sunWas = new THREE.Vector3(0, 1, 0);
+  sunAt(d: THREE.Vector3): void { this.sunIs.copy(d); if (this.skyFace === 6 && this.sunWas.angleTo(d) > 0.052) this.invalidate(); }
+  private readonly sunWas = new THREE.Vector3(0, 1, 0); private readonly sunIs = new THREE.Vector3(0, 1, 0);
 
   /** after the frame's picture. `agl`: the eye's height over the ground */
   step(eye: THREE.Camera, ground: number, dt: number): void {
@@ -106,9 +109,9 @@ export class StreetMirror {
     if (this.cam.coordinateSystem !== this.renderer.coordinateSystem) { this.cam.coordinateSystem = this.renderer.coordinateSystem; this.cam.updateCoordinateSystem(); }
     if (this.skyFace < 6) {
       // (until the real sky is there, nothing: the city's probe is what a car mirrors)
-      if (!this.vsky?.active || !this.vsky.coloursReady) return;
+      if (!this.draws && (!this.vsky?.active || !this.vsky.coloursReady)) return;
       if (this.skySide(eye, dt)) { this.skyFace++; this.timing.skies++; }
-      if (this.skyFace === 6) { this.moved.forget(); this.sunWas.copy(this.vsky.sunDir); }
+      if (this.skyFace === 6) { this.moved.forget(); this.sunWas.copy(this.draws ? this.sunIs : this.vsky!.sunDir); }
       return;
     }
     if (this.face < 0) {

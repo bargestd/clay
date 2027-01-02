@@ -50,10 +50,12 @@ export class Door<R extends Runs> {
   /** set by a script, for as long as it plays */
   use(id: string): void { this.over.system = id; void this.go(); }
   put(prop: string, v: unknown): void { this.over[`${this.asked}.${prop}`] = v; void this.go(); }
-  value(prop: string): unknown { const s = this.get(this.asked); return s && this.values(s)[prop]; }
+  /** all that is set for the one that runs */
+  values(s = this.get(this.at)): Values { return s ? this.valuesOf(s) : {}; }
+  value(prop: string): unknown { const s = this.get(this.asked); return s && this.valuesOf(s)[prop]; }
   letGo(): void { if (Object.keys(this.over).length) { this.over = {}; void this.go(); } }
 
-  private values(s: System<R>): Values {
+  private valuesOf(s: System<R>): Values {
     const all = { ...this.said, ...this.over }, set: Record<string, number | string | boolean> = {};
     for (const k of Object.keys(s.props)) { const v = all[`${s.id}.${k}`]; if (v !== undefined) set[k] = v as number; }
     return valuesOf(s, set);
@@ -85,7 +87,7 @@ export class Door<R extends Runs> {
     if (!other && !anew) {
       const s = this.get(id);
       if (s && this.running && this.at === id) {
-        const v = this.values(s), sent = JSON.stringify(v);
+        const v = this.valuesOf(s), sent = JSON.stringify(v);
         if (sent !== this.sent) { this.sent = sent; this.running.set(v); this.version++; }
       }
       return;
@@ -97,7 +99,7 @@ export class Door<R extends Runs> {
       if (!this.ours.has(id)) { if (!FILE.test(file)) throw new Error(`there is no “${id}”`); await this.read(file); }
       const s = this.get(id);
       if (!s) throw new Error(`there is no “${id.slice(file.length + 1)}” in ${file} any more`);
-      const v = this.values(s);
+      const v = this.valuesOf(s);
       next = await s.start(v);
       if (turn !== this.turn) { next.stop(); return; }
       const was = this.running;
@@ -109,7 +111,7 @@ export class Door<R extends Runs> {
       if (turn !== this.turn) return;
       this.wrong(e, id, this.ours.has(id) ? undefined : file);
       // (nothing ran before it: the first of ours, rather than nothing)
-      if (!this.running) { const s = this.ours.get(this.first); if (s) { this.running = await s.start(this.values(s)); this.at = s.id; this.version++; } }
+      if (!this.running) { const s = this.ours.get(this.first); if (s) { this.running = await s.start(this.valuesOf(s)); this.at = s.id; this.version++; } }
     }
     this.tell();
   }

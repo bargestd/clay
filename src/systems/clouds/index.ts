@@ -8,26 +8,23 @@
 //
 // With ours or none in use all of this rests: no picture is made and no pass is run (the shade's comparison a pixel stays, in a project that may have some).
 import * as THREE from 'three';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { into } from '../../core/frame/picture';
 import { OUTSIDE, SUN, plan } from '../../core/frame/plan';
 import type { Quality } from '../../core/quality';
-import { wind, windToward } from '../../core/wind';
 import type { Lighting } from '../../render/lighting';
 import { mainCull } from '../../render/mainCull';
 import type { Sky } from '../../render/sky';
 import { lowestSkyRow } from '../../render/skyRows';
 import { memory } from '../../stream/memory';
 import { Door, type System } from '../door';
-import { NOISE, VERT } from './glsl';
-import { cloudsOf, type Air, type CloudsRun, type View } from './own';
+import type { AirIn } from '../air';
+import { raysOf, type View } from '../hand';
+import { cloudsOf, type CloudsRun } from './own';
 import { SHADE_SIDE, type CloudShade } from './shade';
 
 export const CLOUDS = 'clay', NO_CLOUDS = 'none';
-export interface In { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; sky: Sky; lighting: Lighting | null; q: Quality; shade: CloudShade | null; /** how much of the sky the weather has covered */ cover(): number }
+export interface In { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; sky: Sky; lighting: Lighting | null; q: Quality; shade: CloudShade | null; about: AirIn }
 
-/** the plain sky is painted brighter beside its sun than a real one, and white in it has to be as much brighter */
-const PLAIN = 1.5;
 /** a side of what is mirrored (px) */
 const SIDE = 128;
 /** their colour over what is behind them, gone into the haze over the last three degrees above the horizon: nothing of theirs is under it */
@@ -35,22 +32,10 @@ const LAY = (light: string, way: string): string => `${light} varying vec3 vWay;
   vec4 c = ${way}; float a = c.a * smoothstep(0.0, 0.06, normalize(vWay).y); if (a <= 0.002) discard; gl_FragColor = vec4(c.rgb / c.a, a);`;
 const OVER = { transparent: false, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } as const;
 
-/** a table of noise for everybody's clouds, made on the graphics card the first time some are used */
-function noiseOf(renderer: THREE.WebGLRenderer): THREE.Texture {
-  const n = 64, to = new THREE.WebGL3DRenderTarget(n, n, n, { format: THREE.RGFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-  to.texture.wrapS = to.texture.wrapT = to.texture.wrapR = THREE.RepeatWrapping;
-  const uZ = { value: 0 }, m = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: NOISE, uniforms: { uZ }, depthTest: false, depthWrite: false }), quad = new FullScreenQuad(m);
-  const draw = (r: THREE.WebGLRenderer): void => quad.render(r);
-  for (let z = 0; z < n; z++) { uZ.value = (z + 0.5) / n; into(renderer, to, z, draw, renderer); }
-  m.dispose(); memory.add('cloud noise', n * n * n * 2);
-  return to.texture;
-}
-
-export function cloudsIn({ renderer, scene, camera, sky, lighting, q, shade, cover }: In) {
-  const air: Air = { time: { value: 0 }, drift: { value: new THREE.Vector2() }, sun: { value: new THREE.Vector3(0, 1, 0) }, sunLight: { value: new THREE.Color() }, skyLight: { value: new THREE.Color() }, night: { value: 0 }, cover: { value: 0 } };
-  let table: THREE.Texture | null = null;
+export function cloudsIn({ renderer, scene, camera, sky, lighting, q, shade, about }: In) {
+  const { air } = about;
   const vsky = lighting?.vsky ?? null, still = (): CloudsRun => ({ set() { /* its fields are its row's: src/render/skyLook.ts */ }, stop() { /* `frame` has our sky leave them out */ } });
-  const door = new Door<CloudsRun>('clouds', CLOUDS, cloudsOf({ renderer, preset: q.preset, air, noise: () => (table ??= noiseOf(renderer)) }));
+  const door = new Door<CloudsRun>('clouds', CLOUDS, cloudsOf({ renderer, preset: q.preset, air, noise: about.noise }));
   const mine: System<CloudsRun>[] = [
     { id: CLOUDS, name: 'Clay’s clouds', about: 'Worked out in depth, with the sun through them. Drawn on High and Ultra; Low and Medium have a plain sky', props: {}, start: still },
     { id: NO_CLOUDS, name: 'None', about: 'A clear sky', props: {}, start: still },
@@ -98,26 +83,15 @@ export function cloudsIn({ renderer, scene, camera, sky, lighting, q, shade, cov
   const overStreet = (cam: THREE.Camera): void => renderer.render(inStreet, cam);
   if (lighting?.street) lighting.street.over = (to, face, cam) => { if (inEnv.visible) into(renderer, to, face, overStreet, cam); };
 
-  /** the way through each place of a camera's picture: turn * (x / f + .., y / f + .., -1) */
-  const raysOf = (c: THREE.Camera, to: THREE.Matrix3): void => {
-    const p = c.projectionMatrix.elements;
-    to.set(1 / p[0], 0, p[8] / p[0], 0, 1 / p[5], p[9] / p[5], 0, 0, -1).premultiply(turn.setFromMatrix4(c.matrixWorld));
-  };
-  const turn = new THREE.Matrix3(), toward = { x: 0, z: 0 }, corner = new THREE.Vector2(), was = new THREE.Vector2();
+  const corner = new THREE.Vector2(), was = new THREE.Vector2();
   const look = plan.part('own clouds', { needs: OUTSIDE, gone: 0.5, turned: 0, every: 3 }), ground = plan.part('cloud shade', { needs: OUTSIDE | SUN, gone: SHADE_SIDE / 32, every: 60 });
   let row = 2, memo = 0;
 
-  function frame(dt: number): void {
-    const t = Math.min(dt, 0.1), s = (lighting?.sun ?? sky.sun) as THREE.Light;
-    // (the wind carries them whoever's they are, so a change of them does not begin the sky again)
-    air.time.value += t; windToward(toward); air.drift.value.x += toward.x * wind.speed * t; air.drift.value.y += toward.z * wind.speed * t;
+  function frame(): void {
     // (our own are our sky's: with any others in use, or none, it is drawn without)
     if (vsky && vsky.clouds !== (door.at === CLOUDS)) { vsky.clouds = !vsky.clouds; lighting?.street?.invalidate(); }
     const run = door.running, on = !!run?.draw && q.cloudLayer > 0;
     if (!on) { if (lay.visible || inEnv.visible) { lay.visible = false; side = 6; asked = ''; showBox(false); } shade?.say(0, 0, 0, 0, 0); return; }
-    air.sun.value.copy(s.position).normalize(); air.night.value = sky.night ? 1 : 0; air.cover.value = cover();
-    // (a white cloud full in the sun gives back the sun's light over pi; in its shade, the sky's own)
-    air.sunLight.value.copy(s.color).multiplyScalar((s.intensity * (lighting ? 1 : PLAIN)) / Math.PI); air.skyLight.value.copy(sky.hemi.color).multiplyScalar((sky.lit[1] * 1.6) / Math.PI);
     try {
       if (!mainCull.sealed) { eye(run!); mirror(run!); }
       lie(run!);

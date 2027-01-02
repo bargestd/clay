@@ -15,6 +15,7 @@ export interface PlainRiver { id: string; pts: [number, number][]; width: number
 /** a bed: earth, uneven in its colour so that it does not read as plastic (by the pixel: no texture, nothing to repeat) */
 function bedMaterial(colour: string): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: colour, roughness: 1 });
+  m.defines = { ...m.defines, CLAY_WATER: '' }; // (it is under water: nothing that falls lies on it)
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBed;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBed = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>

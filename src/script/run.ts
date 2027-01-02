@@ -15,6 +15,8 @@ export interface Now { shown?: boolean; power?: number; color?: string; words?: 
  *  or of an animal and what it is */
 export interface Who { player: boolean; person?: number; car?: number; animal?: number; kind?: string }
 /** (all from hooks on may be left out: a world that has none of it) */
+/** a door to a system of the world, as a script has it (src/systems/door.ts) */
+export interface DoorOf { readonly asked: string; use(id: string): void; put(prop: string, v: unknown): void; value(prop: string): unknown; letGo(): void }
 export interface Stage {
   /** what stands now, and the scripts on the blocks by the block's id */
   things(): AssetPlace[];
@@ -40,8 +42,8 @@ export interface Stage {
   moments?(names: readonly string[], f: (event: string, data: object) => void): () => void;
   rain?(): number;
   say(text: string, seconds: number): void;
-  /** the world's clouds, where it has a sky of its own (src/systems/clouds) */
-  clouds?: { readonly asked: string; use(id: string): void; put(prop: string, v: unknown): void; value(prop: string): unknown; letGo(): void };
+  /** the world's sky, clouds and weather, where it has them (src/systems): which is in use, and what is set for it */
+  doors?: Readonly<Partial<Record<'sky' | 'clouds' | 'weather', DoorOf>>>;
   /** the picture shaken, 0 to 1; `kind`: one of the game's own by its name (none: the plain one) */
   shake?(strength: number, kind?: string): void;
   bad(file: string, on: string, e: unknown): void;
@@ -149,12 +151,12 @@ export class Run {
 
   constructor(private readonly s: Stage) {
     const by = (name: string): Thing | Else | undefined => this.things.get(name) ?? this.others.get(name) ?? [...this.things.values()].find((t) => t.label === name) ?? [...this.others.values()].find((t) => t.of.name === name), run = this;
-    const clouds = Object.freeze({
-      get name() { return s.clouds?.asked ?? ''; }, use: (name: string) => s.clouds?.use(String(name)), get: (what: string) => s.clouds?.value(String(what)),
-      set: (what: string, v: unknown) => { if (['number', 'string', 'boolean'].includes(typeof v)) s.clouds?.put(String(what), v); },
+    const door = (k: 'sky' | 'clouds' | 'weather') => Object.freeze({
+      get name() { return s.doors?.[k]?.asked ?? ''; }, use: (name: string) => s.doors?.[k]?.use(String(name)), get: (what: string) => s.doors?.[k]?.value(String(what)),
+      set: (what: string, v: unknown) => { if (['number', 'string', 'boolean'].includes(typeof v)) s.doors?.[k]?.put(String(what), v); },
     });
     this.world = Object.freeze({
-      clouds,
+      sky: door('sky'), clouds: door('clouds'), weather: door('weather'),
       get time() { return run.time; }, get hour() { return s.hour(); }, get player() { return s.player(); },
       thing: (name: string) => { const t = by(name); return t && faceOf(t); },
       find: (name?: string) => run.found(name),

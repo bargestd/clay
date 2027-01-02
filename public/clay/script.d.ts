@@ -168,20 +168,25 @@ export interface World {
   say(text: string, seconds?: number): void;
   /** the picture shakes, and the gamepad with it, for a second or so: 0.3 is a knock, 1 a blast (0.6 when it is left out). `kind`: one of the game's own, by its name (Camera shakes in the editor); the plain one when it is left out */
   shake(strength?: number, kind?: string): void;
-  /** the world's clouds, where its Sky and weather pack is on. What is set here lasts until Play ends */
-  readonly clouds: {
-    /** which there are now: `clay`, `none`, or one of your own as `file.js:name` */
-    readonly name: string;
-    use(name: string): void;
-    /** one of the props of your own clouds */
-    get(prop: string): any;
-    set(prop: string, value: number | string | boolean): void;
-  };
+  /** the world's sky, clouds and weather, where its Sky and weather pack is on: which is in use, and what is set for it. What is set here lasts until Play ends */
+  readonly sky: Made;
+  readonly clouds: Made;
+  readonly weather: Made;
   /** to every script that listens with `on(event, ...)` */
   send(event: string, data?: any): void;
 }
 
-/** What clouds are drawn into, for those drawn by hand. Places are metres, x east, y up, z south; arrays are three numbers unless said */
+/** A part of the world that can be somebody's own */
+export interface Made {
+  /** which there is now: `clay` (clouds: or `none`), or one of your own as `file.js:name` */
+  readonly name: string;
+  use(name: string): void;
+  /** one of the props of your own */
+  get(prop: string): any;
+  set(prop: string, value: number | string | boolean): void;
+}
+
+/** What a sky or clouds are drawn into, where they are drawn by hand. Places are metres, x east, y up, z south; arrays are three numbers unless said */
 export interface SkyView {
   readonly width: number; readonly height: number;
   /** where it is seen from, and nine numbers, a column at a time, that make a way out of a place in the picture: rays * (x, y, 1), x and y from -1 to 1 */
@@ -210,6 +215,59 @@ export function clouds(what: {
   shade?: string | false;
   height?: number;
   start?(on: { gl: WebGL2RenderingContext; preset: 'low' | 'medium' | 'high' | 'ultra'; quality: Record<string, number> }): { frame(view: SkyView): void; shade?(view: SkyView): void; stop?(): void } | Promise<{ frame(view: SkyView): void; shade?(view: SkyView): void; stop?(): void }>;
+}): unknown;
+
+/** A sky of your own: `export const dusk = sky({ ... })`. It is picked under Sky in the list, beside Clay's. Either `shader`, or `start` to draw it by hand */
+export function sky(what: {
+  name?: string;
+  about?: string;
+  props?: Record<string, Prop>;
+  /** a number for each of Low, Medium, High and Ultra, under a name the shader knows */
+  quality?: Record<string, number[]>;
+  /** GLSL with `vec3 sky(vec3 from, vec3 way)` in it: the light that comes along that way */
+  shader?: string;
+  /** there is something to see under the horizon too (space, a cave, water all round): without it the haze lies there */
+  round?: boolean;
+  /** what it lights with, asked when it or the sun has changed. Each left out is worked out from the sky itself, and the sun is Clay's. Colours as '#rrggbb'; `sunlight` and `skylight` 1 as on a clear day; `height` in degrees */
+  light?(now: { sun: [number, number, number]; height: number; night: boolean; cover: number; props: any }): { sun?: string; sunlight?: number; sky?: string; ground?: string; skylight?: number; haze?: string } | undefined;
+  /** drawn by hand: each side of a box round the eye, when something has changed; with `moves`, for ever in turn */
+  start?(on: { gl: WebGL2RenderingContext; preset: 'low' | 'medium' | 'high' | 'ultra'; quality: Record<string, number> }): { frame(view: SkyView): void; stop?(): void } | Promise<{ frame(view: SkyView): void; stop?(): void }>;
+  moves?: boolean;
+}): unknown;
+
+/** What the air is like now, each from 0 to 1 unless said. What is left out is none of it; the wind and the cover, as they are set in the world */
+export interface Air {
+  rain?: number;
+  /** how wet everything is; left out, it follows the rain and dries after it */
+  wet?: number;
+  /** how much of the sky is covered: the sun goes in with it */
+  cover?: number;
+  /** how near the haze has come, and its colour, '#rrggbb' */
+  haze?: number; hazeColor?: string;
+  /** metres a second, and the side it comes from: 0 north, 90 east */
+  wind?: number; windFrom?: number;
+  lightning?: boolean;
+  /** how much of what falls is falling (1 when it is left out), and how much lies on what faces up, and its colour (white) */
+  falls?: number; ground?: number; groundColor?: string;
+}
+/** A weather of your own: `export const snow = weather({ ... })`. It is picked under Weather in the list, beside Clay's. `frame`, or `falls`, or both */
+export function weather(what: {
+  name?: string;
+  about?: string;
+  props?: Record<string, Prop>;
+  quality?: Record<string, number[]>;
+  /** asked before every picture. `time`: seconds since it began; `hour`: the world's, 0 to 24; x, y, z: whoever looks (m, y up) */
+  frame?(now: { readonly time: number; readonly dt: number; readonly hour: number; readonly night: boolean; readonly x: number; readonly y: number; readonly z: number; readonly props: any }): Air | undefined;
+  falls?: {
+    /** how many at the most, for each of Low, Medium, High and Ultra (60,000 is the end of it) */
+    many?: number[];
+    /** how large (m, from its middle), how fast it comes down (m/s; below 0 it rises), how many times as long as it is wide, and how far round the eye they are (m) */
+    size?: number; speed?: number; stretch?: number; box?: number;
+    /** they give light of their own (embers); without it they are lit by the sun and the sky */
+    glows?: boolean;
+    /** GLSL with `vec4 fall(vec2 at, float which)`: one of them, at from -1 to 1 across it, which another number from 0 to 1 for each; and, if they swing, `vec3 sway(float which)`: how far from their way (m) */
+    shader?: string;
+  };
 }): unknown;
 
 interface About { /** its name under Properties */ label?: string; /** a line under it */ hint?: string }
