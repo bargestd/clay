@@ -41,7 +41,7 @@ function useLoaded(on: boolean): Map<string, Loaded> {
 const nameOf = (o: On): string => { const f = o.file.replace(/\.\w+$/, ''); return o.name && o.name !== f ? `${f} · ${o.name}` : f; };
 
 type Where = Kind['for'];
-const WORD: Record<Where, string> = { thing: 'thing', block: 'block', area: 'area', game: 'whole game' };
+const WORD: Record<Where, string> = { thing: 'a thing', block: 'a block', area: 'an area', game: 'the whole game' };
 /** those of the project's scripts that can be put there; on an area also those for any one thing */
 const fitting = (got: Map<string, Loaded>, where: Where): On[] => [...got.values()].flatMap((l): On[] => [
   ...(l.thing && (where === 'thing' || where === 'area') ? [{ file: l.file }] : []),
@@ -53,7 +53,7 @@ function items(on: On[], where: Where, got: Map<string, Loaded>, put: (l: On[], 
     const to = (k: string, x: number | string | boolean): On[] => on.map((q, j) => (j === i ? { ...q, props: { ...q.props, [k]: x } } : q));
     return sub(nameOf(o), [
       ...(!l || l.bad ? [note(l ? `It cannot run: ${l.bad instanceof Error ? l.bad.message : String(l.bad)}` : 'There is no such script in this project', { tone: 'warn' })]
-        : !kind || !(kind.for === where || kind.for === 'thing' && where === 'area') ? [note(`It is not for a ${WORD[where]}`, { tone: 'warn' })]
+        : !kind || !(kind.for === where || kind.for === 'thing' && where === 'area') ? [note(`It is not for ${WORD[where]}`, { tone: 'warn' })]
           : Object.entries(kind.props).map(([k, p]): Item => {
             const label = `${p.label ?? k}${p.unit ? ` (${p.unit})` : ''}`, one = { hint: p.hint, key: `${i}${k}` }, step = (x: string | boolean) => put(to(k, x), p.label ?? k);
             if (p.type === 'number') { const at = Number(v[k]), lo = p.min ?? Math.min(0, at * 4), hi = p.max ?? Math.max(10, at * 4); return slider(label, at, [lo, hi, p.step ?? (hi - lo > 20 ? 1 : 0.01)], (x) => put(to(k, x), '', true), { ...one, history: p.label ?? k }); }
@@ -69,7 +69,7 @@ function items(on: On[], where: Where, got: Map<string, Loaded>, put: (l: On[], 
     ], { key: `${i}${nameOf(o)}` });
   });
   if (could.length) out.push(select('Add', '', [{ value: '', label: 'a script…' }, ...could.map((o, i) => ({ value: String(i), label: nameOf(o) }))], (x) => { if (x) put([...on, could[+x]], `Put ${nameOf(could[+x])} on`); }, { key: 'add' }));
-  else out.push(note(got.size ? `None of the project's scripts is for a ${WORD[where]}.` : 'The project has no scripts yet.', { inline: true }), button('Scripts', () => openScripts()));
+  else out.push(note(got.size ? `None of the project's scripts is for ${WORD[where]}.` : 'The project has no scripts yet.', { inline: true }), button('Scripts', () => openScripts()));
   return out;
 }
 
