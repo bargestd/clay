@@ -46,6 +46,12 @@ graphs to scripts and vice versa? then let's do it"; git. And, for plugins, the 
   place" has them one under another.
 - Checks that build `dist-editor` (`--build`) must not run beside each other: two at once leave it half made, and backups and Google then fail for no reason of their own.
 
+## The Mac export's check, which hung
+
+`maccheck` stuck in about one launch in four, and the game was never at fault. Playwright's `_electron.launch` looks into a packaged app as soon as it has a window; where that is
+before the window has come to its page, it waits for ever to be told of a page that has come already. The check now opens the app itself and looks in once the page is
+there. 13 runs in a row pass, 7 s each. `apps/desktop`'s three checks and `tools/perf/shell.mjs` launch the old way still and could stick the same way; not seen.
+
 ## Found on the way
 
 - Save pressed while a save was going did nothing. They are made one after another now, and what was put back as it was in between is saved too.
