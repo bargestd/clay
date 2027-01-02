@@ -117,12 +117,16 @@ try {
   // (its menus: Esc stands it still, a key is changed in its settings and flies, and the game goes on)
   await g.keyboard.press('Escape'); await g.getByText('Paused').waitFor(); await wait(200); await shot(g, '4-paused');
   const still = await turn(); await wait(500); check(still === await turn(), 'Esc: paused, and the thing stands still');
+  const z = () => g.evaluate(() => window.__clay.camera.camera.position.z), z0 = await z();
+  await g.getByRole('button', { name: 'Photo mode' }).click(); await g.locator('.gs-photo').waitFor(); await g.keyboard.down('s'); await wait(400); await g.keyboard.up('s'); const z1 = await z(); await shot(g, '4-photo');
+  const got = g.waitForEvent('download'); await g.keyboard.press('Enter'); const kept = (await got).suggestedFilename(); await g.keyboard.press('Escape'); await g.getByText('Paused').waitFor();
+  check(z1 > z0 + 0.5 && Math.abs(await z() - z0) < 0.01 && /^My .*\.png$/.test(kept) && still === await turn(), `photo mode: it flies, saves and puts the view back (${kept})`);
   await g.getByRole('button', { name: 'Settings' }).click(); await g.getByRole('button', { name: 'Keys and buttons' }).click(); await wait(200); await shot(g, '4-keys');
   check(!/Kick|Horn|train|jet/i.test(await g.locator('.gs-keylist').innerText()), 'its keys are its own: nothing of another game');
   await g.locator('[data-key="free.forward:0"]').click(); await g.keyboard.press('t'); check(await g.locator('[data-key="free.forward:0"]').innerText() === 'T', 'a key is changed');
   for (let k = 0; k < 3; k++) await g.keyboard.press('Escape');
   check(!(await g.locator('.gs-hold').count()) && await until(async () => still !== await turn()), 'Esc back out, and it goes on');
-  const z = () => g.evaluate(() => window.__clay.camera.camera.position.z), fly = async (k) => { const a = await z(); await g.keyboard.down(k); await wait(300); await g.keyboard.up(k); return a - await z(); };
+  const fly = async (k) => { const a = await z(); await g.keyboard.down(k); await wait(300); await g.keyboard.up(k); return a - await z(); };
   const [t, w0] = [await fly('t'), await fly('w')]; check(t > 0.3 && Math.abs(w0) < 0.01, `the new key flies forward and the old one does not (${t.toFixed(2)}, ${w0.toFixed(2)})`);
   await g.evaluate(() => window.__clay.camera.camera.position.set(3, 5, 16));
   // (it is drawn: not one colour)

@@ -1,0 +1,12 @@
+/* photo mode (photo.ts): everything over the picture goes but its bar, whatever game it is over */
+body.photo * { visibility: hidden !important; }
+body.photo .photo-keep, body.photo .gs-photo, body.photo .gs-photo * { visibility: visible !important; }
+body.photo #pad:not([hidden]), body.photo #pad:not([hidden]) * { visibility: visible !important; }   /* (the stick of an exported game moves the camera) */
+.gs-photo { position: fixed; z-index: 60; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 18px; box-sizing: border-box; max-width: calc(100vw - 32px); padding: 10px 14px;
+  border-radius: var(--gs-round); background: var(--gs-panel); color: var(--gs-ink); font: 500 calc(var(--gs-text) * .9)/1.35 var(--gs-font); }
+.gs-photo label { display: flex; align-items: center; gap: 10px; } .gs-photo .gs-slider { width: 130px; margin: 0; }
+.gs-photo button, .gs-photo input { font: inherit; color: inherit; } .gs-photo .gs-button { min-height: 2.3em; white-space: nowrap; } .gs-photo .gs-on { color: var(--gs-onaccent); }
+.gs-photonote { flex-basis: 100%; text-align: center; font-size: .86em; opacity: .8; }
+.fingers .gs-photo { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
+.gs-took { animation: gs-took .35s ease-out; } @keyframes gs-took { from { box-shadow: 0 0 0 100vmax rgb(255 255 255 / .45); } to { box-shadow: 0 0 0 100vmax rgb(255 255 255 / 0); } }
+@media (prefers-reduced-motion: reduce) { .gs-took { animation: none; } }

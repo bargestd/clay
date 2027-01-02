@@ -1233,6 +1233,8 @@ async function main(): Promise<void> {
   const angling = (q.game || withEditor) && q.angling > 0 ? new Angling({ scene, renderer, camera, shared, template: async (id) => (await assets()).template(id), pictures: q.fish > 0 ? q.fishPictures : 0, caust: () => terrainR?.u.uCaust ?? null,
     level: (x, z) => { const i = gpuSea?.inland?.scene.levelAt(x, z) ?? NaN; return Number.isFinite(i) ? i : gpuSea?.on ? gpuSea.ocean.levelAt(x, z) : plainFresh && Number.isFinite(plainFresh.level) ? plainFresh.level : shore?.level(null, x, z) ?? 0; }, plain: () => (gpuSea || ocean ? null : sea.renderOrder + 0.5) }) : null;
   const game = q.game || withEditor ? new GameMode({ scene, camera, canvas, pool, frame, manifest, dev: params.get('phys') === 'drop', free: [cam, nav],
+    // (photo mode, in every pixel the preset has; not aboard a jet, which has a camera of its own)
+    photo: () => (q.photoReach > 0 && !api.jets?.aboard ? { canvas, camera, cam, nav, reach: q.photoReach, name: document.title, free: (on) => { game!.apart = on; }, sharp: (on) => hold.pin(on ? 9 : 0) } : null),
     onFree: () => cam.set({ x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: camera.rotation.y, pitch: camera.rotation.x }),
     life: () => life, traffic: q.gameTraffic > 0, rage: q.gameRage > 0, mocap: q.gameMoves > 0, tyres: { marks: q.tyreMarks, smoke: q.tyreSmoke, grass: q.grassBlades > 0, terrain: terrain.k }, shards: q.gameShards, blood: q.gameBlood,
     // (what burns, blows up and smokes: lit as the city is, into the picture before its grade: src/game/blaze.ts)
@@ -2793,6 +2795,7 @@ async function main(): Promise<void> {
         ...(life ? { life: ((l) => `${l.vehicles} vehicles ${l.people} people ${l.birds} birds, ${l.drawn} drawn in ${l.draws} draws, step ${l.stepMs} ms`)(life.stats()) } : {}),
       });
     }
+    game?.kit.drawn(dt);
     const cpuMs = performance.now() - now;
     frameCpuMs += (cpuMs - frameCpuMs) * 0.05;
     // the render scale: this frame's time on the main thread, and one frame in eight a fence to time the GPU by (not a

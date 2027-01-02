@@ -15,6 +15,7 @@
       { "kind": "button", "name": "resume", "text": "Play on", "action": "resume" },
       { "kind": "button", "name": "save", "text": "Save the game", "action": "open:save" },
       { "kind": "button", "name": "load", "text": "Load a game", "action": "open:load" },
+      { "kind": "button", "name": "photo", "text": "Photo mode", "action": "photo", "when": "photo" },
       { "kind": "button", "name": "settings", "text": "Settings", "action": "open:settings" },
       { "kind": "button", "name": "credits", "text": "Credits", "action": "open:credits" },
       { "kind": "button", "name": "quit", "text": "Leave the game", "action": "quit" }

@@ -250,6 +250,8 @@ export class GameDraw {
 
   /** the craft among the vehicles, to what draws them (src/game/craftLink.ts) */
   craft: CraftLink | null = null;
+  /** the view is not the player's own, whatever theirs is (photo mode) */
+  outside = false;
   /** their shadows (Quality.gameShadows), null where the preset has none */
   readonly shade: GameShade | null = null;
 
@@ -591,7 +593,7 @@ export class GameDraw {
       vm.body.matrixWorldNeedsUpdate = true;
       vm.body.visible = true;
       if (vm.glass) { vm.glass.matrix.copy(this.m4); vm.glass.matrixWorldNeedsUpdate = true; vm.glass.visible = true; }
-      if (this.kit.inside?.back) this.sat(vm, slot, model, c[S.eyes] > 0 && (c[o + V.flags] & 4) !== 0 && seated);
+      if (this.kit.inside?.back) this.sat(vm, slot, model, c[S.eyes] > 0 && !this.outside && (c[o + V.flags] & 4) !== 0 && seated);
       else if (vm.inn) {
         vm.inn.matrix.copy(this.m4); vm.inn.matrixWorldNeedsUpdate = true; vm.inn.visible = true;
         if ((c[o + V.flags] & 4) !== 0 || c[o + V.door] > 0) this.wholeFor(slot, model);
@@ -619,7 +621,7 @@ export class GameDraw {
         if (ix) { vm.body.geometry.setIndex(ix); vm.ridden = ridden; }
       }
       // (looked out of, it covers half the picture: drawn before the street, which is then not shaded behind it. 0.44 ms of 14.2 on High)
-      const turn = mine && seated && c[S.eyes] > 0 ? FIRST : 0;
+      const turn = mine && seated && c[S.eyes] > 0 && !this.outside ? FIRST : 0;
       if (vm.body.renderOrder !== turn || vm.inn && vm.inn.renderOrder !== turn) for (const m of [vm.body, vm.inn, vm.back, ...vm.drv]) if (m) m.renderOrder = turn;
       for (const m of vm.drv) { m.matrix.copy(this.m4); m.matrixWorldNeedsUpdate = true; m.visible = true; }
       if (mine && (role === 7 || role === ROLE_BIKE || role === ROLE_QUAD)) inCar = false;

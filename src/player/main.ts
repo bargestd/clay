@@ -69,8 +69,9 @@ async function start(): Promise<void> {
   const nav = new MouseNav(cam, canvas, { pick: (_: THREE.PerspectiveCamera, x: number, y: number) => pick(x, y) } as Picker, terrain);
   fullScreen(); touch(cam, nav);
   // (Esc or its button: paused, the settings, the keys: ./menu.ts, fetched then)
-  let menus: Promise<import('../game/kit/menus').Menus> | null = null;
-  menuButton(() => void (menus ??= import('./menu').then((m) => m.menus({ over: document.body, hold: (on) => { cam.enabled = nav.enabled = !on; } }))).then((m) => m.escape()));
+  let menus: Promise<import('../game/kit/menus').Menus> | null = null, up: import('../game/kit/menus').Menus | null = null;
+  menuButton(() => void (menus ??= import('./menu').then((m) => m.menus({ over: document.body, hold: (on) => { cam.enabled = nav.enabled = !on; },
+    photo: () => (q.photoReach > 0 ? { canvas, camera, cam, nav, reach: q.photoReach, name: file.name, free: (on) => { cam.enabled = nav.enabled = on; }, sharp: () => { /* (always drawn so) */ } } : null) }))).then((m) => (up = m).escape()));
   cam.set(file.start ?? cam.viewOf(0, 0, 20, 25, 60));
 
   // (things are drawn by code of their own, fetched where there are any, or a script to move them)
@@ -101,11 +102,12 @@ async function start(): Promise<void> {
     // (behind a menu the game stands still)
     const went = frozen() ? 0 : dt;
     if (went) run?.frame(dt);
-    seen.frame(dt);
+    if (!up?.shooting) seen.frame(dt);
     if (placed && (tick++ & 7) === 0) placed.update(camera.position);
     w.frame(went);
     renderer.clear();
     w.draw();
+    up?.drawn(dt);
     // (the first one is seen as the second begins)
     if (shown < 2 && ++shown === 2) opened();
   });

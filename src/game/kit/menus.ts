@@ -5,6 +5,8 @@
 // Cost: nothing with none up; one that is, is looked at ten times a second.
 import type { Drawn } from '../../ui/screens';
 import { menuSays, unheard } from '../../sound/menu';
+import type { PhotoHost, PhotoMode } from '../../camera/photo';
+import { defineKeys } from './keys';
 import { dropSave, saves } from './saves';
 import { onScreens, screenOf, themeNow } from './screens';
 
@@ -22,7 +24,11 @@ export interface MenuHost {
   live(name: string): string | number | undefined;
   /** what the player presses now on a gamepad: up, down, yes, back */
   pad(): number;
+  /** what photo mode flies and draws with; null or none: it is not offered now */
+  photo?(): Omit<PhotoHost, 'closed'> | null;
 }
+// (in the list of keys before it is ever opened)
+defineKeys([{ id: 'photo.take', label: 'Save the picture', group: 'Photo mode', where: 'free', keys: ['Enter'], pad: 0 }], true);
 
 export class Menus {
   constructor(protected readonly h: MenuHost) { onScreens(() => { for (const id of [...this.shown.keys()]) this.draw(id); }); }
@@ -73,7 +79,7 @@ export class Menus {
   }
   closeMenus(play = true): void { for (const m of [...this.menus].reverse()) this.hide(m, play); }
   /** every panel away: the game stopped */
-  clear(): void { for (const id of [...this.shown.keys()]) this.hide(id, false); this.given.clear(); if (this.covered === 'still') this.h.hold(false); this.covered = null; }
+  clear(): void { this.shots?.close(); for (const id of [...this.shown.keys()]) this.hide(id, false); this.given.clear(); if (this.covered === 'still') this.h.hold(false); this.covered = null; }
   set(id: string, name: string, v: string | number): void { let g = this.given.get(id); if (!g) this.given.set(id, (g = {})); g[name] = v; }
 
   /** Esc in play: the top menu closed, or the pause menu opened; whether it did anything */
@@ -89,7 +95,7 @@ export class Menus {
     if (!this.draws) { void import('../../ui/screens').then((m) => { this.draws = m; if (this.shown.has(id)) this.draw(id); }); return; }
     this.shown.get(id)?.el.remove();
     const d = this.draws.drawScreen(s, themeNow(), {
-      value: (n) => this.given.get(id)?.[n] ?? this.h.live(n), saves, drop: dropSave,
+      value: (n) => this.given.get(id)?.[n] ?? (n === 'photo' ? +!!this.h.photo?.() : this.h.live(n)), saves, drop: dropSave,
       press: (name, action) => this.press(id, name, action),
     });
     this.shown.set(id, d);
@@ -105,8 +111,27 @@ export class Menus {
     if (what === 'close') this.hide(screen);
     else if (what === 'resume') this.closeMenus();
     else if (what === 'open') this.show(arg);
+    else if (what === 'photo') void this.photo();
     else this.does(what!, arg);
   }
+  private shots: PhotoMode | null = null; private coming = false;
+  /** photo mode (src/camera/photo.ts): over the game as it stands, and the pause menu again after it */
+  async photo(): Promise<boolean> {
+    const h = this.h.photo?.(); if (!h || this.shots || this.coming || !this.h.running()) return false;
+    this.coming = true;
+    try {
+      const { PhotoMode } = await import('../../camera/photo');
+      // (left while it was fetched)
+      if (!this.h.running()) return false;
+      this.cover('still'); this.closeMenus(false);
+      // (the button that left it is not the menu's)
+      this.shots = new PhotoMode({ ...h, closed: () => { this.shots = null; if (screenOf('pause')) this.show('pause'); this.cover(null); this.pad = this.h.pad(); } });
+      this.shots.open(); return true;
+    } finally { this.coming = false; }
+  }
+  get shooting(): PhotoMode | null { return this.shots; }
+  /** every frame, last, once the picture is drawn */
+  drawn(dt: number): void { this.shots?.frame(dt); }
   /** what a button does that is not a menu's own business (a saved game, leaving): whoever has it */
   protected does(_what: string, _arg: string): void { /* a game without them */ }
 

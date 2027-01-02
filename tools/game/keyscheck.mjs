@@ -23,8 +23,8 @@ try {
   });
   const ready = async () => {
     await page.waitForFunction(() => window.__pg?.game.pg.last?.name === 'drive', null, { timeout: 120000, polling: 300 });
-    // (the module the page itself has, not a second one)
-    await page.evaluate(async () => { window.__keys = await import('/src/game/kit/keys.ts'); window.__in = window.__pg.game.input; });
+    // (the module the page itself has, not a second one: an edited file is served with a ?t= of its own)
+    await page.evaluate(async () => { window.__keys = await import(performance.getEntriesByType('resource').find((r) => r.name.includes('/src/game/kit/keys.ts'))?.name ?? '/src/game/kit/keys.ts'); window.__in = window.__pg.game.input; });
   };
   await page.goto(`${base}/playground/camera.html?q=low`); await ready();
   const shot = async (n) => { if (shots) await page.screenshot({ path: `${shots}/keys-${n}.png` }); };

@@ -47,3 +47,22 @@ Not measured: the same read before the change; a whole-frame A/B (0.16 us cannot
 ```
 
 Not checked: a real gamepad (the check has one of its own), keyboards that are not laid out as QWERTY. Still fixed: the train's help table (`src/rail/cab.ts`).
+
+## 3. Photo mode
+
+- `src/camera/photo.ts`: the free camera on a leash with a lens and a tilt, over a game that stands still. `Menus.photo()` opens it, so the city, an exported game and a
+  playground have the same one. The game lets its own camera go meanwhile (`GameMode.apart`), and someone seen from inside is drawn as from outside.
+- Reused: `src/core/freeze.ts` by the menus' own hold, `FreeCamera`, `MouseNav`, the panels' look, `FrameHold.pin` for the sharpness. New: only the bar and the saving.
+- Checks: `tools/game/photocheck.mjs` (16), one in `tools/host/exportcheck.mjs`. Seen: the city on Low and Ultra (the sea and the clouds are in the saved picture), from inside a car
+  on High, the exported game.
+
+```
+Perf: photo mode
+Scales with: nothing
+Frame: closed, one compare; open, the game stands still and the picture is drawn at the preset's pixelRatioCap
+Draws / triangles / GPU MB: the same   Worker: none   Download: 7 kB when first opened
+Per preset: how far it flies, 30 / 30 / 40 / 40 m
+Not measured: frames with it open (nothing moves in them); closed there is nothing to measure
+```
+
+Not checked: a real gamepad, a phone. Not offered aboard a jet. The camera goes through walls.

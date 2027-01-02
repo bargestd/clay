@@ -64,7 +64,7 @@ export const LIVE: Record<string, string> = {
   energy: 'how rested the player is (0 .. 1)', driving: '1 while driving',
 };
 export const ACTIONS: Record<string, string> = {
-  '': 'Only tells the graphs', close: 'Closes this panel', resume: 'Closes every menu and plays on', 'open:': 'Opens another panel', 'save:': 'Saves the game in a slot', 'load:': 'Loads a slot', quit: 'Leaves the game',
+  '': 'Only tells the graphs', close: 'Closes this panel', resume: 'Closes every menu and plays on', 'open:': 'Opens another panel', 'save:': 'Saves the game in a slot', 'load:': 'Loads a slot', photo: 'Opens photo mode', quit: 'Leaves the game',
 };
 export const SCREEN_ID = /^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*$/;
 export const KINDS: Record<PartKind, { name: string; icon: string; made: Part }> = {
@@ -100,6 +100,6 @@ export function checkScreen(s: ScreenFile): ScreenIssue[] {
     if (p.parts) go(p.parts, a);
   });
   go(s.parts, '');
-  if (s.hold && !s.esc && !JSON.stringify(s.parts).match(/"action":"(close|resume|quit|open:|load:)/)) out.push({ at: '', message: 'a menu with no way out: let Esc close it, or give it a button that does' });
+  if (s.hold && !s.esc && !JSON.stringify(s.parts).match(/"action":"(close|resume|quit|photo|open:|load:)/)) out.push({ at: '', message: 'a menu with no way out: let Esc close it, or give it a button that does' });
   return out;
 }

@@ -11,6 +11,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createRoot } from 'react-dom/client';
+import { FreeCamera } from '../camera/freecam';
+import { MouseNav } from '../camera/mouseNav';
 import { shaking } from '../camera/shake';
 import { NEW_TRIGGER } from '../game/kit/areas';
 import { getQuality } from '../core/quality';
@@ -21,6 +23,8 @@ import { FIRES } from '../game/blaze';
 import { BTN, CHR_CAP, CHR_OFF, CHR_REC, HAND, HEALTH_OFF, HEALTH_REC, S, VEH_CAP } from '../game/shared';
 import { StreetLife } from '../npc/life';
 import type { SharedUniforms } from '../render/materials';
+import type { Picker } from '../render/picker';
+import type { TerrainSampler } from '../gen/terrainSampler';
 import type { TerrainData } from '../gen/terrainSampler';
 import type { GenPool } from '../workers/pool';
 import { ArenaPool, LADDERS, arenaFrame, arenaHeight, arenaManifest, arenaMeshes, arenaWhere } from './arena';
@@ -74,6 +78,9 @@ const shared: SharedUniforms = { uNight: { value: 0 }, uNightTex: { value: null 
 const life = new StreetLife({ scene, renderer, camera, q, shared, dataRoot: DATA_ROOT, terrain: null as unknown as TerrainData, layer: 0,
   sun: () => sunDir, sceneTarget: () => null, kitOnly: true });
 
+// (photo mode's camera: made when it is first asked for)
+let fly: [FreeCamera, MouseNav] | null = null;
+const flying = (): [FreeCamera, MouseNav] => fly ??= (() => { const at = { heightAt: (x: number, y: number) => arenaHeight(x, y, parts) } as unknown as TerrainSampler, c = new FreeCamera(camera, at, [-1250, -1250, 1250, 1250]), n = new MouseNav(c, canvas, { pick: () => null } as unknown as Picker, at); c.enabled = n.enabled = false; return [c, n]; })();
 const game = new GameMode({ scene, camera, canvas, pool: new ArenaPool(parts) as unknown as GenPool, frame: arenaFrame, manifest: arenaManifest, dev: false,
   free: [orbit], onFree: () => {
     // (the page's camera again: looking where the game's did, at what was ahead of it)
@@ -87,6 +94,7 @@ const game = new GameMode({ scene, camera, canvas, pool: new ArenaPool(parts) as
   // light one; the others keep the street's man)
   player: subject.hero ? Math.max(1, q.playerModel) : 0, sweat: subject.hero ? q.heroSweat : 0, cloth: subject.hero ? q.heroCloth : 0, tiring: subject.hero === true && !subject.fresh, mocap: parts.course === true || subject.id === 'hands',
   held: new Held({ scene, renderer, camera, shared, marks: q.heldMarks }),
+  photo: () => { const [cam, nav] = flying(); return { canvas, camera, cam, nav, reach: q.photoReach, name: 'Playground', free: (on) => { game.apart = on; cam.enabled = nav.enabled = on; }, sharp: () => { /* (always drawn so) */ } }; },
   traffic: false, rage: q.gameRage > 0, tyres: { marks: q.tyreMarks || 2048, smoke: q.tyreSmoke || 96, grass: false }, shards: q.gameShards || 512, blood: q.gameBlood || 16, shadows: q.gameShadows,
   fire: { caps: FIRES[q.gameFire || 3]!, air: { renderer, sun: () => sun, hemi: () => hemi, fog: () => null, haze: shared.uHaze } } });
 
@@ -198,7 +206,7 @@ let last = performance.now();
 function frame(): void {
   const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  if (game.view !== 'game') orbit.update();
+  if (game.apart) { orbit.enabled = false; fly![0].update(dt); } else if (game.view !== 'game') orbit.update();
   game.update(dt);
   if (game.follows) shaking.frame(camera, game.pg.paused ? 0 : dt);
   if (props && game.snapshot) props.update(game.snapshot, game.pg.status);
@@ -210,5 +218,6 @@ function frame(): void {
   sun.target.position.set(at.x, 0, at.z);
   sun.position.copy(sun.target.position).addScaledVector(sunDir, 120);
   renderer.render(scene, camera);
+  game.kit.drawn(dt);
 }
 renderer.setAnimationLoop(frame);

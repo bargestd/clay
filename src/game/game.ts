@@ -13,6 +13,7 @@
 import './screens';
 import { shaking } from '../camera/shake';
 import { keyText } from './kit/keys';
+import type { MenuHost } from './kit/menus';
 import type { ChunkMesh } from '../gen/buildings';
 import * as THREE from 'three';
 import type { GenPool, Job } from '../workers/pool';
@@ -52,6 +53,8 @@ import { fault } from '../core/faults';
 import { frozen, setFrozen } from '../core/freeze';
 
 export interface GameOptions {
+  /** what photo mode flies and draws with, while it can be had (src/game/kit/menus.ts) */
+  photo?(): ReturnType<NonNullable<MenuHost['photo']>>;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   canvas: HTMLCanvasElement;
@@ -207,7 +210,7 @@ export class GameMode {
       // (a menu: the physics, the page's clock and the keys stand still)
       hold: (on) => { this.input.enabled = !on && this.running && this.viewMode === 'game' && !this.flown; this.held_(on); },
       grab: () => { if (this.viewMode === 'game') this.input.lock(); }, letGo: () => { if (document.pointerLockElement) document.exitPointerLock(); },
-      over: o.canvas.parentElement ?? document.body, scene: o.scene,
+      over: o.canvas.parentElement ?? document.body, scene: o.scene, photo: () => o.photo?.() ?? null,
       live: (n) => (n === 'energy' ? this.cur[S.energy] : n === 'speed' ? Math.round(Math.abs(this.cur[S.speed]) * 3.6) : n === 'driving' ? +(this.cur[S.mode] === 2 || this.cur[S.mode] === 3) : this.live[n]?.()), pad: () => this.input.menuPad(),
     });
     if (o.held) o.held.tell = (t, s) => this.hud(t, s);
@@ -216,7 +219,7 @@ export class GameMode {
     // the collision jobs' results come back through the pool's one handler, which the streaming owns: take ours first
     const pass = o.pool.onResult;
     o.pool.onResult = (r, job) => (job.kind === 'collide' ? this.onChunk(r, job) : pass(r, job));
-    o.canvas.addEventListener('click', () => { if (this.running && this.viewMode === 'game' && !this.flown) this.input.lock(); });
+    o.canvas.addEventListener('click', () => { if (this.running && this.viewMode === 'game' && !this.flown && !this.kit.holding) this.input.lock(); });
     // (the overhead cables of the utility poles knocked down come down: src/game/cables.ts; from before the first
     // chunk arrives)
     const d = o.frame.detail;
@@ -714,7 +717,7 @@ export class GameMode {
     if (this.draw && !this.blood && (this.o.blood ?? 0) > 0) this.blood = new Blood(this.o.scene, this.o.layer, this.o.blood!);
     this.blood?.update(this.o.night() ? 1 : 0);
     // the game's camera while the player drives (or walks: P2), the page's own otherwise
-    const follow = this.viewMode === 'game' && c[S.mode] > 0 && p[S.mode] > 0;
+    const follow = this.viewMode === 'game' && !this.away && c[S.mode] > 0 && p[S.mode] > 0;
     if (follow !== this.following) {
       this.following = follow;
       for (const x of this.o.free) x.enabled = !follow;
@@ -737,11 +740,15 @@ export class GameMode {
     // what smokes, burns and blows up (src/game/blaze.ts): told of the vehicles as they are drawn (draw.ts), and nothing a frame while none of them does. After the camera is
     // where it will be drawn from (a workshop has a view of its own: `last`): told before, it had the flying camera's last turn, and fire low before the player was left out of
     // the picture; or a workshop's smoke was cut off along the lines it would have had from the player's
-    last?.(dt);
+    if (!this.away) last?.(dt);
     if (this.blaze) cam.updateMatrixWorld();
     this.blaze?.update(this.pg.paused ? 0 : Math.min(dt, 0.1) * this.pg.scale, cam, this.o.night() ? 1 : 0);
   }
   private following = false;
+  /** the view is let go of while the game stands still: photo mode flies it (src/camera/photo.ts) */
+  get apart(): boolean { return this.away; }
+  set apart(on: boolean) { this.away = on; if (this.draw) this.draw.outside = on; }
+  private away = false;
   /** the picture is the game's own camera's */
   get follows(): boolean { return this.following; }
   /** the graphs the worker runs */

@@ -22,6 +22,7 @@ A new game calls `wireKit` once (`src/game/kit/wire.ts`; `src/main.ts` shows it)
 | Command line | ` while playing | | `command({name, args, help, run})` |
 | Camera shake, and areas that set the camera | a trigger area's Properties ▸ The camera in it | Shake the camera | `kit.shake(0 .. 1, where?)`; in a script `this.world.shake(0 .. 1)` |
 | Keys and buttons the player can change | ＋ ▸ Panels ▸ a part **Keys and buttons** | `{key:use}` in any text | `defineKeys([…])`, `isDown(keys, id)`, `keyText('{key:use}: get in')` |
+| Photo mode | ＋ ▸ Panels ▸ a button that **Opens photo mode** | | `kit.photo()` |
 | Sound behind walls | | | `Quality.hearing` |
 
 ## 1. Saved games
@@ -130,6 +131,18 @@ already at the same moment is named, to swap or to leave; Delete takes a key awa
 
 **An exported game has a pause menu** since then: Esc, or the button at the top left. Its panels are in `src/player/screens`, fetched the first time.
 
+## 14. Photo mode
+
+**In the pause menu**, exported games too. The game stands still, the panels go, and the camera flies free: the free camera's own keys, a drag to look, the
+wheel for the lens, a tilt, a gamepad's sticks. Enter (or A) saves the picture to the player's machine as a PNG named after the game, the day and the time. Esc
+goes back to the pause menu, and the view is where it was.
+
+- **To offer it somewhere else**: a button in any panel with **Opens photo mode**, shown only while it can be used if its "only while" is `photo`. From code, `kit.photo()`.
+- **For a page of your own on the engine**: give the game `photo()` (`src/game/kit/menus.ts` MenuHost) with its canvas, its camera, a `FreeCamera` and a `MouseNav`, and call
+  `kit.drawn(dt)` last in the frame, after the picture is drawn. A view that is not free has to let go of the camera when it is told `free(true)`.
+- **How far it flies** is `Quality.photoReach` (30 m on Low and Medium, 40 m on High and Ultra; 0: no photo mode). It stays above the ground; walls do not stop it.
+- It is drawn at the preset's full sharpness, whatever the frame rate had it at.
+
 ## What it costs
 
 Nothing in the frame for any piece that is not in use. Areas: a look ten times a second, none with no areas. Shapes and watching: only while
@@ -139,4 +152,4 @@ switched on. Camera: 27 KB fetched once; under 0.01 ms a frame while it shakes, 
 
 `node tools/kitcheck.mjs` (the kit in a playground), `node tools/playcheck.mjs` (playing from the editor in the city),
 `node tools/editor/enginecheck.mjs` (the windows), `node tools/game/cameracheck.mjs` (the camera), `node tools/game/keyscheck.mjs`
-(the keys). Each about a minute or less, against the dev server.
+(the keys), `node tools/game/photocheck.mjs` (photo mode). Each about a minute or less, against the dev server.

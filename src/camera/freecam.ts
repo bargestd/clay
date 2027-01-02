@@ -17,6 +17,8 @@ export interface View { x: number; y: number; z: number; yaw: number; pitch: num
 
 /** lowest camera height above the ground: standing eye level */
 export const EYE = 1.7;
+/** and for a picture: a camera held near the ground */
+const LOW = 0.3;
 
 export class FreeCamera {
   yaw = 0;
@@ -58,6 +60,14 @@ export class FreeCamera {
     addEventListener('gamepadconnected', () => { this.pads = true; });
   }
   private pads = false;
+  /** tilted to one side (rad): photo mode's (./photo.ts) */
+  roll = 0;
+  /** no farther than r from here, and slowly, whatever the height: photo mode's */
+  leash: { x: number; y: number; z: number; r: number } | null = null;
+  /** a key that somebody heard before the camera did, for it; its release it hears itself */
+  press(code: string): void { this.keys.add(code); }
+  /** nothing is held any more */
+  letGo(): void { this.keys.clear(); this.touched.clear(); }
   /** the gamepad's sticks: the left one moves, the right one looks; up, down and faster are its buttons (`free.*`) */
   private gamepad(s: number, dt: number): void {
     const p = this.pads && !this.editorKeys ? padInHand() : null;
@@ -119,6 +129,7 @@ export class FreeCamera {
 
   /** Fly speed (m/s): scales with height above ground like a map, times the +/- scale and Shift/slow. */
   get flySpeed(): number {
+    if (this.leash) return 4 * this.speedMult;
     const p = this.camera.position;
     const agl = p.y - this.terrain.heightAt(p.x, -p.z);
     return Math.min(Math.max(agl * 0.7, 3.5), 1400) * this.speedScale * this.speedMult;
@@ -155,7 +166,8 @@ export class FreeCamera {
     const L = this.limits;
     p.x = Math.max(L[0], Math.min(L[2], p.x));
     p.z = Math.max(-L[3], Math.min(-L[1], p.z));
-    p.y = Math.max(this.groundAt(p.x, -p.z) + EYE, Math.min(9000, p.y));
+    if (this.leash) { const l = this.leash, x = p.x - l.x, y = p.y - l.y, z = p.z - l.z, d = Math.hypot(x, y, z); if (d > l.r) p.set(l.x + x * l.r / d, l.y + y * l.r / d, l.z + z * l.r / d); }
+    p.y = Math.max(this.groundAt(p.x, -p.z) + (this.leash ? LOW : EYE), Math.min(9000, p.y));
     this.apply();
     if (dt > 0) this.velocity.subVectors(p, this.prev).divideScalar(dt);
   }
@@ -189,7 +201,7 @@ export class FreeCamera {
   }
 
   private apply(): void {
-    this.camera.rotation.set(this.pitch, this.yaw, 0);
+    this.camera.rotation.set(this.pitch, this.yaw, this.roll);
     this.camera.updateMatrixWorld();
   }
 }
