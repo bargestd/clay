@@ -52,10 +52,10 @@ try {
     const b = page.locator('.en-screen-in button', { hasText: 'Save the game' });
     const q = await b.boundingBox(); await page.mouse.click(q.x + q.width / 2, q.y + q.height / 2); await page.waitForTimeout(150);
     check((await page.locator('.en-part.on').innerText()).includes('Save the game'), 'a part picked in the picture');
-    await page.getByLabel('Add: Button').click(); await page.waitForTimeout(150); check(await page.locator('.en-screen-in .gs-button').count() === 6, 'a button added after it');
+    const had = await page.locator('.en-screen-in .gs-button').count(); await page.getByLabel('Add: Button').click(); await page.waitForTimeout(150); check(await page.locator('.en-screen-in .gs-button').count() === had + 1, 'a button added after it');
     await page.keyboard.press('Alt+ArrowUp'); await page.waitForTimeout(100);
     const order = await page.locator('.en-screen-in .gs-button').allInnerTexts(); check(order[2] === 'Save the game', `moved up (${order.join(', ')})`);
-    await page.keyboard.press('Delete'); check(await page.locator('.en-screen-in .gs-button').count() === 5, 'deleted');
+    await page.keyboard.press('Delete'); check(await page.locator('.en-screen-in .gs-button').count() === had, 'deleted');
     await page.locator('.en-part', { hasText: 'Settings' }).dragTo(page.locator('.en-part', { hasText: 'Play on' }), { targetPosition: { x: 60, y: 3 } }); await page.waitForTimeout(150);
     check((await page.locator('.en-screen-in .gs-button').allInnerTexts())[0] === 'Settings', 'dragged to the top in the list of parts');
     await page.keyboard.press('Meta+z');
