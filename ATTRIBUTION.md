@@ -1093,6 +1093,9 @@ game players get does not have it.
 
 ## The box scripts are written in (`src/editor/code/`, 31 Dec 2026)
 
+web-haptics 0.0.6, by Lochie Axon (https://github.com/lochie/web-haptics), MIT: the buzz of a phone or a tablet where a slider or a snap is felt
+(`src/platform/haptics.ts`). A Mac's trackpad is asked by our own code (`apps/desktop/haptics`).
+
 CodeMirror 6 and Lezer, by Marijn Haverbeke and others (https://codemirror.net), MIT; TypeScript's language server, by Microsoft
 (https://github.com/microsoft/TypeScript), Apache License 2.0, run beside the editor. The desktop app carries their licences.
 

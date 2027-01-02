@@ -2,11 +2,14 @@
 // rights than in a browser. A project is opened from the menu, or a folder dropped on the icon or opened with Clay in the Finder.
 //   npm run electron [-- <a project's folder>]        from the checkout
 //   npm run electron:pack                             an app of its own (electron/pack.mjs)
-import { BrowserWindow, Menu, app, dialog, ipcMain, shell } from 'electron';
+import { BrowserWindow, app, dialog, ipcMain, shell } from 'electron';
 import { existsSync, mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { startHost } from './host.mjs';
+import { hapticsFile } from './haptics.mjs';
+import { menuBar } from './menu.mjs';
 
 const exe = process.platform === 'win32' ? 'clay-host.exe' : 'clay-host';
 const carried = join(process.resourcesPath, 'clay'), tree = resolve(import.meta.dirname, '../../..');
@@ -31,15 +34,18 @@ async function pick() {
   const r = await (win ? dialog.showOpenDialog(win, o) : dialog.showOpenDialog(o));
   if (!r.canceled) await openPath(r.filePaths[0]);
 }
-/** the page has its own keys: a menu row that is one of them presses it there */
-const press = (keyCode, modifiers) => { for (const type of ['keyDown', 'keyUp']) win?.webContents.sendInputEvent({ type, keyCode, modifiers }); };
-
 /** what our bar's right-click menu asks of the window (src/platform/bar.ts askWindow) */
 const asks = { min: (w) => w.minimize(), zoom: (w) => (w.isMaximized() ? w.unmaximize() : w.maximize()), full: (w) => w.setFullScreen(!w.isFullScreen()) };
-ipcMain.on('window', (e, what) => {
-  const w = BrowserWindow.fromWebContents(e.sender);
-  if (w && e.senderFrame === e.sender.mainFrame && host && new URL(e.senderFrame.url).origin === host.base && Object.hasOwn(asks, what)) asks[what](w);
-});
+/** the window of the page that asks, where it is one of clay-host's own and not something in it */
+const asker = (e) => (host && e.senderFrame && e.senderFrame === e.sender.mainFrame && new URL(e.senderFrame.url).origin === host.base ? BrowserWindow.fromWebContents(e.sender) : null);
+ipcMain.on('window', (e, what) => { const w = asker(e); if (w && Object.hasOwn(asks, what)) asks[what](w); });
+/** the menu bar, with what the page in front puts in it (menu.mjs); a row chosen is told to the page as a click of the person's, which a file picker asks for */
+let menu = () => {};
+ipcMain.on('menu', (e, slots) => { if (asker(e) === win && win) menu(slots); });
+/** the trackpad's own feedback (../haptics): on a Mac whose app was packed with it */
+const tap = (() => { try { return process.platform === 'darwin' ? createRequire(import.meta.url)(app.isPackaged ? join(process.resourcesPath, 'haptics.node') : hapticsFile()) : null; } catch { return null; } })();
+ipcMain.on('haptic', (e, kind) => { if (tap && asker(e)?.isFocused()) tap(String(kind)); });
+const chosen = (id) => void win?.webContents.executeJavaScript(`dispatchEvent(new CustomEvent('clay-menu', { detail: ${JSON.stringify(id)} })), 0`, true).catch(() => {});
 
 function makeWindow() {
   win = new BrowserWindow({ width: 1440, height: 900, minWidth: 900, minHeight: 600, show: false, backgroundColor: '#1b1b1b', title: 'Clay',
@@ -47,7 +53,7 @@ function makeWindow() {
     ...(process.platform === 'darwin' ? { titleBarStyle: 'hidden', trafficLightPosition: { x: 18, y: 15 } } : {}),
     webPreferences: { preload: join(import.meta.dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false } });
   win.once('ready-to-show', () => { if (!process.env.CLAY_HIDDEN) win?.show(); });
-  win.on('closed', () => { win = null; });
+  win.on('closed', () => { win = null; menu({}); });
   if (process.env.CLAY_SAYS) win.on('page-title-updated', (_e, t) => console.log(`title ${t}`));
   const full = () => void win?.webContents.executeJavaScript(`document.documentElement.toggleAttribute('data-full', ${win.isFullScreen()})`).catch(() => {});
   win.on('enter-full-screen', full); win.on('leave-full-screen', full); win.webContents.on('dom-ready', full);
@@ -66,21 +72,6 @@ function makeWindow() {
   c.on('render-process-gone', (_e, d) => { if (d.reason !== 'clean-exit') dialog.showErrorBox('The page has stopped', `${d.reason}. Open the project again: unsaved work is kept.`); });
 }
 
-function menu() {
-  const mac = process.platform === 'darwin', key = (label, accelerator, code, mods) => ({ label, accelerator, registerAccelerator: false, click: () => press(code, mods) }), ctrl = mac ? 'meta' : 'control';
-  Menu.setApplicationMenu(Menu.buildFromTemplate([
-    ...(mac ? [{ role: 'appMenu' }] : []),
-    { label: 'File', submenu: [
-      { label: 'Projects', click: () => go('') },
-      { label: 'Open Project…', accelerator: 'CmdOrCtrl+O', click: () => void pick() },
-      ...(mac ? [{ role: 'recentDocuments', submenu: [{ role: 'clearRecentDocuments' }] }] : []),
-      { type: 'separator' }, key('Save', 'CmdOrCtrl+S', 's', [ctrl]), { type: 'separator' }, mac ? { role: 'close' } : { role: 'quit' }] },
-    { label: 'Edit', submenu: [key('Undo', 'CmdOrCtrl+Z', 'z', [ctrl]), key('Redo', 'Shift+CmdOrCtrl+Z', 'z', [ctrl, 'shift']), { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
-    { label: 'View', submenu: [{ role: 'reload' }, { role: 'togglefullscreen' }, { type: 'separator' }, { role: 'toggleDevTools' }] },
-    { role: 'windowMenu' },
-  ]));
-}
-
 if (!app.requestSingleInstanceLock()) app.quit(); else {
   app.on('second-instance', (_e, argv, dir) => { const p = argv.slice(1).filter((a) => !a.startsWith('-')).map((a) => resolve(dir, a)).find((a) => existsSync(join(a, 'clay.project.json'))); if (p) void openPath(p); else win?.show(); });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
@@ -91,7 +82,7 @@ if (!app.requestSingleInstanceLock()) app.quit(); else {
 }
 
 async function start() {
-  menu();
+  menu = menuBar({ projects: () => go(''), open: () => void pick(), reload: () => win?.webContents.reload() }, chosen);
   try {
     mkdirSync(where.projects, { recursive: true });
     host = await startHost(where, () => { if (leaving) return; dialog.showErrorBox('Clay has to close', 'Its back end has stopped. Unsaved work is kept.'); app.quit(); }, () => app.quit());

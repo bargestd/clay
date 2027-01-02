@@ -20,6 +20,7 @@ import { keyOf, shown } from './keys';
 import { FRAME_DEFAULTS, closeModal, setFrame, setWhere, useFrame, useOpenNow, type FrameSet, type GraphView, type Where } from './prefs';
 import { graphsAt, showGraphs } from './graphView';
 import { useSoundView } from './soundView';
+import { canFeel } from '../../platform/haptics';
 
 const PAGES = [
   { id: 'ui', name: 'Interface', icon: 'g:panel' }, { id: 'keys', name: 'Keymap', icon: 'fr.keys' }, { id: 'camera', name: 'Camera', icon: 'orbit' },
@@ -79,7 +80,7 @@ const Row = ({ name, note, big, at, back }: Set1) => (
 function useInterface(): Group[] {
   const f = useFrame(), up = useUpdate((u) => u.said);
   const back = <K extends keyof FrameSet>(k: K) => (f[k] === FRAME_DEFAULTS[k] ? undefined : () => (k === 'assets' || k === 'sound' ? setWhere(k, 'window') : setFrame({ [k]: FRAME_DEFAULTS[k] })));
-  const sw = (k: 'next' | 'openOnPick' | 'calm', name: string, note?: string): Set1 => ({ name, note, back: back(k), at: <Switch name={name} value={f[k]} onChange={(v) => setFrame({ [k]: v })} /> });
+  const sw = (k: 'next' | 'openOnPick' | 'calm' | 'feel', name: string, note?: string): Set1 => ({ name, note, back: back(k), at: <Switch name={name} value={f[k]} onChange={(v) => setFrame({ [k]: v })} /> });
   // (open now: moved there at once; a tab of their own would come over this window, so it waits)
   const graphs = (v: GraphView) => { if (v !== 'tab' && graphsAt()) showGraphs(v); else setFrame({ graphs: v }); };
   const WHERE: [Where, string][] = [['window', 'A window'], ['bottom', 'Along the bottom']];
@@ -97,6 +98,7 @@ function useInterface(): Group[] {
       sw('next', 'Say what to do next', 'The grey line at the end of the options bar'),
       sw('openOnPick', 'Picking a thing opens its Properties'),
       sw('calm', 'Less movement', 'No fades and no sliding in the editor'),
+      ...(canFeel() ? [sw('feel', 'Feel it on the trackpad', 'A light tap for a slider’s steps, a switch, a field, and what is dragged as it finds its place')] : []),
     ] },
     // (the desktop app alone)
     ...(up ? [{ title: `Clay ${up.now}`, rows: [{ name: 'Look for new versions', note: up.can ? 'Each time Clay opens. Nothing is fetched or changed until you press Update' : up.why, at: up.can ? <Switch name="Look for new versions" value={up.auto} onChange={autoUpdate} /> : undefined }] }] : []),

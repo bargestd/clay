@@ -3,6 +3,7 @@
 // the tools for the picks at the view's top left and the map's own at its top right. Pick blocks on the map, name them,
 // lock them, and isolate them for editing (which closes it and flies there). + and − zoom the map; Esc, G or its tab's
 // close shut it and give back the tool that was in hand (src/editor/blocksWindow.ts).
+import { refuse } from '../refuse';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '@sculptor/ui/icons';
 import { useEditor } from '@sculptor/state/store';
@@ -96,7 +97,7 @@ function Blocks({ front }: { front: boolean }) {
 
   const isolateNow = (keys: string[]) => {
     const ok = keys.filter((k) => !isLocked(k));
-    if (!ok.length) { s.setStatus(keys.map(heldBy).find(Boolean) ?? 'Locked blocks cannot be isolated: unlock them first'); return; }
+    if (!ok.length) { refuse(keys.map(heldBy).find(Boolean) ?? 'Locked blocks cannot be isolated: unlock them first'); return; }
     if (ok.length < keys.length) s.setStatus(`${keys.length - ok.length} locked block${keys.length - ok.length > 1 ? 's' : ''} left out`);
     s.setBlocks(ok);
     s.isolate(ok);

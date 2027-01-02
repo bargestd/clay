@@ -39,6 +39,9 @@ import '../../editor/frame/docparts.css';
 import '../../editor/frame/browse.css';
 import '../../editor/frame/windows.css';
 
+/** (Accra Flight: whether what is dragged over the view has a place to stand there, and when that was last looked at) */
+const stand = { at: 0, on: false };
+
 export default function App() {
   const [ready, setReady] = useState(false);
   const activeTool = useEditor((s) => s.activeTool);
@@ -135,7 +138,10 @@ export default function App() {
           className="viewport-host"
           onDragOver={(e) => {
             e.preventDefault();
-            e.dataTransfer.dropEffect = 'copy';
+            // (Accra Flight: taken only where there is something to stand on, which the cursor and the finger are told. Looked for ten times a second)
+            const now = performance.now();
+            if (now - stand.at > 100) { stand.at = now; stand.on = !!(window as any).__gwmPick?.(e.clientX, e.clientY); }
+            e.dataTransfer.dropEffect = stand.on ? 'copy' : 'none';
           }}
           onDrop={(e) => {
             e.preventDefault();

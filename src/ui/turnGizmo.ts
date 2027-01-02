@@ -5,6 +5,7 @@
 // - while it turns, the ring is marked every 15 degrees, the turn so far is filled in, and its degrees are written beside it;
 // - Shift turns in steps of 15 degrees.
 import * as THREE from 'three';
+import { feelSnap } from '../platform/haptics';
 import type { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 
 /** X, Y, Z, and the one under the pointer or in hand */
@@ -64,6 +65,7 @@ export function properTurn(tc: TransformControls): void {
   };
 
   // ---- the turning
+  const notch = feelSnap();
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(), at = new THREE.Vector3(), q = new THREE.Quaternion();
   let held: { axis: THREE.Vector3; x: THREE.Vector3; y: THREE.Vector3; c: THREE.Vector3; q0: THREE.Quaternion; up: THREE.Quaternion; last: number; sum: number; by: boolean } | null = null, turned = 0;
   /** where round the ring the pointer is */
@@ -78,7 +80,7 @@ export function properTurn(tc: TransformControls): void {
   own._getPointer = (e) => { const p = get(e); return p && { ...p, shift: e.shiftKey }; };
   const down = tc.pointerDown.bind(tc), move = tc.pointerMove.bind(tc), up = tc.pointerUp.bind(tc);
   tc.pointerDown = (p) => {
-    down(p); held = null; turned = 0;
+    down(p); held = null; turned = 0; notch(0);
     if (!p || !tc.dragging || tc.mode !== 'rotate' || !isAxis(tc.axis) || !tc.object) return;
     const axis = UNIT[tc.axis].clone(); if (tc.space === 'local') axis.applyQuaternion(own.worldQuaternion);
     const c = own.worldPosition.clone(), up = new THREE.Quaternion(); tc.object.parent?.getWorldQuaternion(up);
@@ -94,12 +96,13 @@ export function properTurn(tc: TransformControls): void {
     const o = tc.object, h = held;
     if (!h || !p || !o || !tc.dragging) { move(p); return; }
     const snap = (p as Pointer).shift ? STEP : tc.rotationSnap;
-    if (!h.by) { const was = tc.rotationSnap; tc.rotationSnap = snap; move(p); tc.rotationSnap = was; turned = own.rotationAngle; return; }
+    if (!h.by) { const was = tc.rotationSnap; tc.rotationSnap = snap; move(p); tc.rotationSnap = was; turned = own.rotationAngle; notch(snap ? Math.round(turned / snap) : null); return; }
     if (p.button !== -1) return;
     const a = round(p as Pointer); if (a === null) return;
     // (on past half way round, and round again)
     h.sum += Math.atan2(Math.sin(a - h.last), Math.cos(a - h.last)); h.last = a;
     turned = snap ? Math.round(h.sum / snap) * snap : h.sum;
+    notch(snap ? Math.round(h.sum / snap) : null);
     o.quaternion.copy(h.up).invert().multiply(q.setFromAxisAngle(h.axis, turned)).multiply(h.up).multiply(h.q0).normalize();
     o.updateMatrixWorld();
     tc.dispatchEvent({ type: 'change' }); tc.dispatchEvent({ type: 'objectChange' });

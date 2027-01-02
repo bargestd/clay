@@ -7,6 +7,7 @@ import { look, useBrowse, type Act, type BrowseItem, type BrowsePage } from './b
 import { BigPic, Pic } from './Pic';
 import { ARR, arrOf, closeModal, FRAME_DEFAULTS, setArr, placedNow, setFrame, star, useFrame, useOpenNow, type Arr, type ArrKey, type Wide } from './prefs';
 import { drag } from './resize';
+import { feelSize } from '../../platform/haptics';
 
 /** the search over it, in the window's head or the bottom pane's */
 export function BrowseFind({ id }: { id: Wide }) {
@@ -60,8 +61,8 @@ function Split({ side, low }: { side: 'cats' | 'info'; low: boolean }) {
       }}
       onPointerDown={(e) => {
         const el = e.currentTarget.parentElement!, w0 = el.querySelector<HTMLElement>(side === 'cats' ? ':scope > nav' : '.fr-bdet')!.offsetWidth;
-        let w = w0;
-        drag(e, (dx) => { w = fit(el, w0 + (side === 'cats' ? dx : -dx)); el.style.setProperty(`--${side}`, `${w}px`); }, () => setFrame({ [key]: w }));
+        const to = feelSize(w0, fit(el, -1e6), fit(el, 1e6), FRAME_DEFAULTS[key]); let w = w0;
+        drag(e, (dx) => { w = to(Math.round(w0 + (side === 'cats' ? dx : -dx))); el.style.setProperty(`--${side}`, `${w}px`); }, () => setFrame({ [key]: w }));
       }} />
   );
 }
@@ -75,8 +76,8 @@ function High({ k }: { k: ArrKey }) {
       onKeyDown={(e) => { const d = e.key === 'ArrowUp' ? -16 : e.key === 'ArrowDown' ? 16 : 0; if (d) { e.preventDefault(); e.stopPropagation(); setArr(k, { high: fit(e.currentTarget.parentElement!, now + d) }); } }}
       onPointerDown={(e) => {
         const el = e.currentTarget.parentElement!, h0 = el.querySelector<HTMLElement>('.fr-bdet')!.offsetHeight;
-        let h = h0;
-        drag(e, (_x, dy) => { h = fit(el, h0 + dy); el.style.setProperty('--high', `${h}px`); }, () => setArr(k, { high: h }));
+        const to = feelSize(h0, fit(el, -1e6), fit(el, 1e6), ARR[k].high); let h = h0;
+        drag(e, (_x, dy) => { h = to(Math.round(h0 + dy)); el.style.setProperty('--high', `${h}px`); }, () => setArr(k, { high: h }));
       }} />
   );
 }

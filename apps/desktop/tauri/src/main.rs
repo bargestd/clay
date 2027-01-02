@@ -1,13 +1,18 @@
 //! Clay as a desktop app on the system's own web view: a window on clay-host, which it starts and which ends with it. The page is given
-//! nothing of this computer: no command of Tauri's is open to it. As electron/main.mjs, which leads (docs/research/studio D1).
+//! nothing of this computer: of Tauri's commands it may move its window, and two of our own are open to it (its rows in the menu bar, and the
+//! trackpad's feedback). As electron/main.mjs, which leads (docs/research/studio D1).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod host;
+mod menu;
+// (the one file both desktop apps have it from)
+#[path = "../../haptics/src/tap.rs"]
+mod tap;
 
 use host::{Host, Where};
 use std::path::PathBuf;
 use std::sync::Mutex;
-use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 
 /** folders asked for before clay-host was there */
@@ -42,15 +47,18 @@ fn go(app: &AppHandle, page: &str) -> Result<(), String> {
     let base = host.base.clone();
     let w = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url)).title("Clay").inner_size(1440.0, 900.0).min_inner_size(900.0, 600.0)
         .initialization_script("Object.defineProperty(window, '__clayShell', { value: 'tauri' });")
-        .on_page_load(|w, _| full(&w));
+        // (what it may ask, and no more: the rows it puts in the menu bar, and the trackpad's feedback. capabilities/page.json)
+        .initialization_script("Object.defineProperty(window, '__clayMenu', { value: (slots) => void window.__TAURI_INTERNALS__.invoke('menu', { slots }) });")
+        // (a page that has just come has no rows yet: what the last one put in the menu bar goes)
+        .on_page_load(|w, p| { if p.event() == PageLoadEvent::Started { let _ = menu::set(w.app_handle(), &serde_json::Value::Null); } full(&w); });
     // (the page's bar is the window's: src/platform/bar.ts. Moving it is all the page may ask of Tauri: capabilities/bar.json)
     #[cfg(target_os = "macos")]
     let w = w.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(18.0, 21.0))
-        .initialization_script("Object.defineProperty(window, '__clayBar', { value: 84 });");
+        .initialization_script("Object.defineProperty(window, '__clayBar', { value: 84 }); Object.defineProperty(window, '__clayHaptic', { value: (kind) => window.__TAURI_INTERNALS__.invoke('haptic', { kind }) });");
     let w = w
         // (only clay-host's own pages in here)
         .on_navigation(move |u| u.origin().ascii_serialization() == base || u.scheme() == "about" || u.scheme() == "blob")
-        .on_document_title_changed(move |w, t| { if says { println!("title {t}"); } let _ = w.set_title(&t); again(&w); })
+        .on_document_title_changed(move |w, t| { if says { println!("title {t}"); if let Some(what) = t.strip_prefix("menucheck ") { menu::asked(w.app_handle(), what); } } let _ = w.set_title(&t); again(&w); })
         .build().map_err(|e| e.to_string())?;
     // (check.mjs asks what the page came to: there is no other way into this web view)
     if let Some(ask) = std::env::var("CLAY_ASK").ok().filter(|_| says) {
@@ -71,6 +79,13 @@ fn again(w: &tauri::WebviewWindow) {
 }
 /// the window fills the screen or not: its buttons are gone from the bar, or back
 fn full(w: &tauri::WebviewWindow) { let _ = w.eval(format!("document.documentElement?.toggleAttribute('data-full', {})", w.is_fullscreen().unwrap_or(false))); }
+/// the page asking is clay-host's own
+fn ours(w: &tauri::WebviewWindow) -> bool { w.url().is_ok_and(|u| u.origin().ascii_serialization() == w.state::<Host>().base) }
+#[tauri::command]
+fn menu(w: tauri::WebviewWindow, slots: serde_json::Value) { if ours(&w) { let _ = menu::set(w.app_handle(), &slots); } }
+/// true where the system was asked (it gives nothing where no finger rests on such a trackpad)
+#[tauri::command]
+fn haptic(w: tauri::WebviewWindow, kind: String) -> bool { ours(&w) && w.is_focused().unwrap_or(false) && tap::tap(&kind) }
 fn open(app: &AppHandle, path: PathBuf) {
     let Some(host) = app.try_state::<Host>() else { app.state::<Asked>().0.lock().unwrap_or_else(|e| e.into_inner()).push(path); return };
     if let Err(e) = host.open(&path).and_then(|id| go(app, &format!("?p={id}"))) { say(app, "This folder could not be opened", &e); }
@@ -85,19 +100,17 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Asked::default())
-        .menu(|app| {
-            let file = Submenu::with_items(app, "File", true, &[&MenuItem::with_id(app, "projects", "Projects", true, None::<&str>)?, &MenuItem::with_id(app, "open", "Open Project…", true, Some("CmdOrCtrl+O"))?, &PredefinedMenuItem::separator(app)?, &PredefinedMenuItem::close_window(app, None)?])?;
-            // (undo and save are the page's own keys: a menu row would take them from it)
-            let edit = Submenu::with_items(app, "Edit", true, &[&PredefinedMenuItem::cut(app, None)?, &PredefinedMenuItem::copy(app, None)?, &PredefinedMenuItem::paste(app, None)?, &PredefinedMenuItem::select_all(app, None)?])?;
-            let own = Submenu::with_items(app, "Clay", true, &[&PredefinedMenuItem::about(app, None, Some(AboutMetadata::default()))?, &PredefinedMenuItem::separator(app)?, &PredefinedMenuItem::hide(app, None)?, &PredefinedMenuItem::quit(app, None)?])?;
-            Menu::with_items(app, &[&own, &file, &edit])
-        })
+        .manage(menu::Bar::default())
+        .invoke_handler(tauri::generate_handler![menu, haptic])
         .on_menu_event(|app, e| match e.id().as_ref() {
             "projects" => { let _ = go(app, ""); }
             "open" => { let a = app.clone(); app.dialog().file().set_title("Open a project").pick_folder(move |p| if let Some(p) = p.and_then(|p| p.into_path().ok()) { open(&a, p); }); }
-            _ => {}
+            "reload" => if let Some(w) = app.get_webview_window("main") { let _ = w.eval("location.reload()"); },
+            // (a row of the page's: told to it, and it does what it does)
+            id => if let (Some(id), Some(w)) = (id.strip_prefix(menu::PAGE), app.get_webview_window("main")) { let _ = w.eval(format!("dispatchEvent(new CustomEvent('clay-menu', {{ detail: {} }}))", serde_json::Value::from(id))); },
         })
         .setup(|app| {
+            menu::set(app.handle(), &serde_json::Value::Null)?;
             let w = places(app.handle())?;
             std::fs::create_dir_all(&w.projects)?;
             let a = app.handle().clone();

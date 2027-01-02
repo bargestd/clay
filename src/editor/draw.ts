@@ -31,6 +31,7 @@ export { filletCorner };
 export type { Pt } from '../gen/place/geom';
 import { owners, tools, type DrawTool, type OutlineOwner } from './drawKinds';
 import type { Pt } from '../gen/place/geom';
+import { feel } from '../platform/haptics';
 
 
 // ------------------------------------------------------------------ the look every path's nodes share
@@ -156,6 +157,7 @@ export function drawClick(tool: string, x: number, y: number): void {
   const t = tools.get(tool);
   if (!t) return;
   const [sx, sy] = t.snap ? t.snap(x, y) : [x, y];
+  if (Math.hypot(sx - x, sy - y) > 0.02) feel('snap');
   // (a double-click's two clicks land on one spot: the point is there once)
   const lastPt = pts[pts.length - 1];
   if (lastPt && Math.hypot(sx - lastPt[0], sy - lastPt[1]) < 0.5) return;

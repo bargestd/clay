@@ -5,6 +5,7 @@ import { DockMenuButton, KitCtx, SlotHost, tabInfo } from '../ui/dockFloat';
 import { LOW_H, type Low } from './lows';
 import { drawn } from './drawn';
 import { drag } from './resize';
+import { feelSize } from '../../platform/haptics';
 
 registerIcon('fr.under', drawn(['M4 5h16v14H4z', 'M9 5v14', { d: 'M9 14h11', w: 1.15 }]));
 
@@ -12,8 +13,8 @@ export function LowBox({ label, h, first, size, className = '', head, children }
   const ref = useRef<HTMLElement>(null);
   const pull = (e: RPointerEvent<HTMLElement>): void => {
     const el = ref.current; if (!el) return;
-    const h0 = el.offsetHeight, max = Math.max(200, innerHeight - 360); let now = h0;
-    drag(e, (_x, dy) => { now = Math.round(Math.max(90, Math.min(max, h0 - dy))); el.style.height = `${now}px`; }, () => size(now));
+    const h0 = el.offsetHeight, to = feelSize(h0, 90, Math.max(200, innerHeight - 360), first); let now = h0;
+    drag(e, (_x, dy) => { now = to(Math.round(h0 - dy)); el.style.height = `${now}px`; }, () => size(now));
   };
   return (
     <section ref={ref} className={`fr-low ${className}`} style={{ height: h }} aria-label={label}>

@@ -14,6 +14,7 @@
 //
 // Cost: nothing a frame. A move or a resize writes the window's style directly while the pointer moves and the store
 // once at the end; React draws the windows only when one is opened, docked, raised or let go.
+import { feelSize } from '../../platform/haptics';
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, type ComponentType, type ReactNode, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { AllFields } from './ScrubField';
@@ -364,16 +365,17 @@ function FloatWindow({ id, at, z }: { id: string; at: FloatRect; z: number }) {
     if (!el) return;
     const start = { px: e.clientX, py: e.clientY, x, y, w, h };
     let now = { x, y, w, h };
+    const wide = feelSize(w, MIN_W, Infinity), high = feelSize(h, MIN_H, edge.includes('n') ? y + h : Infinity);
     const target = e.currentTarget as HTMLElement;
     target.setPointerCapture(e.pointerId);
     const move = (ev: PointerEvent) => {
       const dx = ev.clientX - start.px, dy = ev.clientY - start.py;
       let { x: nx, y: ny, w: nw, h: nh } = start;
       if (edge === 'move') { nx += dx; ny = Math.max(0, start.y + dy); } else {
-        if (edge.includes('e')) nw = Math.max(MIN_W, start.w + dx);
-        if (edge.includes('s')) nh = Math.max(MIN_H, start.h + dy);
-        if (edge.includes('w')) { nw = Math.max(MIN_W, start.w - dx); nx = start.x + start.w - nw; }
-        if (edge.includes('n')) { nh = Math.max(MIN_H, start.h - dy); ny = Math.max(0, start.y + start.h - nh); nh = start.y + start.h - ny; }
+        if (edge.includes('e')) nw = wide(start.w + dx);
+        if (edge.includes('s')) nh = high(start.h + dy);
+        if (edge.includes('w')) { nw = wide(start.w - dx); nx = start.x + start.w - nw; }
+        if (edge.includes('n')) { nh = high(start.h - dy); ny = Math.max(0, start.y + start.h - nh); nh = start.y + start.h - ny; }
       }
       now = { x: nx, y: ny, w: nw, h: nh };
       // (the head carried over a group of the dock, its panel or its place in the rail: it lights up, and takes it)

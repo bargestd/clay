@@ -20,5 +20,5 @@
     "paths": { "@sculptor/*": ["./src/vendor/sculptor/*"] }
   },
   "include": ["src", "apps", "games"],
-  "exclude": ["node_modules", "apps/desktop/out"]
+  "exclude": ["node_modules", "apps/desktop/out", "apps/desktop/tauri/target"]
 }

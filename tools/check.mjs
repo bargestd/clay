@@ -93,6 +93,7 @@ const TABLE = [
   ['languages', 'editor', 'node tools/editor/langcheck.mjs', 430, 1],
   ['tabs', 'editor', 'node tools/editor/tabscheck.mjs', 180, 1],
   ['files', 'editor', 'node tools/editor/filescheck.mjs', 180, 1],
+  ['felt', 'editor', 'node tools/editor/feltcheck.mjs', 95, 1],
   ['hooks', 'editor', 'node tools/editor/hookcheck.mjs', 180, 1],
   ['city-scripts', 'editor', 'node tools/editor/cityscriptcheck.mjs', 300, 1],
   ['plugins', 'editor', 'node tools/editor/plugincheck.mjs --build', 240, 1],

@@ -51,6 +51,12 @@
     "url": "https://github.com/pmndrs/zustand"
    },
    {
+    "title": "web-haptics",
+    "by": "Lochie Axon",
+    "licence": "MIT",
+    "url": "https://github.com/lochie/web-haptics"
+   },
+   {
     "title": "React Flow",
     "by": "webkid GmbH",
     "licence": "MIT",

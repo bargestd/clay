@@ -1,0 +1,8 @@
+{
+  "identifier": "page",
+  "description": "The page puts its rows in the menu bar and asks for the trackpad's feedback (src/menu.rs, ../haptics): two commands of our own, which answer clay-host's page and no other.",
+  "windows": ["main"],
+  "local": false,
+  "remote": { "urls": ["http://localhost:*"] },
+  "permissions": ["allow-menu", "allow-haptic"]
+}

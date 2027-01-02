@@ -4,6 +4,7 @@ import type { ToolId } from '@sculptor/core/types';
 import { saveAll } from '../actions';
 import { closeBlocks, openBlocks } from '../blocksWindow';
 import { game } from '../game';
+import { refuse } from '../refuse';
 import { toolBlocked } from '../toolAvailability';
 import { useTools } from '../tools';
 import { CITY, bringFront, frontDoc } from './docs';
@@ -19,14 +20,14 @@ export function takeTool(id: string): boolean {
   if (tool !== id && kinds) {
     // (a kind: the next one made is of it)
     const why = toolBlocked((kinds.act ? 'place.bridge' : tool) as ToolId);
-    if (why) { useEditor.getState().setStatus(`Not available here: ${why}`); return false; }
+    if (why) { refuse(`Not available here: ${why}`); return false; }
     setKind(tool, id.slice(tool.length + 1));
     if (kinds.act) { kinds.act(); return true; }
     id = tool;
   }
   if (id === ADAM) { game().adam?.(); return !!game().adam; }
   const s = useEditor.getState(), why = toolBlocked(id as ToolId);
-  if (why) { s.setStatus(`Not available here: ${why}`); return false; }
+  if (why) { refuse(`Not available here: ${why}`); return false; }
   s.setTool(id as ToolId);
   return true;
 }

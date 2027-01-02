@@ -1,0 +1,33 @@
+{
+  "about": "The menu bar of both desktop apps: which menus there are and in what order, on a Mac and elsewhere. role: the system's own row. app: the app's own (electron/menu.mjs, tauri/src/menu.rs). slot: where the page puts its rows (src/platform/appMenu.ts), with else for what stands there when it has none. line: a rule, left out where nothing is above or under it.",
+  "mac": [
+    { "label": "Clay", "items": [
+      { "role": "about" }, { "slot": "update" }, { "line": 1 }, { "slot": "settings" }, { "line": 1 }, { "role": "services" }, { "line": 1 },
+      { "role": "hide" }, { "role": "hideOthers" }, { "role": "unhide" }, { "line": 1 }, { "role": "quit" } ] },
+    { "label": "File", "items": [
+      { "slot": "new" }, { "line": 1 }, { "app": "projects", "label": "Projects" }, { "app": "open", "label": "Open Project…", "key": "⌘O" }, { "app": "recent" }, { "line": 1 },
+      { "slot": "save" }, { "line": 1 }, { "slot": "files" }, { "line": 1 }, { "role": "close" } ] },
+    { "label": "Edit", "items": [
+      { "slot": "undo", "else": [{ "role": "undo" }, { "role": "redo" }] }, { "line": 1 }, { "role": "cut" }, { "role": "copy" }, { "role": "paste" }, { "role": "selectAll" }, { "line": 1 }, { "slot": "edit" } ] },
+    { "label": "View", "items": [
+      { "slot": "view" }, { "line": 1 }, { "app": "reload", "label": "Reload", "key": "⌘R" }, { "role": "togglefullscreen" }, { "line": 1 }, { "role": "toggleDevTools" } ] },
+    { "label": "Tools", "items": [{ "slot": "tools" }] },
+    { "label": "Play", "items": [{ "slot": "play" }] },
+    { "label": "Window", "window": 1, "items": [
+      { "role": "minimize" }, { "role": "zoom" }, { "line": 1 }, { "slot": "tabs" }, { "line": 1 }, { "role": "front" } ] },
+    { "label": "Help", "help": 1, "items": [{ "slot": "help" }] }
+  ],
+  "other": [
+    { "label": "File", "items": [
+      { "slot": "new" }, { "line": 1 }, { "app": "projects", "label": "Projects" }, { "app": "open", "label": "Open Project…", "key": "⌘O" }, { "line": 1 },
+      { "slot": "save" }, { "line": 1 }, { "slot": "files" }, { "line": 1 }, { "slot": "settings" }, { "line": 1 }, { "role": "quit" } ] },
+    { "label": "Edit", "items": [
+      { "slot": "undo", "else": [{ "role": "undo" }, { "role": "redo" }] }, { "line": 1 }, { "role": "cut" }, { "role": "copy" }, { "role": "paste" }, { "role": "selectAll" }, { "line": 1 }, { "slot": "edit" } ] },
+    { "label": "View", "items": [
+      { "slot": "view" }, { "line": 1 }, { "app": "reload", "label": "Reload", "key": "⌘R" }, { "role": "togglefullscreen" }, { "line": 1 }, { "role": "toggleDevTools" } ] },
+    { "label": "Tools", "items": [{ "slot": "tools" }] },
+    { "label": "Play", "items": [{ "slot": "play" }] },
+    { "label": "Window", "items": [{ "role": "minimize" }, { "line": 1 }, { "slot": "tabs" }] },
+    { "label": "Help", "items": [{ "slot": "help" }, { "line": 1 }, { "slot": "update" }, { "line": 1 }, { "role": "about" } ] }
+  ]
+}

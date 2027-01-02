@@ -1,0 +1,18 @@
+[package]
+name = "clay-haptics"
+version = "0.0.0"
+edition = "2024"
+description = "The Mac trackpad's feedback, as a Node addon for the Electron app (apps/desktop/electron/haptics.mjs builds it)"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+# (its own workspace, as the Tauri app is: the engine's builds need none of this)
+[workspace]
+
+[profile.release]
+strip = true
+lto = true
+panic = "abort"

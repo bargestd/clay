@@ -23,8 +23,10 @@
  * or leaving the window, and a lost capture ends the drag rather than wedging it.
  */
 import { useCallback, useEffect, useRef } from 'react';
+import { feelSize } from '../../../platform/haptics';
 import {
   clampDockWidth,
+  DEFAULT_DOCK_WIDTHS,
   dockWidthFromDrag,
   dockWidthVariable,
   DOCK_SIDES,
@@ -61,6 +63,8 @@ interface DragOrigin {
 interface DragState extends DragOrigin {
   readonly pointerId: number;
   readonly startClientX: number;
+  /** (Accra Flight: felt at its narrowest, its widest and the width it came with.) */
+  readonly held: (width: number) => number;
   /** Latest clamped width, waiting for its animation frame. */
   width: number;
   /** Pending `requestAnimationFrame` id, or 0. */
@@ -141,11 +145,13 @@ export function DockResizer({ side, width, onCommit, onReset }: Readonly<DockRes
         // which beats the alternative of it not starting at all.
       }
       origin.workspace.dataset.dockResizing = 'true';
+      const at = clampDockWidth(side, origin.startWidth, origin.room);
       drag.current = {
         ...origin,
+        held: feelSize(at, clampDockWidth(side, -1e6, origin.room), clampDockWidth(side, 1e6, origin.room), DEFAULT_DOCK_WIDTHS[side]),
         pointerId: event.pointerId,
         startClientX: event.clientX,
-        width: clampDockWidth(side, origin.startWidth, origin.room),
+        width: at,
         frame: 0,
       };
     },
@@ -162,7 +168,7 @@ export function DockResizer({ side, width, onCommit, onReset }: Readonly<DockRes
         state.room,
       );
       if (next === state.width) return;
-      state.width = next;
+      state.width = state.held(next);
       // Coalesced: a 240 Hz pointer still resizes the canvas at most once a frame.
       if (state.frame === 0) state.frame = requestAnimationFrame(flush);
     },
