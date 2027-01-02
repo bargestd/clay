@@ -21,6 +21,7 @@ if (args.includes('--once')) process.exit(0);
 const desk = join(ROOT, 'apps/desktop');
 if (!existsSync(join(desk, 'node_modules/electron'))) { console.log('The desktop app’s own parts are not here yet: npm ci, in apps/desktop'); process.exit(1); }
 const projects = process.env.CLAY_PROJECTS ?? join(homedir(), 'Documents/Clay'); mkdirSync(projects, { recursive: true });
+(await import(join(desk, 'electron/haptics.mjs'))).haptics();
 const { default: electron } = await import(join(desk, 'node_modules/electron/index.js'));
 let app = null, again = false;
 const start = () => { const a = app = spawn(electron, [desk, ...(open ? [resolve(open)] : [])], { stdio: 'inherit', env: { ...process.env, CLAY_PROJECTS: projects, CLAY_USER_DATA: process.env.CLAY_USER_DATA ?? join(homedir(), 'Library/Application Support/Clay from source') } }); a.on('close', () => { if (again) { again = false; start(); } else process.exit(0); }); };

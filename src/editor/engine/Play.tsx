@@ -36,7 +36,7 @@ export function registerPlayMenu(): void {
     return p ? [{ id: 'play', items: [menuAction({ id: 'play.here', label: 'Play from here', icon: 'fr.play', run: () => playAt(p) })] }] : null;
   } });
 }
-function menu(): MenuSection[] {
+export function playMenu(): MenuSection[] {
   const g = host().game(), on = !!g?.running, kept = saves(), n = g?.kit.touched.size ?? 0, none = g ? undefined : 'There is no game on this page';
   const a = (id: string, label: string, icon: string, run: () => void, disabled = none): MenuItem => ({ id, kind: MENU_ITEM.ACTION, label, icon, run, disabled });
   return [
@@ -53,7 +53,7 @@ function menu(): MenuSection[] {
 }
 export function PlayMore() {
   return <button type="button" className="fr-ib en-more" aria-haspopup="menu" aria-label="More ways to play" {...tipAttrs({ name: 'More ways to play', hint: 'from the middle of the view, a saved game; stop; keep what you changed' })}
-    onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); menuAt(menu(), { x: Math.round(r.right - 240), y: Math.round(r.bottom + 4) }); }}><Icon name="fr.menu" size={12} /></button>;
+    onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); menuAt(playMenu(), { x: Math.round(r.right - 240), y: Math.round(r.bottom + 4) }); }}><Icon name="fr.menu" size={12} /></button>;
 }
 
 // ---- what was changed while playing

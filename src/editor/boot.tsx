@@ -22,15 +22,18 @@ import { installWhiteBox } from './whitebox';
 import { useTools } from './tools';
 import { snapshot } from './actions';
 import { startAccent } from './frame/accent';
+import { menuNow, startAppMenu } from './frame/appMenu';
 import { startMotion } from './frame/motion';
 import { roadIndex } from './roadEdit';
+import { feelSliders, setFeel } from '../platform/haptics';
+import { useFrame } from './frame/prefs';
 import { readResume, writeLeft, writeResume } from '../core/resume';
 import type { ToolId } from '@sculptor/core/types';
 import '@sculptor/styles.css';
 import '@sculptor/ui/hierarchy.css';
 import './editor.css';
 
-interface Api { editor?: { setOpen(on: boolean): Promise<void>; open: boolean; store?: unknown; tools?: unknown; host?: EditorHost; snapshot?: () => string; roads?: unknown } }
+interface Api { editor?: { setOpen(on: boolean): Promise<void>; open: boolean; store?: unknown; tools?: unknown; host?: EditorHost; snapshot?: () => string; roads?: unknown; menus?: unknown } }
 
 /** `on`: what it is open on, its rows and tools (src/editor/game.ts); `editing`: open from the start */
 export function boot(host: EditorHost, api: Api, on: EditorGame, editing = false): void {
@@ -71,6 +74,8 @@ export function boot(host: EditorHost, api: Api, on: EditorGame, editing = false
     host,
     /** the world edits as Save would write them (nothing is written) */
     snapshot,
+    /** the desktop apps' menus as the editor fills them (src/editor/frame/appMenu.ts) */
+    menus: menuNow,
     /** the editor's road index (src/roads/roadIndex.ts) */
     roads: roadIndex,
     get open() { return useEditor.getState().editing; },
@@ -89,6 +94,10 @@ export function boot(host: EditorHost, api: Api, on: EditorGame, editing = false
     s.setEditing(true);
     if (resume.tool) s.setTool(resume.tool as ToolId);
   }
+  startAppMenu();
+  setFeel(useFrame.getState().feel);
+  useFrame.subscribe((s) => setFeel(s.feel));
+  feelSliders();
   const view = () => { const p = host.camera.position; return { x: p.x, y: p.y, z: p.z, yaw: host.cam.yaw, pitch: host.cam.pitch }; };
   const keep = () => {
     const s = useEditor.getState(), pose = view();

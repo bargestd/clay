@@ -70,6 +70,7 @@ import { makeKit } from './dockFloat';
 import { useKeeps } from '../frame/listFind';
 import { tipAttrs } from './ToolTip';
 import INSIDES from '../../npc/cabins.json';
+import { feelSnap } from '../../platform/haptics';
 import './carsLibrary.css';
 
 const root = () => `${host().dataRoot}npc/`;
@@ -1511,7 +1512,7 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
   // click or box, a brush's stroke; the gizmo takes its own
   const drag = useRef<{ x: number; y: number; turn: number; tilt: number; how: 'orbit' | 'pan' | 'select' | 'draw'; moved: boolean; add: boolean; alt: boolean; menu: boolean; started: boolean } | null>(null);
   const stroke = useRef<{ ids: Set<number>; erase: boolean; at: number } | null>(null);
-  const hoverAt = useRef<{ x: number; y: number } | null>(null), hoverRaf = useRef(0), pointerAt = useRef<{ x: number; y: number } | null>(null);
+  const hoverAt = useRef<{ x: number; y: number } | null>(null), hoverRaf = useRef(0), lined = useRef(feelSnap()), pointerAt = useRef<{ x: number; y: number } | null>(null);
   // (in the picture's pixels, its size as drawn)
   const at = (e: React.PointerEvent) => { const r = box.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   const combine = (ids: number[], add: boolean, alt: boolean) => {
@@ -1743,7 +1744,7 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
         if (!q || !st) return;
         pointerAt.current = q;
         setPointer(q);
-        if (t.tool !== 'push') { setHover(st.snap(q.x, q.y, snapWant())); return; }
+        if (t.tool !== 'push') { const h = st.snap(q.x, q.y, snapWant()); setHover(h); lined.current(h && (chain || drag.current?.how === 'draw') ? (h.kind === 'vertex' ? `v${h.v}` : `e${h.e}${h.mid ? ' mid' : ''}`) : null); return; }
         if (push) return;
         // (the face looked for again only off the one found: a click's region can be thousands of triangles)
         const T = st.topo(), s = st.surfaceAt(q.x, q.y), k = pushKey.current;

@@ -22,6 +22,7 @@ import { NEW_KEY, type GizmoDone, type GizmoTarget, type ModelStage, type Snap, 
 import { cutOps, rideRun, runsOf, surfOf, type Run } from './knife';
 import { bevelOps, BEVEL_NAMES, type BevelOpts } from './bevel';
 import { hostNow } from './hosted';
+import { feelSnap } from '../../platform/haptics';
 
 export type Pt = { x: number; y: number };
 export interface Mods { add: boolean; alt: boolean; shift: boolean }
@@ -96,6 +97,13 @@ export interface Live {
 const LIVE0: Live = { pointer: null, hover: null, chain: null, outline: null, push: null, pushOff: null, inset: null, ride: null, measure: null, face: null, marquee: null, brush: null, modal: null, points: false, cage: null, pen: null, label: '', typed: '', working: '', tick: 0 };
 export const useLive = create<Live>(() => ({ ...LIVE0 }));
 const live = (p: Partial<Live>) => useLive.setState(p);
+// (felt under the finger as what is being drawn or measured comes to a corner, a middle or an edge; not while the pointer only passes over them)
+const lined = feelSnap();
+useLive.subscribe((s, was) => {
+  if (s.hover === was.hover && s.pen === was.pen) return;
+  const h = s.hover, going = s.pen?.a || s.chain || s.outline || s.measure;
+  lined(!going || !h ? null : h.kind === 'vertex' ? `${h.key} v${h.v}` : `${h.key} e${h.e}${h.mid ? ' mid' : ''}`);
+});
 
 const p3 = (v: THREE.Vector3): P3 => [v.x, v.y, v.z];
 const same3 = (a: P3, b: P3) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 6e-5;

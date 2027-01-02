@@ -40,7 +40,7 @@ export interface PTool { id: string; name: string; icon: string; key?: string; h
 /** a family of tools: its button opens them beside it */
 export interface PFamily { id: string; name: string; icon: string; groups: [string, PTool[]][] }
 export type PItem = PTool | PFamily | null;
-const isFamily = (x: PTool | PFamily): x is PFamily => 'groups' in x;
+export const isFamily = (x: PTool | PFamily): x is PFamily => 'groups' in x;
 
 export function ToolButton({ t, side, lit }: { t: PTool; side?: 'right'; /** (the toolbox's one orange ground is on it) */ lit?: boolean }) {
   return (
@@ -178,11 +178,9 @@ export function Palette({ items, className = '', off }: { items: PItem[]; classN
 
 const ADAM_ROW = { name: 'People (Adam)', icon: 'chm.human', hint: 'the game\'s people and characters, made and edited in a tab of their own' };
 
-export function Toolbox() {
-  useAdded((s) => s.n);
-  useKeys((s) => s.set);
-  const tool = useEditor((s) => (s.navMode ? null : s.activeTool as string));
-  const now = useTools();
+/** the toolbox's tools as they stand, top to bottom: drawn here, and the desktop apps' Tools menu (./menus.ts) */
+export function toolItems(s: { navMode: boolean; activeTool: string }, now = useTools.getState()): PItem[] {
+  const tool = s.navMode ? null : s.activeTool;
   const one = (id: string): PTool => {
     const base = baseOf(id), of = base === id ? undefined : KINDS[base];
     if (of) {
@@ -198,7 +196,13 @@ export function Toolbox() {
     : { id: x.id, name: x.name, icon: x.icon, groups: x.groups.map(([name, ids]): [string, PTool[]] => [name, ids.filter(added).map(one)]).filter((g) => g[1].length) }))
     // (a family with none of its tools here, and a line with nothing over it, are not shown)
     .filter((x) => !x || !('groups' in x) || x.groups.length).filter((x, i, l) => x || (i > 0 && l[i - 1]));
-  return <Palette items={items} />;
+  return items;
+}
+export function Toolbox() {
+  useAdded((s) => s.n);
+  useKeys((s) => s.set);
+  const navMode = useEditor((s) => s.navMode), activeTool = useEditor((s) => s.activeTool as string);
+  return <Palette items={toolItems({ navMode, activeTool }, useTools())} />;
 }
 
 const CAMERAS = [

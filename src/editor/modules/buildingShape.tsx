@@ -22,6 +22,7 @@ import { addOutlineOwner } from '../drawKinds';
 import { loadedBuildings } from '../blockData';
 import { blockAt } from './blocks';
 import { button, buttons, check, note, row, section, select, type Items } from '../ui/panel/items';
+import { feelSnap } from '../../platform/haptics';
 import { PRESETS, area, boxOf, fault, mainAxis, mirrored, preset, snapCorner, squared, tidy, turned, withCourtyard, type Preset, type Shape } from '../buildingShape';
 
 /** a building of the city's (not one placed in the editor) */
@@ -77,6 +78,7 @@ export function worldShape(e: EntityBase): Pt[][] | null {
 }
 
 // ------------------------------------------------------------------ what Properties and the drag share
+const lined = feelSnap();
 /** which ring's corners are edited, by entity (0: the outer), whether a drag snaps (the editor's view, not saved) */
 const state = { ring: new Map<string, number>(), snap: true };
 /** the handles and the pane drawn again (the entity touched with its own data: no history step, nothing written,
@@ -174,6 +176,7 @@ function setRing(e: EntityBase, q: Pt[]): void {
       const c = moved[0], n = r.length / 2;
       const ang = mainAxis(s[0], k === 0 ? new Set([c, (c + n - 1) % n]) : undefined);
       const [x, y] = snapCorner(r, c, r[2 * c], r[2 * c + 1], snapTargets(e, s, k), 0.35, ang);
+      lined(Math.hypot(x - r[2 * c], y - r[2 * c + 1]) > 1e-3 ? 'on' : null);
       r[2 * c] = x; r[2 * c + 1] = y;
     }
   }

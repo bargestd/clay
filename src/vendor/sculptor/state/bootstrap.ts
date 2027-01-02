@@ -12,6 +12,7 @@
  * camera flies back on X (S is scale) and up on Space (E is smooth): src/camera/freecam.ts editorKeys. The fly camera
  * mode has no key now (its toolbar button).
  */
+import { inText } from '../../../platform/appMenu';
 import { useEditor } from './store';
 import { applyZoomCommand, getZoomApi, resolveZoomShortcut } from '@sculptor/viewport/zoomShortcut';
 import { seedScene } from '../../../editor/seed';
@@ -73,6 +74,8 @@ export function installHotkeys() {
 
     // (everything else is the keymap's: src/editor/frame/keys.ts, changed in Settings; what each does, commands.ts)
     const combo = comboOf(e);
+    // (undo and redo while one types are the text's own, as in every app; the desktop apps' menu does the same: src/platform/appMenu.ts)
+    if (meta && inText() && /^(undo|redo)$/.test(actionOf(combo) ?? '')) return;
     // (a document in front has keys of its own: only the frame's and the shared history's are for here)
     if (frontDoc()) {
       const at = actionOf(combo);
@@ -86,7 +89,7 @@ export function installHotkeys() {
       s.select([]); s.setTool('select');
       return;
     }
-    // (a key alone belongs to a field being typed in; one with Ctrl or ⌘ works everywhere)
+    // (a key alone belongs to a field being typed in; one with Ctrl or ⌘ works everywhere, but undo and redo: above)
     if (!meta && isTyping()) return;
     const at = actionOf(combo);
     if (!at) return;

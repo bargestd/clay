@@ -51,6 +51,8 @@ export interface FrameSet {
   openOnPick: boolean;
   /** no fades and no sliding */
   calm: boolean;
+  /** felt on the trackpad when something lines up or comes to an end (src/platform/haptics.ts) */
+  feel: boolean;
   /** where the toolbox was dragged to in the view (px from its top left), or its own place */
   pal: { x: number; y: number } | null;
   /** what was taken from Find any tool, the last first */
@@ -63,7 +65,7 @@ export interface FrameSet {
   last: Record<string, string>;
 }
 export const FRAME_DEFAULTS: FrameSet = {
-  list: 'left', listOpen: true, assets: 'window', sound: 'window', graphs: 'dock', lowH: 300, cats: 176, info: 268, lowCats: 168, lowInfo: 236, arr: {}, found: [], stars: [], recent: [], size: 30, tips: 'on', next: true, openOnPick: true, calm: false, pal: null, last: {}, accent: '', bars: {}, modals: {},
+  list: 'left', listOpen: true, assets: 'window', sound: 'window', graphs: 'dock', lowH: 300, cats: 176, info: 268, lowCats: 168, lowInfo: 236, arr: {}, found: [], stars: [], recent: [], size: 30, tips: 'on', next: true, openOnPick: true, calm: false, feel: true, pal: null, last: {}, accent: '', bars: {}, modals: {},
 };
 
 const KEY = 'accra.frame.v1';

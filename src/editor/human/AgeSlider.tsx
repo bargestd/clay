@@ -19,6 +19,7 @@
 //   21 Nov: "hide the age slider while you edit hairline points. in fact hide it when framing is face as well").
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent } from 'react';
 import { useHuman, type HumanEditor } from './model';
+import { feel } from '../../platform/haptics';
 import './age.css';
 
 const W = 700, H = 64, SPLIT = 0.7, MID = 50, MAX = 100, SNAP = 8;
@@ -166,7 +167,7 @@ export function AgeSlider({ editor, hidden = false }: { editor: HumanEditor; hid
   };
   const drag = (xx: number, free: boolean) => {
     const r = resolve(xx, free);
-    if (r.snap && r.snap !== st.lastSnap) kick(ghosts.current[r.snap.i]);
+    if (r.snap && r.snap !== st.lastSnap) { kick(ghosts.current[r.snap.i]); feel('snap'); }
     st.lastSnap = r.snap;
     apply(r.age);
   };

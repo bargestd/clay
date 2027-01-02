@@ -1,0 +1,36 @@
+# The desktop apps' menus, and the trackpad's feedback (2 Jan 2027)
+
+Kobina: "extend the mac app menu in menu bar and other menu bar items (including edit and view) with clay menu items and also sync them. with a
+similar strategy for windows as well. on mac os the slider and some tools should get the haptic feedback from the trackpad".
+
+## Menus: one source
+
+- **What is in them is the editor's own rows** (`src/editor/frame/menus.ts`, taken out of `TopBar.tsx`; the tools from `Toolbox.tsx`, Play's from
+  `Play.tsx`): the menus inside the editor draw from it, and `src/editor/frame/appMenu.ts` hands the same rows to the app. Names, keys, ticks and
+  greys have no second list.
+- **Where they go is `apps/desktop/menu.json`**, for both apps: `mac`, and `other` for Windows (no app menu: Settings and Exit in File, About and
+  updates in Help).
+- The page sends the rows only when something in them is other (looked at 150 ms after a press or a click; making them takes 0.08 ms).
+  `electron/menu.mjs` and `tauri/src/menu.rs` change ticks and greys in place, and make the bar again only when its rows are others.
+- **Keys.** A Mac's menu takes a key before the page does, also while one types: only keys with ⌘ are real keys there, and a tool's letter stands
+  in its name ("Move (M)"). A press with ⌘ goes to the page first, and to the menu only when the page left it: `keepMenu` sees to it that one the
+  page has had is not done twice. On Windows keys are only written, and stay the page's.
+- **Undo and redo while one types are the text's own.** The editor used to take them, and undid the world instead (`bootstrap.ts`).
+- Tauri has no list of projects opened last and no developer tools row: those two are Electron's alone.
+
+## Feedback: one place
+
+- `src/platform/haptics.ts`. `feelSliders()` hears every slider of the page, those to come with it: an end, 0 in a range that goes both ways, the
+  value it was picked up at, `data-home` (give a slider its default there), and each notch where there are 20 or fewer.
+- Snapping: the turn ring, drawn outlines, a building's corners, the model and car editors' points, Adam's age stages.
+- On a Mac it is `NSHapticFeedbackManager` through our own Rust (`apps/desktop/haptics/src/tap.rs`, one file for both apps: a Node addon of no
+  dependencies for Electron, a command for Tauri), so `macos-haptics` was not added. `web-haptics` is fetched only where a finger touches the
+  screen; it has no way to a Mac's trackpad. In a browser on a Mac there is none to be had.
+- The switch is in Settings, and only where there is something to feel.
+
+## Checks
+
+`node apps/desktop/menucheck.mjs` on the packed apps (`--dev`: as they stand in the folder). Tauri's bar is read from AppKit itself, and keys are
+pressed as the system hands them over. TypeScript left: menus and events of the page, which wasm cannot reach.
+
+**Not tried: Windows** (only its layout, made on a Mac), **and how the taps feel**, which takes a finger on a trackpad.
