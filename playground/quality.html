@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Picking the quality playground</title>
+<meta name="description" content="The short test that picks a quality at the first start, and what it would pick elsewhere. Dev only.">
+<style>
+  body { margin: 0; padding: 32px; background: #11161a; color: #e9eef1; font: 15px/1.5 system-ui, sans-serif; } main { max-width: 860px; margin: auto; }
+  h1 { font-size: 22px; } h2 { font-size: 16px; margin: 28px 0 8px; } table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; } td, th { padding: 7px 10px; text-align: right; border-bottom: 1px solid #2a333a; } td:first-child, th:first-child { text-align: left; }
+  td.on { background: #ffc83d; color: #11161a; font-weight: 600; } button { font: inherit; padding: 8px 14px; border: 0; border-radius: 6px; background: #ffc83d; color: #11161a; cursor: pointer; } .quiet { opacity: .7; }
+</style>
+</head>
+<body><main>
+<h1>Picking the quality</h1>
+<p>At the first start the graphics card is given a little work for about a tenth of a second. The best quality whose picture takes less than 15 ms here is the one.</p>
+<p><button id="run">Test this device</button> <span id="got" role="status"></span></p>
+<h2>This device (ms a picture, by the sum)</h2><table id="here"></table>
+<h2>What it would pick elsewhere</h2><p class="quiet">The speeds are rough guesses, an M3 Pro being 1: none of these devices was tried, and no source was looked up.</p><table id="there"></table>
+</main><script type="module" src="/src/playground/quality.ts"></script></body>
+</html>

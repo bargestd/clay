@@ -6,11 +6,14 @@
   "esc": true,
   "dim": 0.7,
   "parts": [
-    { "kind": "box", "way": "down", "gap": 6, "pad": 20, "w": 460, "fill": "panel", "parts": [
+    { "kind": "box", "way": "down", "gap": 6, "pad": 20, "w": 500, "fill": "panel", "parts": [
       { "kind": "text", "text": "Settings", "size": "big", "bold": true },
       { "kind": "space", "h": 4 },
       { "kind": "switch", "bind": "set:camera.shake" },
       { "kind": "switch", "bind": "set:pad.shake" },
+      { "kind": "choice", "bind": "set:picture.quality", "text": "Quality (loads the game again)" },
+      { "kind": "text", "text": "Now: {quality.by}", "quiet": true, "size": "small", "when": "quality.by" },
+      { "kind": "button", "name": "quality", "text": "Pick the quality for me", "action": "quality" },
       { "kind": "button", "name": "keys", "text": "Keys and buttons", "action": "open:keys" },
       { "kind": "space", "h": 4 },
       { "kind": "button", "name": "back", "text": "Back", "action": "close" }

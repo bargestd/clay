@@ -6,6 +6,7 @@
 import type { Drawn } from '../../ui/screens';
 import { menuSays, unheard } from '../../sound/menu';
 import type { PhotoHost, PhotoMode } from '../../camera/photo';
+import { qualityBy, testAgain } from '../../core/pick';
 import { defineKeys } from './keys';
 import { dropSave, saves } from './saves';
 import { onScreens, screenOf, themeNow } from './screens';
@@ -95,7 +96,7 @@ export class Menus {
     if (!this.draws) { void import('../../ui/screens').then((m) => { this.draws = m; if (this.shown.has(id)) this.draw(id); }); return; }
     this.shown.get(id)?.el.remove();
     const d = this.draws.drawScreen(s, themeNow(), {
-      value: (n) => this.given.get(id)?.[n] ?? (n === 'photo' ? +!!this.h.photo?.() : this.h.live(n)), saves, drop: dropSave,
+      value: (n) => this.given.get(id)?.[n] ?? (n === 'quality.by' ? qualityBy() : n === 'photo' ? +!!this.h.photo?.() : this.h.live(n)), saves, drop: dropSave,
       press: (name, action) => this.press(id, name, action),
     });
     this.shown.set(id, d);
@@ -112,6 +113,7 @@ export class Menus {
     else if (what === 'resume') this.closeMenus();
     else if (what === 'open') this.show(arg);
     else if (what === 'photo') void this.photo();
+    else if (what === 'quality') testAgain();
     else this.does(what!, arg);
   }
   private shots: PhotoMode | null = null; private coming = false;

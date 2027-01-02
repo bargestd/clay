@@ -128,6 +128,7 @@ import { Waders } from './render/shore/waders';
 import { Sky } from './render/sky';
 import { shaking } from './camera/shake';
 import { defineKeys, isKey, taken } from './game/kit/keys';
+import { pickQuality, qualitySetting, watchPick } from './core/pick';
 import './airport/keys';
 import './rail/keys';
 import { FreeCamera, type View } from './camera/freecam';
@@ -366,7 +367,7 @@ const fail = (msg: string) => {
 
 async function main(): Promise<void> {
   const params = new URLSearchParams(location.search);
-  const q = getQuality(params);
+  const q = getQuality(params, pickQuality(params));
   const harness = params.has('harness');
   document.body.classList.toggle('harness', harness);
 
@@ -2186,10 +2187,8 @@ async function main(): Promise<void> {
   if (ambience) bindParam('music.volume', () => ambience.musicVolume, (v) => { ambience.musicVolume = v; });
   bindParam('world.rain', () => weather?.state.rain ?? 0, (v) => { if (v > 0 || weather) weatherOf().set({ rain: v }); });
   // the picture's quality, as the player's settings have it: another one loads the page again where it stands
-  const PICTURES = ['low', 'medium', 'high', 'ultra'], asIs = PICTURES.indexOf(q.preset);
-  defineSetting({ key: 'picture.quality', label: 'Picture quality', doc: 'how much is drawn; loads the game again', kind: 'choice', def: asIs, options: ['Low', 'Medium', 'High', 'Ultra'] });
-  setSetting('picture.quality', asIs);
-  onSetting('picture.quality', (v) => { if (v !== asIs) reloadHere((u) => u.searchParams.set('q', PICTURES[v])); });
+  qualitySetting(q.preset, (to) => reloadHere((u) => { if (to) u.searchParams.set('q', to); else u.searchParams.delete('q'); }));
+  if (game) watchPick(q.preset, () => hold.status(), q.scaleFloor, () => game.running && !game.pg.paused);
   // saved games, panels, the pause menu, areas, the command line (src/game/kit; docs/game/kit.md)
   if (game) void worldLoaded.then(() => wireKit({
     game, camera, hearing: q.hearing, ambience, editing: () => api.editor?.open === true, quality: q.preset, vehicles: DATA_ROOT + 'npc/vehicles.json',

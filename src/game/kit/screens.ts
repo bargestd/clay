@@ -61,10 +61,11 @@ export function onScreens(f: () => void): () => void { subs.add(f); return () =>
 /** the names the engine gives a value itself */
 export const LIVE: Record<string, string> = {
   speed: 'the speed of the vehicle driven, or the walk (km/h)', hour: 'the time of day, as a clock has it', place: 'where the player is, by its name',
+  'quality.by': 'how the quality was come by: your own choice, or a test', photo: '1 while photo mode can be opened',
   energy: 'how rested the player is (0 .. 1)', driving: '1 while driving',
 };
 export const ACTIONS: Record<string, string> = {
-  '': 'Only tells the graphs', close: 'Closes this panel', resume: 'Closes every menu and plays on', 'open:': 'Opens another panel', 'save:': 'Saves the game in a slot', 'load:': 'Loads a slot', photo: 'Opens photo mode', quit: 'Leaves the game',
+  '': 'Only tells the graphs', close: 'Closes this panel', resume: 'Closes every menu and plays on', 'open:': 'Opens another panel', 'save:': 'Saves the game in a slot', 'load:': 'Loads a slot', photo: 'Opens photo mode', quality: 'Tests this device and picks the quality (loads the game again)', quit: 'Leaves the game',
 };
 export const SCREEN_ID = /^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*$/;
 export const KINDS: Record<PartKind, { name: string; icon: string; made: Part }> = {

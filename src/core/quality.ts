@@ -2146,9 +2146,16 @@ export function defaultPreset(): PresetName {
   return matchMedia('(pointer: coarse)').matches ? 'low' : 'high';
 }
 
-export function getQuality(params = new URLSearchParams(location.search)): Quality {
+export const PRESET_NAMES: readonly PresetName[] = ['low', 'medium', 'high', 'ultra'];
+/** the least and the most pixels to one of the page's that a preset draws with */
+export const scaleOf = (q: PresetName): [number, number] => [PRESETS[q].scaleFloor, PRESETS[q].pixelRatioCap];
+
+let start: PresetName | undefined;
+/** `picked`: what to start with when the address names none (./pick.ts); whoever asks later on the same page gets it too */
+export function getQuality(params = new URLSearchParams(location.search), picked?: PresetName): Quality {
   const name = params.get('q') as PresetName | null;
-  const q: Quality = { ...PRESETS[name && name in PRESETS ? name : defaultPreset()] };
+  start = picked ?? start;
+  const q: Quality = { ...PRESETS[name && name in PRESETS ? name : start ?? defaultPreset()] };
   q.workers = Math.min(q.workers, Math.max(2, (navigator.hardwareConcurrency || 4) - 2));
   if (params.has('m5')) q.m5 = params.get('m5') === '1';
   if (params.has('hero')) q.hero = params.get('hero') === '1';

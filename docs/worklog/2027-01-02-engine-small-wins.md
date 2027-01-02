@@ -66,3 +66,28 @@ Not measured: frames with it open (nothing moves in them); closed there is nothi
 ```
 
 Not checked: a real gamepad, a phone. Not offered aboard a jet. The camera goes through walls.
+
+## 4. The quality picked by itself
+
+- `src/core/pick.ts`: the card does a fixed piece of work (twelve texture reads and some sums a pixel, over 1024 x 1024, more at a time until one go takes 8 ms) for 70 ms on a context of its own,
+  and what it managed is held against `COST`, what each quality costs at street level in Accra (ms whatever the size, and ms a million pixels). The best that takes under 15 ms, a quarter of
+  the way up its range of sharpness, is the one. Kept under `clay.quality` with the screen; the player's own choice is kept there too and comes before it.
+- `watchPick`: with the frame hold at its softest and still late for half a minute, after the first minute, the next start is one lower. Found while trying it: without that first minute
+  the city coming in on a busy Mac counted as being late.
+- A page a program opened (`navigator.webdriver`) is not tested, so the bench and the checks start where they always did; `?pick=1` has it done all the same.
+- Reused: `defineSetting` and the settings panel, `FrameHold.status`, the presets' own `scaleFloor` and `pixelRatioCap`. New: the test itself; nothing we had times the card before the game is up.
+- Checks: `tools/game/qualitycheck.mjs` (18), two in `tools/host/exportcheck.mjs`. Seen: the settings panel in the city and in an exported game; `/playground/quality.html`.
+
+```
+Perf: the quality picked by itself
+Scales with: nothing
+Loading: the first start, about 0.1 s once (70 ms of work, and the program it is made with); any other, one read of what is kept (0.02 ms)
+Frame (street, 1920 x 1080, game on, no cars or people; M3 Pro, Chromium uncapped, medians of 2 x 120, Low 3 x 120): low 2.9, medium 4.5, high 12.4, ultra 16.9 ms;
+  at 960 x 540: 2.0, 2.7, 5.9, 7.6. Before this, the same place: 3.9, 4.4, 12.6, 15.8. Nothing was added to a frame but a look every ten seconds.
+  High and Ultra are over their gates (7.0 and 14.0) in this street, as they were before.
+Draws / triangles / GPU MB: the same   Worker: none   Download: about 2 kB
+Per preset: it picks among them, so it has no Quality field of its own
+Not measured: any other machine, a phone, a whole load with it and without
+```
+
+What other devices would get is a sum with guessed speeds, never tried. A player it gives too little or too much can choose in Settings.

@@ -23,6 +23,7 @@ A new game calls `wireKit` once (`src/game/kit/wire.ts`; `src/main.ts` shows it)
 | Camera shake, and areas that set the camera | a trigger area's Properties ▸ The camera in it | Shake the camera | `kit.shake(0 .. 1, where?)`; in a script `this.world.shake(0 .. 1)` |
 | Keys and buttons the player can change | ＋ ▸ Panels ▸ a part **Keys and buttons** | `{key:use}` in any text | `defineKeys([…])`, `isDown(keys, id)`, `keyText('{key:use}: get in')` |
 | Photo mode | ＋ ▸ Panels ▸ a button that **Opens photo mode** | | `kit.photo()` |
+| Picking the quality | ＋ ▸ Panels ▸ a choice of **Picture quality**, a button that **Tests this device** | | `pickQuality`, `qualitySetting`, `watchPick` in `src/core/pick.ts` |
 | Sound behind walls | | | `Quality.hearing` |
 
 ## 1. Saved games
@@ -143,6 +144,20 @@ goes back to the pause menu, and the view is where it was.
 - **How far it flies** is `Quality.photoReach` (30 m on Low and Medium, 40 m on High and Ultra; 0: no photo mode). It stays above the ground; walls do not stop it.
 - It is drawn at the preset's full sharpness, whatever the frame rate had it at.
 
+## 15. The quality picked by itself
+
+**At the first start** a game gives the graphics card a little work, for about a tenth of a second, and starts on the best of Low, Medium, High and Ultra that should hold
+60 pictures a second on that screen. It is kept in the browser and not made again, unless the screen is another one. Nothing to wire: exported games have it.
+
+- **The player comes first.** A quality chosen in Settings is kept and never changed by the test. **Pick the quality for me** in Settings forgets it and tests again. `?q=high` in the
+  address comes before both.
+- **Together with the sharpness that holds the frame rate** (`src/core/frameHold.ts`): that answers a heavy moment inside a quality. If it has to stay at its softest for
+  half a minute and is still late (the first minute, while the world comes in, does not count), the next start is one quality lower, where the test had picked. Nothing changes in the middle of a game. (Accra; an exported game has no such scale yet.)
+- **Phones and tablets, and machines with four cores or fewer, get Medium at most**: for their memory and loading, which the test does not see. A player can still choose more.
+- **For a page of your own**: `getQuality(params, pickQuality(params))` at the start, `qualitySetting(q.preset, reload)` once, and `watchPick(…)` where there is a frame hold.
+- What each quality costs is the table `COST` there, measured in Accra. A much lighter game gets less than it could: put its own numbers in.
+- To try it: `/playground/quality.html`.
+
 ## What it costs
 
 Nothing in the frame for any piece that is not in use. Areas: a look ten times a second, none with no areas. Shapes and watching: only while
@@ -152,4 +167,5 @@ switched on. Camera: 27 KB fetched once; under 0.01 ms a frame while it shakes, 
 
 `node tools/kitcheck.mjs` (the kit in a playground), `node tools/playcheck.mjs` (playing from the editor in the city),
 `node tools/editor/enginecheck.mjs` (the windows), `node tools/game/cameracheck.mjs` (the camera), `node tools/game/keyscheck.mjs`
-(the keys), `node tools/game/photocheck.mjs` (photo mode). Each about a minute or less, against the dev server.
+(the keys), `node tools/game/photocheck.mjs` (photo mode), `node tools/game/qualitycheck.mjs`
+(the quality picked by itself). Each about a minute or less, against the dev server.

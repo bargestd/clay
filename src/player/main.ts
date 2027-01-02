@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { FreeCamera } from '../camera/freecam';
 import { cameraPlaces } from '../camera/places';
 import { MouseNav } from '../camera/mouseNav';
+import { pickQuality, qualitySetting } from '../core/pick';
 import { getQuality } from '../core/quality';
 import { openShipped, project, type ProjectFile } from '../data/project';
 import type { AssetPlace, WorldEditsData } from '../data/worldEdits';
@@ -37,7 +38,7 @@ async function start(): Promise<void> {
   openShipped('');
   const file = await read<ProjectFile>(`${project().root}clay.project.json`), root = project().root;
   document.title = file.name;
-  const world: WorldEditsData = { ...EMPTY, ...await read<Partial<WorldEditsData>>(project().world), v: 1 }, q = getQuality(new URLSearchParams(location.search)), frame = new Frame(frameOf(file));
+  const params = new URLSearchParams(location.search), world: WorldEditsData = { ...EMPTY, ...await read<Partial<WorldEditsData>>(project().world), v: 1 }, q = getQuality(params, pickQuality(params)), frame = new Frame(frameOf(file));
   step();
   await initGround(); step();
   const terrain = new TerrainSampler(flatGround(frame, 0, root)), canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -72,6 +73,7 @@ async function start(): Promise<void> {
   let menus: Promise<import('../game/kit/menus').Menus> | null = null, up: import('../game/kit/menus').Menus | null = null;
   menuButton(() => void (menus ??= import('./menu').then((m) => m.menus({ over: document.body, hold: (on) => { cam.enabled = nav.enabled = !on; },
     photo: () => (q.photoReach > 0 ? { canvas, camera, cam, nav, reach: q.photoReach, name: file.name, free: (on) => { cam.enabled = nav.enabled = on; }, sharp: () => { /* (always drawn so) */ } } : null) }))).then((m) => (up = m).escape()));
+  qualitySetting(q.preset, (to) => { const u = new URL(location.href); if (to) u.searchParams.set('q', to); else u.searchParams.delete('q'); location.replace(u); });
   cam.set(file.start ?? cam.viewOf(0, 0, 20, 25, 60));
 
   // (things are drawn by code of their own, fetched where there are any, or a script to move them)

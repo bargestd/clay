@@ -132,6 +132,12 @@ try {
   // (it is drawn: not one colour)
   const { data } = await g.evaluate(async (png) => { const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob()), c = new OffscreenCanvas(64, 64).getContext('2d'); c.drawImage(i, 0, 0, 64, 64); return { data: [...c.getImageData(0, 0, 64, 64).data] }; }, (await g.screenshot()).toString('base64'));
   check(new Set(data.map((v, i) => (i % 4 === 0 ? v >> 4 : -1))).size > 5, 'something is drawn');
+  // (docs/game/kit.md, 15: the quality is the player's once chosen, and a test's when they ask)
+  const back = () => until(() => g.evaluate(() => window.__clay?.scripts() === 2).catch(() => false)), kept2 = () => g.evaluate(() => JSON.parse(localStorage.getItem('clay.quality') ?? 'null')), settings = async () => { await g.keyboard.press('Escape'); await g.getByRole('button', { name: 'Settings' }).click(); await wait(200); };
+  await settings(); await g.evaluate(() => { window.before = 1; }); await g.locator('.gs-hold select').last().selectOption({ label: 'Medium' }); await until(() => g.evaluate(() => !window.before).catch(() => false)); await back();
+  await settings(); await shot(g, '4-quality'); const chose = await kept2(); check(chose?.by === 'player' && chose.q === 'medium' && await g.getByText('your own choice').count() === 1, 'a quality chosen is kept, and it starts with it');
+  await g.evaluate(() => { window.before = 1; history.replaceState(null, '', '?pick=1'); }); await g.getByRole('button', { name: 'Pick the quality for me' }).click(); await until(() => g.evaluate(() => !window.before).catch(() => false)); await back();
+  const tested = await kept2(); check(tested?.by === 'test', `asked to, it tests the device and picks (${tested?.q})`);
   // on a phone: the loading screen held to be looked at, then thumbs
   const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true })).newPage(); phone.on('pageerror', (e) => wrong.push(e.message));
   let let_go; const held = new Promise((ok) => { let_go = ok; }); await phone.route('**/world.json', async (q) => { await held; await q.continue(); });

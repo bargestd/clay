@@ -27,6 +27,8 @@
       { "kind": "line" },
       { "kind": "text", "text": "Picture and saving", "size": "small", "quiet": true },
       { "kind": "choice", "bind": "set:picture.quality", "text": "Quality (loads the game again)" },
+      { "kind": "text", "text": "Now: {quality.by}", "quiet": true, "size": "small", "when": "quality.by" },
+      { "kind": "button", "name": "quality", "text": "Pick the quality for me", "action": "quality" },
       { "kind": "choice", "bind": "set:save.every" },
       { "kind": "space", "h": 4 },
       { "kind": "button", "name": "back", "text": "Back", "action": "close" }

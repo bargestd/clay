@@ -43,7 +43,7 @@
 | 5 | Camera shake and camera areas | **done** | S |
 | 6 | Access | missing | M |
 | 6 | Languages | missing | M |
-| 6 | Choosing the right quality by itself | half | S |
+| 6 | Choosing the right quality by itself | **done, 2 Jan 2027** (`docs/game/kit.md`, 15) | S |
 | 6 | Photo mode | **done** | S |
 | 6 | Replay of the last minute | missing | L |
 | 6 | Help and first steps | missing | S |
@@ -63,7 +63,7 @@ are built since: work kept by itself, the guard against old tabs, and one comman
 | 1 | Camera shake and camera areas, **done** 2 Jan 2027 | Crashes, blasts and hard landings felt; the gamepad shakes with them. Trigger areas now exist, so an area can also set the camera. With a switch in Settings. |
 | 2 | Changing the keys, and a gamepad that shakes, **done** 2 Jan 2027 | Settings, Keys and buttons: every key and gamepad button can be changed, clashes are named, and prompts show the key as it is. Exported games have it too, with a pause menu. |
 | 3 | Photo mode, **done** 2 Jan 2027 | From the pause menu: the game stands still, the camera flies up to 30 or 40 m, and the picture is saved. Exported games have it too. Not aboard a jet, and walls do not stop the camera. |
-| 4 | Choosing the right quality by itself | Today a touch screen gets Low and everything else High. A short test at the first start would choose among all four. |
+| 4 | Choosing the right quality by itself, **done** 2 Jan 2027 | At the first start a test of a tenth of a second picks among all four; what a player chooses is never changed, and Settings has a button to test again. Exported games have it too. Tried on one Mac only: what other devices get is a sum. |
 | 5 | A check for broken links between things | Tables, panels, areas and graphs now name one another, so a renamed one can break another quietly. A list of what points nowhere. |
 | 6 | Subtitles | Panels can draw them now. Worth it once someone speaks a line. |
 | 7 | Help and first steps | A few panels and areas: how to walk, drive and pause. Can be made in the editor with no code. |
