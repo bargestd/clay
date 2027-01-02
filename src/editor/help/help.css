@@ -1,0 +1,5 @@
+/* Help: the guide's own look (../scripts/scripts.css), in the middle of the window and a size up */
+.hp-view > div { height: 100%; }
+.hp-view .sc-guide { font-size: 14px; line-height: 1.6; padding: 20px max(24px, calc(50% - 340px)) 60px; }
+.hp-view .sc-guide h2 { font-size: 24px; margin: 8px 0 12px; } .hp-view .sc-guide h3 { font-size: 16px; margin: 28px 0 6px; }
+.hp-view .sc-guide p, .hp-view .sc-guide ol, .hp-view .sc-guide ul { margin: 8px 0; } .hp-view .sc-guide li { margin: 4px 0; } .hp-view .sc-guide code { font-size: 12.5px; }

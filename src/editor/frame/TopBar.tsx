@@ -13,6 +13,7 @@ import { host } from '../host';
 import { Share } from '../live/Share';
 import { useRoom } from '../live/room';
 import { hasBuilds } from '../project/builds';
+import { openHelp } from '../help/Help';
 import { openPlugins } from '../plugins/Plugins';
 import { PlayScripts, openScripts } from '../scripts/Scripts';
 import { reloadCanvas, useReloading } from '../reloadCanvas';
@@ -82,6 +83,7 @@ function clayMenu(): MenuSection[] {
     { id: 'app', items: [
       act('settings', 'Settings', 'fr.settings', () => openModal('settings', 'ui'), { at: 'settings' }),
       act('keys', 'Keyboard shortcuts', 'fr.keys', () => openModal('settings', 'keys')),
+      ...(game().scripts ? [act('help', 'Help', 'sc.guide', () => openHelp())] : []),
       ...(useUpdate.getState().said ? [act('update', 'Check for updates', 'download', () => void lookForUpdate())] : []),
     ] },
   ];

@@ -57,19 +57,25 @@ export function PlayScripts() {
 const Ink = lazy(() => import('../code/Ink'));
 /** in the code's colours once those are here */
 const Coloured = (p: { text: string; lang: string; line?: number; className?: string }) => <Suspense fallback={<pre className={p.className}>{p.text}</pre>}><Ink {...p} /></Suspense>;
-/** the guide's few marks: headings, lists, code, bold */
-function words(s: string): ReactNode[] {
-  return s.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((p, i) => (p.startsWith('**') ? <b key={i}>{p.slice(2, -2)}</b> : p.startsWith('`') ? <code key={i}>{p.slice(1, -1)}</code> : p));
+/** the guide's few marks: headings, lists, code, bold, and links (one within the docs, "/docs/water/", is a button where `go` has that page, and read as words where not) */
+export interface Go { has(page: string): boolean; to(page: string, part?: string): void }
+function words(s: string, go?: Go): ReactNode[] {
+  return s.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/).map((p, i) => {
+    if (p.startsWith('**')) return <b key={i}>{p.slice(2, -2)}</b>;
+    if (p.startsWith('`')) return <code key={i}>{p.slice(1, -1)}</code>;
+    const l = /^\[([^\]]+)\]\((?:\/docs\/([\w-]+)\/(?:#(.+))?|(https:.+))\)$/.exec(p);
+    return !l ? p : l[4] ? <a key={i} href={l[4]} target="_blank" rel="noreferrer">{l[1]}</a> : go?.has(l[2]) ? <button key={i} type="button" className="sc-a" onClick={() => go.to(l[2], l[3])}>{l[1]}</button> : l[1];
+  });
 }
-export function Guide({ text }: { text: string }) {
+export function Guide({ text, go }: { text: string; go?: Go }) {
   return <div className="sc-guide su-thin">{text.split(/(```[\s\S]*?\n```)/).flatMap((part, i): ReactNode[] => (part.startsWith('```')
     ? [<Coloured key={i} text={part.replace(/^```.*\n/, '').replace(/\n```$/, '')} lang={{ rust: 'rs', 'c++': 'cpp' }[/^```(\S*)/.exec(part)![1]] ?? (/^```(\S+)/.exec(part)?.[1] || 'js')} />]
     : part.split(/\n{2,}/).filter((p) => p.trim()).map((p, j) => {
       const k = `${i}.${j}`, h = /^(#+) (.*)$/.exec(p.trim());
       if (h) return h[1].length === 1 ? <h2 key={k}>{h[2]}</h2> : <h3 key={k}>{h[2]}</h3>;
       const l = p.trim().split('\n'), n = /^\d+\. /.exec(l[0]);
-      if (n || l[0].startsWith('- ')) return n ? <ol key={k} start={parseInt(l[0], 10)}>{l.map((x, q) => <li key={q}>{words(x.replace(/^\d+\. /, ''))}</li>)}</ol> : <ul key={k}>{l.map((x, q) => <li key={q}>{words(x.slice(2))}</li>)}</ul>;
-      return <p key={k}>{words(p)}</p>;
+      if (n || l[0].startsWith('- ')) return n ? <ol key={k} start={parseInt(l[0], 10)}>{l.map((x, q) => <li key={q}>{words(x.replace(/^\d+\. /, ''), go)}</li>)}</ol> : <ul key={k}>{l.map((x, q) => <li key={q}>{words(x.slice(2), go)}</li>)}</ul>;
+      return <p key={k}>{words(p, go)}</p>;
     })))}</div>;
 }
 /** all that can be called, a line of it lit when the code led there */

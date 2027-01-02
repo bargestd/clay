@@ -6,6 +6,7 @@ import { KeepChanges, registerPlayMenu } from './Play';
 import { PanelsDoc } from './Panels';
 import { ShapesDebug } from './Shapes';
 import { TablesDoc } from './Tables';
+import { HelpDoc } from '../help/Help';
 import { PluginsDoc } from '../plugins/Plugins';
 import { ScriptsDoc } from '../scripts/Scripts';
 import { withGame } from '../scripts/play';
@@ -22,4 +23,4 @@ export function startEngineUi(): void {
   // (the editor opened over a game being played: the mouse is let go of)
   useEditor.subscribe((n, o) => { if (n.editing && !o.editing && document.pointerLockElement) document.exitPointerLock(); });
 }
-export const EngineUi = () => <><TablesDoc /><ScriptsDoc /><PluginsDoc /><PanelsDoc /><FaultsDoc /><KeepChanges /><UnsavedWindows /></>;
+export const EngineUi = () => <><TablesDoc /><ScriptsDoc /><PluginsDoc /><HelpDoc /><PanelsDoc /><FaultsDoc /><KeepChanges /><UnsavedWindows /></>;
