@@ -8,6 +8,7 @@ mod arrive;
 pub mod board;
 pub mod boat;
 pub mod camera;
+mod camera_set;
 pub mod character;
 pub mod craft_ride;
 pub mod damage;
@@ -75,6 +76,8 @@ pub struct Game {
     /// the vehicle the player drives (-1: none)
     possessed: i32,
     cam: Camera,
+    /// the knocks the camera and the pad are shaken by, and what an area sets of it (camera_set.rs)
+    cam_set: camera_set::CameraSet,
     anim: Option<Anim>,
     gaits: Gaits,
     chars: Vec<Option<Character>>,
@@ -328,6 +331,7 @@ impl Game {
             vehicles,
             possessed: -1,
             cam: Camera::new(),
+            cam_set: Default::default(),
             anim: None,
             gaits: Gaits::default(),
             chars,
@@ -840,7 +844,9 @@ impl Game {
             // (from the driver's own eyes or the cinematic view, once they sit there; on the way in and out from behind: camera.rs)
             if pressed & B_CAMERA != 0 && self.possessed >= 0 { self.cam.next(); }
             if pressed & B_LID != 0 && on_foot { self.lid_press(); }
+            let stand = self.camera_set();
             match self.driver_eyes() {
+                _ if stand.is_some() => self.cam.step_stand(stand.unwrap_or_default(), &f),
                 Some(e) => self.cam.step_eyes(&e, look_x, look_y),
                 None => {
                     let film = self.film();
@@ -2003,6 +2009,7 @@ impl Game {
         o[S_EYES] = (self.cam.eyes_on && self.possessed >= 0) as u32 as f32;
         o[S_VIEW] = self.cam.kind as f32;
         o[S_CUT] = (self.cam.cuts & 0xffff) as f32;
+        (o[S_FELT], o[S_SHAKES]) = self.cam_set.told();
         o[S_REDLINE] = self.vehicles.get(self.possessed.max(0) as usize).and_then(|v| v.as_ref()).filter(|v| self.possessed >= 0 && v.boat.is_none() && v.role != ROLE_BIKE).map_or(0.0, |v| v.redline());
         o[S_HELM] = self.vehicles.get(self.possessed.max(0) as usize).and_then(|v| v.as_ref()).filter(|_| self.possessed >= 0).map_or(0.0, |v| v.boat.as_ref().map_or(v.steer, |b| b.rudder()));
         // (on a train the view is the page's: at its desk or by a window of it)

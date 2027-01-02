@@ -7,6 +7,7 @@ import { areaOf } from '../draw';
 import { host } from '../host';
 import { game } from '../game';
 import { isTrigger, recOf, ringOf, triggerPath } from '../modules/triggers';
+import { areaCamera } from './areaCamera';
 import { usesArea } from '../engine/uses';
 import { openGraphs } from '../ui/GraphEditor';
 
@@ -34,6 +35,7 @@ export function triggersPanel(e: EntityBase): Items {
       slider('Up to (m)', r.high, [1, 100, 0.5], (v) => setData(e.id, 'high', v), { history: 'Area height', hint: 'over the ground at its first corner' }),
       row('Ground', `${Math.round(areaOf(ringOf(e))).toLocaleString()} m²`),
     ]),
+    areaCamera(e),
     section('What hears it', [
       game().scripts && note('A script with onArea: put it on under Scripts, below.', { inline: true }),
       game().city && row('Graphs', used.length ? used.join(', ') : 'None yet'),

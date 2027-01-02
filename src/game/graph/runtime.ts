@@ -70,6 +70,8 @@ const ANY_SECS = 3.5;
 export type GraphPost = { type: 'sound'; sound: string; x: number; y: number; z: number; volume: number } | { type: 'hud'; text: string; seconds: number }
   /** a live value set (src/game/graph/params.ts; the page writes it into its system: src/game/params.ts) */
   | { type: 'param'; key: string; value: number }
+  /** the picture and the gamepad shaken (src/camera/shake.ts) */
+  | { type: 'cameraShake'; strength: number }
   /** a save or a load asked for, a panel shown, hidden or told something (src/game/kit) */
   | { type: 'kit'; op: 'ask'; what: 'save' | 'load'; slot: string }
   | { type: 'kit'; op: 'screen'; screen: string; show: boolean }
@@ -259,6 +261,7 @@ export class Ctx {
   see<T>(graph: string, pin: string, v: T): T { this.watcher?.see(graph, pin, v); return v; }
 
   // ---- the page
+  shake(strength: number): void { this.post({ type: 'cameraShake', strength }); }
   message(text: string, seconds: number): void { this.post({ type: 'hud', text, seconds }); }
   sound(name: string, at: V3, volume: number): void { this.post({ type: 'sound', sound: name, x: at.x, y: at.y, z: at.z, volume }); }
   print(label: string, value: number): void { if (this.dev) console.log(`[graph] ${label}`, value); }

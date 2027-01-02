@@ -33,6 +33,10 @@ export class Game {
      */
     blast_walls(x: number, y: number, z: number, strength: number): Float32Array;
     /**
+     * the areas that set the camera, all anew: as Areas::set has them, and clay-camera VIEW numbers each (three.js)
+     */
+    camera_areas(areas: Float64Array, views: Float64Array): void;
+    /**
      * where the page's camera is (a city point), in scratch 0 .. 2
      */
     camera_eye(): void;
@@ -653,6 +657,57 @@ export class Hearing {
     size(): number;
 }
 
+export class Places {
+    free(): void;
+    [Symbol.dispose](): void;
+    constructor();
+    /**
+     * all of them anew: the areas (accra-areas Areas::set), and VIEW numbers each
+     */
+    set(areas: Float64Array, views: Float64Array): void;
+    shake(): number;
+    /**
+     * `dt` s later with the player there (three.js); false: nothing is set by any area
+     */
+    step(x: number, y: number, z: number, dt: number): boolean;
+    wide(): number;
+}
+
+export class Shake {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * a blow on top of what shakes already (0 .. 1)
+     */
+    add(s: number): void;
+    /**
+     * shaken all the while (0 .. 1), until it is told 0
+     */
+    hold(s: number): void;
+    /**
+     * a blow as hard as this, where it does not shake harder already: the same one told of again adds nothing
+     */
+    least(s: number): void;
+    level(): number;
+    /**
+     * a blow so far off (m): whole beside it, a quarter at `reach`, and nothing to speak of at three times that
+     */
+    near(s: number, far: number, reach: number): void;
+    constructor();
+    /**
+     * round, up and down, over (rad); then the pad's strong motor and its weak one (0 .. 1)
+     */
+    out(): number;
+    /**
+     * `dt` s later; false: nothing shakes, and there is nothing to read
+     */
+    step(dt: number): boolean;
+    /**
+     * still at once: the view was put somewhere else
+     */
+    still(): void;
+}
+
 /**
  * a world with a piece of ground and one train in it: the playground's
  */
@@ -888,6 +943,8 @@ export interface InitOutput {
     readonly __wbg_areas_free: (a: number, b: number) => void;
     readonly __wbg_game_free: (a: number, b: number) => void;
     readonly __wbg_hearing_free: (a: number, b: number) => void;
+    readonly __wbg_places_free: (a: number, b: number) => void;
+    readonly __wbg_shake_free: (a: number, b: number) => void;
     readonly __wbg_wreckyard_free: (a: number, b: number) => void;
     readonly __wbg_yard_free: (a: number, b: number) => void;
     readonly areas_count: (a: number) => number;
@@ -897,6 +954,7 @@ export interface InitOutput {
     readonly areas_set: (a: number, b: number, c: number) => void;
     readonly game_arrive: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly game_blast_walls: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly game_camera_areas: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_camera_eye: (a: number) => void;
     readonly game_camera_forward: (a: number) => void;
     readonly game_camera_hit: (a: number) => number;
@@ -1065,7 +1123,21 @@ export interface InitOutput {
     readonly matter_grain: (a: number) => [number, number];
     readonly matter_lists: () => [number, number];
     readonly matter_memory: () => any;
+    readonly places_new: () => number;
+    readonly places_set: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly places_shake: (a: number) => number;
+    readonly places_step: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly places_wide: (a: number) => number;
     readonly set_tune: (a: number, b: number) => number;
+    readonly shake_add: (a: number, b: number) => void;
+    readonly shake_hold: (a: number, b: number) => void;
+    readonly shake_least: (a: number, b: number) => void;
+    readonly shake_level: (a: number) => number;
+    readonly shake_near: (a: number, b: number, c: number, d: number) => void;
+    readonly shake_new: () => number;
+    readonly shake_out: (a: number) => number;
+    readonly shake_step: (a: number, b: number) => number;
+    readonly shake_still: (a: number) => void;
     readonly tune_info: () => [number, number];
     readonly tune_reset: () => void;
     readonly wreckyard_bed: (a: number, b: number, c: number, d: number) => void;

@@ -291,6 +291,8 @@ export const NODES: NodeDef[] = [
     (g) => `c.screenSet(${q(g, 'panel')}, ${q(g, 'name')}, ${g.in('value')});\n${g.then()}`),
   exec('hud.message', 'Show message', 'hud', 'a line of text on the screen for a while', [p('text', 'string', 'what to say', { default: '' }), p('seconds', 'float', 'how long', { default: 3 })], [],
     (g) => `c.message(${g.in('text')}, ${g.in('seconds')});\n${g.then()}`),
+  exec('camera.shake', 'Shake the camera', 'hud', 'the picture shakes, and the gamepad with it, for a second or so: 0.3 a knock, 1 a blast', [p('strength', 'float', '0 .. 1', { default: 0.6 })], [],
+    (g) => `c.shake(${g.in('strength')});\n${g.then()}`),
   exec('sound.play', 'Play sound', 'sound', 'a sound at a place', [k('sound', SOUNDS, 'thud', 'which'), p('at', 'vec3', 'where'), p('volume', 'float', '0 .. 1', { default: 1 })], [],
     (g) => `c.sound(${JSON.stringify(String(g.value('sound') ?? 'thud'))}, ${g.in('at')}, ${g.in('volume')});\n${g.then()}`),
   exec('debug.print', 'Print', 'debug', 'writes a label and a value to the console (left out of the game that ships)', [p('label', 'string', 'what it is', { default: '' }), p('value', 'float', 'the value', { default: 0 })], [],

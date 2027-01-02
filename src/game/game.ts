@@ -10,6 +10,7 @@
 // check of the snapshot's slot and, when a new one is there, a 16 kB copy; then the matrices of what it draws (the
 // dev boxes: up to 128). Allocation: none per frame. Per collision chunk (a few a minute while driving) a message on
 // and a job submitted.
+import { shaking } from '../camera/shake';
 import type { ChunkMesh } from '../gen/buildings';
 import * as THREE from 'three';
 import type { GenPool, Job } from '../workers/pool';
@@ -151,9 +152,6 @@ const SEEN = ['From behind', 'Driver’s view', 'Cinematic view'];
 /** whose camera the view is: the game's, following the player, or the editor's, flying free while the game runs on */
 export type CameraView = 'game' | 'editor';
 
-/** whoever asks their computer for less motion has no shaking */
-const STILL = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-
 export class GameMode {
   readonly input: GameInput;
   /** (Kobina, 25 Oct 2026: "a camera drop up ... for switching between game camera and world editor camera": the
@@ -203,7 +201,7 @@ export class GameMode {
     this.input = new GameInput(o.canvas);
     this.pg.onSet = (key, was, now) => this.kit.touch('tune', key, was, now);
     this.kit = new GameKit({
-      send: (m) => this.send(m), up: () => !!this.worker, running: () => this.running, start: () => this.start(), stop: () => this.stop(), hud: (t, s) => this.hud(t, s),
+      eye: () => o.camera.position, send: (m) => this.send(m), up: () => !!this.worker, running: () => this.running, start: () => this.start(), stop: () => this.stop(), hud: (t, s) => this.hud(t, s),
       // (a menu: the physics, the page's clock and the keys stand still)
       hold: (on) => { this.input.enabled = !on && this.running && this.viewMode === 'game' && !this.flown; this.held_(on); },
       grab: () => { if (this.viewMode === 'game') this.input.lock(); }, letGo: () => { if (document.pointerLockElement) document.exitPointerLock(); },
@@ -399,6 +397,8 @@ export class GameMode {
     } else if (m.type === 'error') {
       fault('the game worker', m.message);
       console.error('game worker:', m.message);
+    } else if (m.type === 'cameraShake') {
+      shaking.kick(m.strength);
     } else if (m.type === 'hud') {
       this.hud(m.text, m.seconds);
     } else if (m.type === 'param') {
@@ -453,7 +453,7 @@ export class GameMode {
       this.draw?.mirrorBroke(m.x, m.y, m.z);
     } else if (m.type === 'blast') {
       this.blaze?.blast(m.x, m.y, -m.z, m.strength, m.slot, m.walls);
-      if (!STILL) { const q = this.o.camera.position, d = Math.hypot(m.x - q.x, m.y - q.y, m.z - q.z); this.jolt = Math.min(1, this.jolt + m.strength / (1 + (d * d) / 120)); }
+      const q = this.o.camera.position; shaking.add(m.strength, Math.max(0.01, Math.hypot(m.x - q.x, m.y - q.y, m.z - q.z)), 19);
     } else if (m.type === 'caught') {
       // (a vehicle's record says it burns; spilt petrol has none)
       if (m.slot < 0) this.blaze?.catchFire(m.x, m.y, -m.z);
@@ -716,7 +716,7 @@ export class GameMode {
     if (follow !== this.following) {
       this.following = follow;
       for (const x of this.o.free) x.enabled = !follow;
-      if (!follow) this.o.onFree();
+      if (!follow) { shaking.hold(0); this.o.onFree(); }
     }
     if (follow) {
       // (a cut between the two steps: the newer, nothing in between)
@@ -725,8 +725,8 @@ export class GameMode {
       this.q0.set(p[k + 3], p[k + 4], p[k + 5], p[k + 6]).slerp(this.q1.set(c[k + 3], c[k + 4], c[k + 5], c[k + 6]), g);
       cam.position.copy(this.v0);
       cam.quaternion.copy(this.q0);
-      // (a blast near: a degree and a half at its side, a quarter of that twenty metres off, over in a second)
-      if (this.jolt > 0.01) { const t = (this.joltT += dt), a = this.jolt * 0.026; cam.rotateX(a * Math.sin(t * 71) * Math.cos(t * 23)); cam.rotateZ(a * 0.7 * Math.sin(t * 53 + 1)); this.jolt *= Math.exp(-4 * dt); } else this.jolt = 0;
+      // (what they were just knocked, and the area they are in: src/camera/shake.ts turns the view by it once the page has its camera)
+      shaking.least(c[S.felt]); shaking.hold(c[S.shakes]);
       const fov = p[k + 7] + (c[k + 7] - p[k + 7]) * g;
       // (the view changed: said once)
       if (c[S.view] !== this.seenFrom) { if (this.seenFrom >= 0 && c[S.mode] !== 1) this.hud(SEEN[c[S.view]] ?? '', 1.5); this.seenFrom = c[S.view]; }
@@ -740,8 +740,8 @@ export class GameMode {
     this.blaze?.update(this.pg.paused ? 0 : Math.min(dt, 0.1) * this.pg.scale, cam, this.o.night() ? 1 : 0);
   }
   private following = false;
-  /** how hard the last blasts shake the picture, and for how long they have */
-  private jolt = 0; private joltT = 0;
+  /** the picture is the game's own camera's */
+  get follows(): boolean { return this.following; }
   /** the graphs the worker runs */
   graphIds: string[] = [];
   /** a sound a graph asked for (src/game/sound.ts, P4) */

@@ -4,7 +4,7 @@
 // numbers it tunes (wasm/accra-phys tune.rs, by key, grouped as the subject thinks of them) and the events its log
 // keeps. The hub (/playground.html) lists them; each page is /playground/<id>.html, all on the dev server only.
 
-export type SubjectId = 'drive' | 'foot' | 'stamina' | 'cloth' | 'ragdoll' | 'crash' | 'rage' | 'moves' | 'hands';
+export type SubjectId = 'drive' | 'foot' | 'stamina' | 'cloth' | 'ragdoll' | 'crash' | 'rage' | 'moves' | 'hands' | 'camera';
 
 export interface Subject {
   id: SubjectId;
@@ -54,6 +54,17 @@ export const SUBJECTS: Subject[] = [
       { title: 'Getting in and out', keys: ['veh.boardClips', 'veh.boardRate'] },
     ],
     events: ['vehicleHit', 'vehicleEntered', 'vehicleLeft'],
+  },
+  {
+    id: 'camera',
+    title: 'Camera shake',
+    blurb: 'What shakes the picture and the gamepad: a wall at speed, a drop, a blast, a hard landing; and areas that set the camera.',
+    tests: ['A car into a wall, off a ramp, dropped', 'Blasts near and far', 'An area that stands the camera, one that pulls it back'],
+    arena: { kerbs: true, ramps: true },
+    start: { x: -150, z: 2.5, heading: 90, car: true, follow: true },
+    look: { x: -140, z: 2.5, heading: 90 },
+    tunes: [{ title: 'Body and world', keys: ['veh.suspHz', 'veh.suspDamp', 'world.gravity', 'foot.jumpV', 'foot.hardLand'] }],
+    events: ['vehicleHit', 'personDown'],
   },
   {
     id: 'foot',

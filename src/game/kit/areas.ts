@@ -1,6 +1,8 @@
 // Areas that notice who comes in and goes out: drawn in the editor (src/editor/modules/triggers.tsx), kept in world.json
 // `triggers`, looked at in Rust in the game's worker (wasm/accra-phys areas.rs) and heard by the graphs ("When someone
 // enters an area", by the area's name). Two of one name are one area in two pieces to a graph.
+import type { AreaCamera } from './cameras';
+
 export interface TriggerRec {
   id: string; name: string;
   /** its outline, local metres (x east, y north) */
@@ -9,6 +11,8 @@ export interface TriggerRec {
   who: { player: boolean; people: boolean; vehicles: boolean; animals?: boolean };
   /** from this far under the ground at its first corner to this far over it (m) */
   low: number; high: number;
+  /** what it sets of the player's camera while they are in it (./cameras.ts) */
+  camera?: AreaCamera;
   hidden?: boolean;
 }
 export const NEW_TRIGGER = { who: { player: true, people: false, vehicles: false }, low: -2, high: 6 };

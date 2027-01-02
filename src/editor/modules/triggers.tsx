@@ -19,10 +19,10 @@ const groupEntity = (): EntityBase => entity({ id: GROUP, name: 'Trigger areas',
 
 export function recOf(e: EntityBase): TriggerRec {
   const d = e.data;
-  return { id: e.id, name: e.name, ring: ringOf(e), who: d.who as TriggerRec['who'], low: Number(d.low), high: Number(d.high), ...(!e.visible ? { hidden: true } : {}) };
+  return { id: e.id, name: e.name, ring: ringOf(e), who: d.who as TriggerRec['who'], low: Number(d.low), high: Number(d.high), ...(d.camera ? { camera: d.camera as TriggerRec['camera'] } : {}), ...(!e.visible ? { hidden: true } : {}) };
 }
 const rowOf = (r: Omit<TriggerRec, 'hidden'>, visible = true): EntityBase => entity({ id: r.id, name: r.name, kind: 'trigger', parentId: GROUP, visible,
-  position: [r.ring[0][0], host().terrain.heightAt(...r.ring[0]), -r.ring[0][1]], data: { trigger: true, ring: r.ring, who: r.who, low: r.low, high: r.high } });
+  position: [r.ring[0][0], host().terrain.heightAt(...r.ring[0]), -r.ring[0][1]], data: { trigger: true, ring: r.ring, who: r.who, low: r.low, high: r.high, ...(r.camera && { camera: r.camera }) } });
 
 function add(ring: Pt[]): void {
   const s = useEditor.getState(), id = nextId('trigger'), names = new Set(Object.values(s.entities).filter(isTrigger).map((e) => e.name));

@@ -11,7 +11,7 @@ interface Out {
   /** not in those built before it was there */ clay_values?(at: number): number; /** what C++ sets up first */ _initialize?(): void;
 }
 type BlockFace = NonNullable<Going['block']>;
-interface World { time: number; hour: number; player: { x: number; y: number; z: number }; find(name?: string): ThingFace[]; light(name: string): { on: boolean; power: number } | undefined; say(t: string, s: number): void; send(e: string, d: number): void }
+interface World { time: number; hour: number; player: { x: number; y: number; z: number }; find(name?: string): ThingFace[]; light(name: string): { on: boolean; power: number } | undefined; shake(s?: number): void; say(t: string, s: number): void; send(e: string, d: number): void }
 /** where a block's own keeps it */
 export const IN = Symbol.for('clay.native');
 const HOST = Symbol.for('clay.script'), enc = new TextEncoder(), dec = new TextDecoder();
@@ -30,6 +30,7 @@ class Up {
       put = (l: ThingFace[], to: number, room: number): number => { this.look(); for (let i = 0; i < Math.min(room, l.length); i++) this.u[(to >> 2) + i] = this.id(l[i]); return l.length; }, w = (): World => { if (!world) throw new Error('nothing can be asked before start()'); return world; };
     this.out = new WebAssembly.Instance(m, { clay: {
       clay_say: (t: number, n: number, s: number) => w().say(text(t, n), s),
+      clay_shake: (s: number) => w().shake(s),
       clay_log: (t: number, n: number, line: number) => sayFrom(file, line || this.line(new Error()), text(t, n)),
       clay_fail: (t: number, n: number, line: number) => { this.fell = { text: text(t, n), line }; },
       clay_find: (t: number, n: number, to: number, room: number) => put(w().find(n ? text(t, n) : undefined), to, room),

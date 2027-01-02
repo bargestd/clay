@@ -178,6 +178,7 @@
        "panel.text",
        "panel.number",
        "hud.message",
+       "camera.shake",
        "sound.play",
        "debug.print"
       ]
@@ -2214,6 +2215,38 @@
             "dmg.lampBreak",
             "dmg.glassBreak",
             "dmg.takeDv",
+            "hl.on",
+            "hl.from",
+            "hl.dead",
+            "hl.body",
+            "hl.wheelFrom",
+            "hl.wheelOff",
+            "hl.kerb",
+            "hl.fall",
+            "hl.rim",
+            "hl.tank",
+            "hl.lid",
+            "hl.fly",
+            "hl.fuelFor",
+            "hl.thirst",
+            "hl.fuseMin",
+            "hl.fuseMax",
+            "hl.cook",
+            "hl.blastR",
+            "hl.blastPush",
+            "hl.kill",
+            "hl.chainR",
+            "hl.chainMax",
+            "hl.burnFor",
+            "hl.heat",
+            "hl.soft",
+            "hl.road",
+            "hl.wash",
+            "hl.ageKm",
+            "hl.alarmShare",
+            "hl.alarmFor",
+            "hl.alarmR",
+            "hl.thief",
             "stam.on",
             "stam.runFor",
             "stam.jogFor",
@@ -2377,6 +2410,38 @@
             "dmg.lampBreak",
             "dmg.glassBreak",
             "dmg.takeDv",
+            "hl.on",
+            "hl.from",
+            "hl.dead",
+            "hl.body",
+            "hl.wheelFrom",
+            "hl.wheelOff",
+            "hl.kerb",
+            "hl.fall",
+            "hl.rim",
+            "hl.tank",
+            "hl.lid",
+            "hl.fly",
+            "hl.fuelFor",
+            "hl.thirst",
+            "hl.fuseMin",
+            "hl.fuseMax",
+            "hl.cook",
+            "hl.blastR",
+            "hl.blastPush",
+            "hl.kill",
+            "hl.chainR",
+            "hl.chainMax",
+            "hl.burnFor",
+            "hl.heat",
+            "hl.soft",
+            "hl.road",
+            "hl.wash",
+            "hl.ageKm",
+            "hl.alarmShare",
+            "hl.alarmFor",
+            "hl.alarmR",
+            "hl.thief",
             "stam.on",
             "stam.runFor",
             "stam.jogFor",
@@ -2941,6 +3006,29 @@
           "seconds": {
            "type": "number",
            "description": "how long (default 3)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "camera.shake"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "strength": {
+           "type": "number",
+           "description": "0 .. 1 (default 0.6)"
           }
          }
         }

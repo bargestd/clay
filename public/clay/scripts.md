@@ -124,7 +124,7 @@ Those of cars and people only happen in a game that has them.
 
 ## Lights, and things that happen later
 
-`this.world.light('Lamp')` finds a light by its name; `this.thing.lights` are those the thing's own model carries. `this.after(seconds, ...)` does something once, `this.every(seconds, ...)` again and again.
+`this.world.shake(0.6)` shakes the picture, and the gamepad with it: 0.3 is a knock, 1 a blast. `this.world.light('Lamp')` finds a light by its name; `this.thing.lights` are those the thing's own model carries. `this.after(seconds, ...)` does something once, `this.every(seconds, ...)` again and again.
 
 ```js flicker.js
 import { Script, prop } from 'clay/script';

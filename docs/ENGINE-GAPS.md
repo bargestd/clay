@@ -4,7 +4,7 @@
 [`docs/research/engine-gaps/README.md`](research/engine-gaps/README.md), with a page to answer on
 ([`page/index.html`](research/engine-gaps/page/index.html)). This is the short form; the README is the one to change first.
 
-30 already here (grouped), 15 half there, 15 missing. The thirteen marked **done** were built on 27 Dec 2026; how to use each is in
+30 already here (grouped), 15 half there, 15 missing. Those marked **done** were built on 27 Dec 2026 and 2 Jan 2027; how to use each is in
 [`docs/game/kit.md`](game/kit.md). Sizes are guesses by the pace of the sessions so far: S is days, M a week or two, L several weeks.
 
 | Stage | Feature | State | Size |
@@ -40,7 +40,7 @@
 | 5 | An effects maker | half | M |
 | 5 | Control over which movement plays | half | L |
 | 5 | Sound indoors and behind walls | **done** | M |
-| 5 | Camera shake and camera areas | missing | S |
+| 5 | Camera shake and camera areas | **done** | S |
 | 6 | Access | missing | M |
 | 6 | Languages | missing | M |
 | 6 | Choosing the right quality by itself | half | S |
@@ -60,7 +60,7 @@ are built since: work kept by itself, the guard against old tabs, and one comman
 
 | | Feature | Why now |
 |---|---|---|
-| 1 | Camera shake and camera areas | Crashes, blasts and hard landings felt; the gamepad shakes with them. Trigger areas now exist, so an area can also set the camera. With a switch in Settings. |
+| 1 | Camera shake and camera areas, **done** 2 Jan 2027 | Crashes, blasts and hard landings felt; the gamepad shakes with them. Trigger areas now exist, so an area can also set the camera. With a switch in Settings. |
 | 2 | Changing the keys, and a gamepad that shakes | The keys are fixed in `src/game/input.ts`. The Settings panel and the editor's key window are there to build on. |
 | 3 | Photo mode | Freezing and the free camera exist. Missing: a way in from the pause menu, and saving the picture. |
 | 4 | Choosing the right quality by itself | Today a touch screen gets Low and everything else High. A short test at the first start would choose among all four. |

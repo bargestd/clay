@@ -46,9 +46,10 @@ try {
   // something in it: a thing that turns, one of the library's, a light, its own hour and floor; and what a game must not have
   const w = JSON.parse(await readFile(join(P, 'world.json'), 'utf8')), thing = (id, asset, x, y, o) => ({ id, asset, x, y, dz: 0, turn: 0, scale: [1, 1, 1], ...o });
   await writeFile(join(P, 'world.json'), JSON.stringify({ ...w, settings: { ...w.settings, sky: { time: 0.66 }, floor: { colour: '#4a6a4a' } },
-    assets: [thing('one', 'proc/parasol', 0, 0, { name: 'One', scripts: [{ file: 'spin.js' }] }), thing('two', 'proc/boulder', 6, 0)], hooks: { game: { on: [{ file: 'rules.js', name: 'rules' }] } } }));
+    assets: [thing('one', 'proc/parasol', 0, 0, { name: 'One', scripts: [{ file: 'spin.js' }] }), thing('two', 'proc/boulder', 6, 0)], hooks: { game: { on: [{ file: 'rules.js', name: 'rules' }] } },
+    triggers: [{ id: 'a', name: 'Wide', ring: [[-5, -25], [12, -25], [12, -8], [-5, -8]], who: { player: true, people: false, vehicles: false }, low: -2, high: 9, camera: { wide: 12, ease: 0.3 } }] }));
   for (const d of ['scripts', 'plugins/ama.row', 'assets']) await mkdir(join(P, d), { recursive: true });
-  await writeFile(join(P, 'scripts/rules.js'), "import { onGame } from 'clay/script';\n\nexport const rules = onGame({ start() { this.world.send('go'); } });\n");
+  await writeFile(join(P, 'scripts/rules.js'), "import { onGame } from 'clay/script';\n\nexport const rules = onGame({ start() { this.world.send('go'); this.every(1.5, () => this.world.shake(1)); } });\n");
   await writeFile(join(P, 'scripts/spin.js'), "import { Script } from 'clay/script';\n\nexport default class Spin extends Script {\n  update(dt) { this.thing.turn += 90 * dt; }\n}\n");
   await writeFile(join(P, 'plugins/ama.row/main.js'), 'secret'); await writeFile(join(P, 'assets/unused.glb'), 'unused');
 
@@ -106,6 +107,12 @@ try {
   const turn = () => g.evaluate(() => { const d = window.__clay.placed; for (const [m, ids] of d.owners) { const k = ids.indexOf('one'); if (k >= 0) return [...m.instanceMatrix.array.slice(16 * k, 16 * k + 3)].map((x) => x.toFixed(2)).join(); } return ''; });
   const was = await turn(); await wait(700); const now = await turn(); check(was && now && was !== now, `the thing turns (${was} to ${now})`);
   const pose = await g.evaluate(() => window.__clay.camera.camera.position.toArray().map((v) => Math.round(v)).join()); check(pose === '3,5,16', `it opens where the editor looked from (${pose})`);
+  // (docs/game/kit.md, 12: an area that makes the camera see wider, and a shake asked for by a script)
+  const seen = await g.evaluate(async () => { const c = window.__clay.camera.camera, q = []; for (let k = 0; k < 100; k++) { await new Promise((r) => setTimeout(r, 25)); q.push(c.quaternion.x); } return { fov: c.fov, turned: (Math.max(...q) - Math.min(...q)) * 115 }; });
+  const own = await g.evaluate(async () => { const c = window.__clay.camera.camera; c.position.set(40, 5, 40); await new Promise((r) => setTimeout(r, 1500)); return c.fov; });
+  check(Math.abs(seen.fov - own - 12) < 0.3, `an area makes the camera see wider, and out of it it is as it was (${seen.fov.toFixed(1)} and ${own.toFixed(1)})`);
+  check(seen.turned > 0.3 && seen.turned < 12, `a script shakes the picture (${seen.turned.toFixed(2)} degrees)`);
+  await g.evaluate(() => window.__clay.camera.camera.position.set(3, 5, 16));
   await wait(1500); await shot(g, '4-game');
   // (it is drawn: not one colour)
   const { data } = await g.evaluate(async (png) => { const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob()), c = new OffscreenCanvas(64, 64).getContext('2d'); c.drawImage(i, 0, 0, 64, 64); return { data: [...c.getImageData(0, 0, 64, 64).data] }; }, (await g.screenshot()).toString('base64'));

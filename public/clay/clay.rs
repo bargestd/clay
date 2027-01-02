@@ -79,6 +79,8 @@ impl Me {
     pub fn hour(&self) -> f64 { now()[1] }
     /** whoever plays: where they look from */
     pub fn player(&self) -> Place { let n = now(); Place { x: n[2], y: n[3], z: n[4], size: 1.0, shown: 1.0, turn: 0.0 } }
+    /** the picture shakes, and the gamepad with it: 0.3 is a knock, 1 a blast */
+    pub fn shake(&self, strength: f64) { unsafe { raw::shake(strength) } }
     /** a line on the screen */
     pub fn say(&self, text: &str, seconds: f64) { unsafe { raw::say(text.as_ptr(), text.len(), seconds) } }
     /** to every script that hears `event`, with a number */
@@ -145,6 +147,7 @@ mod raw {
     use super::Place;
     #[cfg_attr(target_family = "wasm", link(wasm_import_module = "clay"))]
     extern "C" {
+        #[link_name = "clay_shake"] pub fn shake(strength: f64);
         #[link_name = "clay_say"] pub fn say(t: *const u8, n: usize, seconds: f64);
         #[link_name = "clay_log"] pub fn log(t: *const u8, n: usize, line: u32);
         /** the script is about to stop for this */

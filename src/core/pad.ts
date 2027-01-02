@@ -1,0 +1,29 @@
+// The gamepad in the player's hands, and its two motors (src/camera/shake.ts shakes them with the picture). One that lies on the table is
+// left alone: only a pad that was moved or pressed lately shakes, by the browser's own note of when it last changed.
+//
+// Cost: nothing but while something shakes; then the pads are read and the motors told at most twelve times a second.
+import { defineSetting, setting } from '../game/kit/settings';
+
+defineSetting({ key: 'pad.shake', label: 'Gamepad shakes', doc: 'the gamepad shakes with crashes, blasts and hard landings, where the browser and the gamepad can', kind: 'switch', def: 1 });
+
+interface Motors { playEffect?(kind: string, o: { duration: number; startDelay?: number; strongMagnitude: number; weakMagnitude: number }): Promise<unknown>; reset?(): Promise<unknown> }
+const EVERY = 80, LATELY = 15000;
+let told = 0, on: Motors | null = null;
+
+/** the pad that is played with: the one that changed last, or none for a while */
+export function padInHand(): Gamepad | null {
+  let best: Gamepad | null = null;
+  for (const p of navigator.getGamepads?.() ?? []) if (p?.connected && (!best || p.timestamp > best.timestamp)) best = p;
+  return best && performance.now() - best.timestamp < LATELY ? best : null;
+}
+/** the strong motor and the weak one (0 .. 1), for a moment: told again while it goes on */
+export function rumble(strong: number, weak: number): void {
+  const now = performance.now();
+  if (now - told < EVERY || strong + weak < 0.03 || !setting('pad.shake')) return;
+  told = now;
+  on = (padInHand() as unknown as { vibrationActuator?: Motors } | null)?.vibrationActuator ?? null;
+  // (a little longer than until it is told again, so that it does not stutter)
+  void on?.playEffect?.('dual-rumble', { duration: EVERY * 1.6, strongMagnitude: Math.min(1, strong), weakMagnitude: Math.min(1, weak) }).catch(() => { /* this pad has none */ });
+}
+/** still at once (a menu came up) */
+export function quiet(): void { void on?.reset?.().catch(() => { /* none */ }); on = null; }

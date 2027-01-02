@@ -16,6 +16,8 @@ import { button, buttons, custom, group, note, row, section, select, slider, sub
 import { HAND, HELD, HL, WHEEL } from '../game/shared';
 import { MODES, type PgPerson, type PgStatus, type SceneArgs, type SceneName, type TuneDef } from '../game/pgProtocol';
 import type { GamePlayground } from '../game/playground';
+import { shaking } from '../camera/shake';
+import { setSetting, setting } from '../game/kit/settings';
 import type { Subject } from './subjects';
 import { KIT } from '../game/moves';
 import { COURSE } from './arena';
@@ -224,6 +226,25 @@ function tests(subject: Subject, pg: GamePlayground, view: PgView, st: Settings,
       ], { open: true }),
       note('W goes, S brakes and then reverses, A and D steer; S with a turn above 25 km/h drifts. F gets out. The read-out times 0 to 100 km/h from a standstill and every run down to a stop.', { inline: true }),
     ];
+    case 'camera': {
+      const near = (m: number) => () => shaking.add(1, m, 19);
+      return [
+        section('What is felt', [
+          buttons(button('At the side of the ramp', () => at('drive', -30, 12, 90, { model: s('myCar') }), { title: 'Flat out into it: a crash, felt' }), button('Off the ramp', () => at('drive', 23, -60, 180, { model: s('myCar') }), { title: 'Flat out over the 15 degree ramp: felt as it comes down' })),
+          buttons(button('On foot, on the ramps', () => at('player', 45, -14, 180), { title: 'Jump off the high end: a fall of 3 m' })),
+        ], { open: true }),
+        section('The shake by itself', [
+          buttons(button('Small', () => shaking.add(0.3)), button('Middling', () => shaking.add(0.6)), button('Hard', () => shaking.add(1))),
+          buttons(button('A blast beside you', near(3)), button('20 m off', near(20)), button('60 m off', near(60))),
+          toggle('Camera shake', setting('camera.shake') > 0, (v) => { setSetting('camera.shake', +v); put('shakes', v); }, { hint: 'the player\'s own switch, in Settings' }),
+          toggle('Gamepad shakes', setting('pad.shake') > 0, (v) => { setSetting('pad.shake', +v); put('padShakes', v); }),
+        ], { open: true }),
+        section('Areas that set the camera', [
+          buttons(button('Drive into the fixed camera', () => at('drive', -150, 2.5, 90, { model: s('myCar') })), button('Walk in it', () => at('player', -90, 4, 90)), button('Where it is pulled back', () => at('player', 25, 4, 0))),
+        ], { open: true }),
+        note('Drive on from the start: 40 m ahead the camera stands beside the road and turns after you, shaking a little; out of it, it is behind you again.', { inline: true }),
+      ];
+    }
     case 'foot': return [
       section('Start at', [
         buttons(
@@ -506,6 +527,7 @@ function readout(subject: Subject, pg: GamePlayground, view: PgView, condOf: num
     row('Game time', `${s.time.toFixed(1)} s${s.paused ? ', held' : s.scale < 1 ? `, at ${s.scale}` : ''}`),
   ];
   switch (subject.id) {
+    case 'camera':
     case 'drive': {
       const d = s.drive;
       if (!d) { out.push(note('Not at the wheel: Get in, or start at one of the places.', { inline: true })); break; }

@@ -96,6 +96,18 @@ export class Game {
         return v1;
     }
     /**
+     * the areas that set the camera, all anew: as Areas::set has them, and clay-camera VIEW numbers each (three.js)
+     * @param {Float64Array} areas
+     * @param {Float64Array} views
+     */
+    camera_areas(areas, views) {
+        const ptr0 = passArrayF64ToWasm0(areas, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(views, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.game_camera_areas(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
      * where the page's camera is (a city point), in scratch 0 .. 2
      */
     camera_eye() {
@@ -1704,6 +1716,144 @@ export class Hearing {
 }
 if (Symbol.dispose) Hearing.prototype[Symbol.dispose] = Hearing.prototype.free;
 
+export class Places {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        PlacesFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_places_free(ptr, 0);
+    }
+    constructor() {
+        const ret = wasm.places_new();
+        this.__wbg_ptr = ret;
+        PlacesFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * all of them anew: the areas (accra-areas Areas::set), and VIEW numbers each
+     * @param {Float64Array} areas
+     * @param {Float64Array} views
+     */
+    set(areas, views) {
+        const ptr0 = passArrayF64ToWasm0(areas, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(views, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.places_set(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * @returns {number}
+     */
+    shake() {
+        const ret = wasm.places_shake(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * `dt` s later with the player there (three.js); false: nothing is set by any area
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} dt
+     * @returns {boolean}
+     */
+    step(x, y, z, dt) {
+        const ret = wasm.places_step(this.__wbg_ptr, x, y, z, dt);
+        return ret !== 0;
+    }
+    /**
+     * @returns {number}
+     */
+    wide() {
+        const ret = wasm.places_wide(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) Places.prototype[Symbol.dispose] = Places.prototype.free;
+
+export class Shake {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        ShakeFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_shake_free(ptr, 0);
+    }
+    /**
+     * a blow on top of what shakes already (0 .. 1)
+     * @param {number} s
+     */
+    add(s) {
+        wasm.shake_add(this.__wbg_ptr, s);
+    }
+    /**
+     * shaken all the while (0 .. 1), until it is told 0
+     * @param {number} s
+     */
+    hold(s) {
+        wasm.shake_hold(this.__wbg_ptr, s);
+    }
+    /**
+     * a blow as hard as this, where it does not shake harder already: the same one told of again adds nothing
+     * @param {number} s
+     */
+    least(s) {
+        wasm.shake_least(this.__wbg_ptr, s);
+    }
+    /**
+     * @returns {number}
+     */
+    level() {
+        const ret = wasm.shake_level(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * a blow so far off (m): whole beside it, a quarter at `reach`, and nothing to speak of at three times that
+     * @param {number} s
+     * @param {number} far
+     * @param {number} reach
+     */
+    near(s, far, reach) {
+        wasm.shake_near(this.__wbg_ptr, s, far, reach);
+    }
+    constructor() {
+        const ret = wasm.shake_new();
+        this.__wbg_ptr = ret;
+        ShakeFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * round, up and down, over (rad); then the pad's strong motor and its weak one (0 .. 1)
+     * @returns {number}
+     */
+    out() {
+        const ret = wasm.shake_out(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * `dt` s later; false: nothing shakes, and there is nothing to read
+     * @param {number} dt
+     * @returns {boolean}
+     */
+    step(dt) {
+        const ret = wasm.shake_step(this.__wbg_ptr, dt);
+        return ret !== 0;
+    }
+    /**
+     * still at once: the view was put somewhere else
+     */
+    still() {
+        wasm.shake_still(this.__wbg_ptr);
+    }
+}
+if (Symbol.dispose) Shake.prototype[Symbol.dispose] = Shake.prototype.free;
+
 /**
  * a world with a piece of ground and one train in it: the playground's
  */
@@ -2585,6 +2735,12 @@ const GameFinalization = (typeof FinalizationRegistry === 'undefined')
 const HearingFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_hearing_free(ptr, 1));
+const PlacesFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_places_free(ptr, 1));
+const ShakeFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_shake_free(ptr, 1));
 const WreckYardFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wreckyard_free(ptr, 1));

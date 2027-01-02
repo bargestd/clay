@@ -29,7 +29,7 @@ Outputs:
 
 ### `event.areaEntered`: When someone enters an area
 
-Runs when the player, one of the game's people or a vehicle comes into an area drawn in the editor (toolbox: Area). Looked at ten times a second; an area only notices those it is set to notice.
+Runs when the player, one of the game's people, a vehicle or an animal comes into an area drawn in the editor (toolbox: Area). Looked at ten times a second; an area only notices those it is set to notice.
 
 Inputs:
 - `area` string (a constant): the area's name
@@ -39,6 +39,7 @@ Outputs:
 - `person` person: who (none for a vehicle)
 - `vehicle` vehicle: the vehicle (none for a person)
 - `player` bool: it is the player, or the vehicle they are in
+- `animal` float: the animal's number (-1: it is none)
 
 ### `event.areaLeft`: When someone leaves an area
 
@@ -52,6 +53,7 @@ Outputs:
 - `person` person: who (none for a vehicle)
 - `vehicle` vehicle: the vehicle (none for a person)
 - `player` bool: it is the player, or the vehicle they are in
+- `animal` float: the animal's number (-1: it is none)
 
 ### `event.button`: When a panel's button is pressed
 
@@ -838,7 +840,7 @@ sets one of the physics' numbers (wasm/accra-phys tune.rs, the playground pages'
 
 Inputs:
 - `in` exec: run this
-- `key` one of `veh.power`, `veh.throttleOn`, `veh.throttleOff`, `veh.brakeG`, `veh.brakeOn`, `veh.brakeOff`, `veh.coast`, `veh.coastRevs`, `veh.roll`, `veh.drag`, `veh.grip`, `veh.steerRate`, `veh.steerLock`, `veh.suspHz`, `veh.suspDamp`, `veh.antiRoll`, `veh.mass`, `veh.driftOn`, `veh.driftKey`, `veh.driftSpeed`, `veh.driftBrake`, `veh.driftGrip`, `veh.stopTime`, `veh.brakeBite`, `veh.brakeCurve`, `veh.brakeGrip`, `veh.traction`, `veh.abs`, `veh.shiftDip`, `veh.skidSlip`, `veh.hitSpin`, `veh.hitTip`, `veh.hitLift`, `veh.boardClips`, `veh.boardRate`, `veh.jackHow`, `bike.power`, `bike.push`, `veh.riderThrow`, `foot.walk`, `foot.jog`, `foot.sprint`, `foot.stepOn`, `foot.step`, `foot.ik`, `foot.stepRise`, `foot.climbMax`, `foot.slopeSlow`, `foot.scrambleOn`, `foot.scramble`, `foot.scrambleV`, `foot.crawlV`, `swim.calm`, `swim.slow`, `swim.fast`, `swim.under`, `swim.breath`, `swim.calmFor`, `swim.fastFor`, `wade.pace`, `car.sinks`, `wade.knock`, `foot.jumpV`, `foot.climbWall`, `foot.fallPose`, `foot.hardLand`, `world.gravity`, `rag.hitMin`, `rag.shove`, `rag.staggerOn`, `rag.strikeLegs`, `rag.strikeBody`, `rag.strikeLift`, `rag.struckT`, `rag.struckLegs`, `rag.struckArms`, `rag.fallLegs`, `rag.fallTrunk`, `rag.fallArms`, `rag.groundMin`, `rag.groundPer`, `rag.groundMax`, `rag.limp`, `rag.getUpWait`, `rag.riseClips`, `rag.riseRate`, `rag.muscle`, `rag.assist`, `rag.assistFade`, `rag.standOut`, `rag.friction`, `rag.damping`, `rag.mass`, `kill.at`, `kill.spread`, `kill.runOver`, `kill.bloodAt`, `rage.on`, `rage.fast`, `rage.close`, `rage.cool`, `rage.bumpV`, `rage.bumpR`, `rage.bumpCool`, `rage.leave`, `rage.turn`, `rage.fade`, `dmg.dentDv`, `dmg.depth`, `dmg.radius`, `dmg.maxPush`, `dmg.breakOn`, `dmg.lampBreak`, `dmg.glassBreak`, `dmg.takeDv`, `stam.on`, `stam.runFor`, `stam.jogFor`, `stam.runNeeds`, `stam.back`, `stam.slope`, `stam.walkBack`, `stam.standBack`, `stam.tire`, `stam.tiredMax`, `stam.restFor`, `stam.pant`, `stam.rate`, `sweat.on`, `sweat.for`, `sweat.dry`, `sweat.wetFrom`, `sweat.soak`, `sweat.clothDry` (a constant), default `"veh.stopTime"`: which number
+- `key` one of `veh.power`, `veh.throttleOn`, `veh.throttleOff`, `veh.brakeG`, `veh.brakeOn`, `veh.brakeOff`, `veh.coast`, `veh.coastRevs`, `veh.roll`, `veh.drag`, `veh.grip`, `veh.steerRate`, `veh.steerLock`, `veh.suspHz`, `veh.suspDamp`, `veh.antiRoll`, `veh.mass`, `veh.driftOn`, `veh.driftKey`, `veh.driftSpeed`, `veh.driftBrake`, `veh.driftGrip`, `veh.stopTime`, `veh.brakeBite`, `veh.brakeCurve`, `veh.brakeGrip`, `veh.traction`, `veh.abs`, `veh.shiftDip`, `veh.skidSlip`, `veh.hitSpin`, `veh.hitTip`, `veh.hitLift`, `veh.boardClips`, `veh.boardRate`, `veh.jackHow`, `bike.power`, `bike.push`, `veh.riderThrow`, `foot.walk`, `foot.jog`, `foot.sprint`, `foot.stepOn`, `foot.step`, `foot.ik`, `foot.stepRise`, `foot.climbMax`, `foot.slopeSlow`, `foot.scrambleOn`, `foot.scramble`, `foot.scrambleV`, `foot.crawlV`, `swim.calm`, `swim.slow`, `swim.fast`, `swim.under`, `swim.breath`, `swim.calmFor`, `swim.fastFor`, `wade.pace`, `car.sinks`, `wade.knock`, `foot.jumpV`, `foot.climbWall`, `foot.fallPose`, `foot.hardLand`, `world.gravity`, `rag.hitMin`, `rag.shove`, `rag.staggerOn`, `rag.strikeLegs`, `rag.strikeBody`, `rag.strikeLift`, `rag.struckT`, `rag.struckLegs`, `rag.struckArms`, `rag.fallLegs`, `rag.fallTrunk`, `rag.fallArms`, `rag.groundMin`, `rag.groundPer`, `rag.groundMax`, `rag.limp`, `rag.getUpWait`, `rag.riseClips`, `rag.riseRate`, `rag.muscle`, `rag.assist`, `rag.assistFade`, `rag.standOut`, `rag.friction`, `rag.damping`, `rag.mass`, `kill.at`, `kill.spread`, `kill.runOver`, `kill.bloodAt`, `rage.on`, `rage.fast`, `rage.close`, `rage.cool`, `rage.bumpV`, `rage.bumpR`, `rage.bumpCool`, `rage.leave`, `rage.turn`, `rage.fade`, `dmg.dentDv`, `dmg.depth`, `dmg.radius`, `dmg.maxPush`, `dmg.breakOn`, `dmg.lampBreak`, `dmg.glassBreak`, `dmg.takeDv`, `hl.on`, `hl.from`, `hl.dead`, `hl.body`, `hl.wheelFrom`, `hl.wheelOff`, `hl.kerb`, `hl.fall`, `hl.rim`, `hl.tank`, `hl.lid`, `hl.fly`, `hl.fuelFor`, `hl.thirst`, `hl.fuseMin`, `hl.fuseMax`, `hl.cook`, `hl.blastR`, `hl.blastPush`, `hl.kill`, `hl.chainR`, `hl.chainMax`, `hl.burnFor`, `hl.heat`, `hl.soft`, `hl.road`, `hl.wash`, `hl.ageKm`, `hl.alarmShare`, `hl.alarmFor`, `hl.alarmR`, `hl.thief`, `stam.on`, `stam.runFor`, `stam.jogFor`, `stam.runNeeds`, `stam.back`, `stam.slope`, `stam.walkBack`, `stam.standBack`, `stam.tire`, `stam.tiredMax`, `stam.restFor`, `stam.pant`, `stam.rate`, `sweat.on`, `sweat.for`, `sweat.dry`, `sweat.wetFrom`, `sweat.soak`, `sweat.clothDry` (a constant), default `"veh.stopTime"`: which number
 - `value` float, default `0`: its new value
 
 Outputs:
@@ -849,7 +851,7 @@ Outputs:
 one of the physics' numbers now, by its key (as physics.set takes it)
 
 Inputs:
-- `key` one of `veh.power`, `veh.throttleOn`, `veh.throttleOff`, `veh.brakeG`, `veh.brakeOn`, `veh.brakeOff`, `veh.coast`, `veh.coastRevs`, `veh.roll`, `veh.drag`, `veh.grip`, `veh.steerRate`, `veh.steerLock`, `veh.suspHz`, `veh.suspDamp`, `veh.antiRoll`, `veh.mass`, `veh.driftOn`, `veh.driftKey`, `veh.driftSpeed`, `veh.driftBrake`, `veh.driftGrip`, `veh.stopTime`, `veh.brakeBite`, `veh.brakeCurve`, `veh.brakeGrip`, `veh.traction`, `veh.abs`, `veh.shiftDip`, `veh.skidSlip`, `veh.hitSpin`, `veh.hitTip`, `veh.hitLift`, `veh.boardClips`, `veh.boardRate`, `veh.jackHow`, `bike.power`, `bike.push`, `veh.riderThrow`, `foot.walk`, `foot.jog`, `foot.sprint`, `foot.stepOn`, `foot.step`, `foot.ik`, `foot.stepRise`, `foot.climbMax`, `foot.slopeSlow`, `foot.scrambleOn`, `foot.scramble`, `foot.scrambleV`, `foot.crawlV`, `swim.calm`, `swim.slow`, `swim.fast`, `swim.under`, `swim.breath`, `swim.calmFor`, `swim.fastFor`, `wade.pace`, `car.sinks`, `wade.knock`, `foot.jumpV`, `foot.climbWall`, `foot.fallPose`, `foot.hardLand`, `world.gravity`, `rag.hitMin`, `rag.shove`, `rag.staggerOn`, `rag.strikeLegs`, `rag.strikeBody`, `rag.strikeLift`, `rag.struckT`, `rag.struckLegs`, `rag.struckArms`, `rag.fallLegs`, `rag.fallTrunk`, `rag.fallArms`, `rag.groundMin`, `rag.groundPer`, `rag.groundMax`, `rag.limp`, `rag.getUpWait`, `rag.riseClips`, `rag.riseRate`, `rag.muscle`, `rag.assist`, `rag.assistFade`, `rag.standOut`, `rag.friction`, `rag.damping`, `rag.mass`, `kill.at`, `kill.spread`, `kill.runOver`, `kill.bloodAt`, `rage.on`, `rage.fast`, `rage.close`, `rage.cool`, `rage.bumpV`, `rage.bumpR`, `rage.bumpCool`, `rage.leave`, `rage.turn`, `rage.fade`, `dmg.dentDv`, `dmg.depth`, `dmg.radius`, `dmg.maxPush`, `dmg.breakOn`, `dmg.lampBreak`, `dmg.glassBreak`, `dmg.takeDv`, `stam.on`, `stam.runFor`, `stam.jogFor`, `stam.runNeeds`, `stam.back`, `stam.slope`, `stam.walkBack`, `stam.standBack`, `stam.tire`, `stam.tiredMax`, `stam.restFor`, `stam.pant`, `stam.rate`, `sweat.on`, `sweat.for`, `sweat.dry`, `sweat.wetFrom`, `sweat.soak`, `sweat.clothDry` (a constant), default `"veh.stopTime"`: which number
+- `key` one of `veh.power`, `veh.throttleOn`, `veh.throttleOff`, `veh.brakeG`, `veh.brakeOn`, `veh.brakeOff`, `veh.coast`, `veh.coastRevs`, `veh.roll`, `veh.drag`, `veh.grip`, `veh.steerRate`, `veh.steerLock`, `veh.suspHz`, `veh.suspDamp`, `veh.antiRoll`, `veh.mass`, `veh.driftOn`, `veh.driftKey`, `veh.driftSpeed`, `veh.driftBrake`, `veh.driftGrip`, `veh.stopTime`, `veh.brakeBite`, `veh.brakeCurve`, `veh.brakeGrip`, `veh.traction`, `veh.abs`, `veh.shiftDip`, `veh.skidSlip`, `veh.hitSpin`, `veh.hitTip`, `veh.hitLift`, `veh.boardClips`, `veh.boardRate`, `veh.jackHow`, `bike.power`, `bike.push`, `veh.riderThrow`, `foot.walk`, `foot.jog`, `foot.sprint`, `foot.stepOn`, `foot.step`, `foot.ik`, `foot.stepRise`, `foot.climbMax`, `foot.slopeSlow`, `foot.scrambleOn`, `foot.scramble`, `foot.scrambleV`, `foot.crawlV`, `swim.calm`, `swim.slow`, `swim.fast`, `swim.under`, `swim.breath`, `swim.calmFor`, `swim.fastFor`, `wade.pace`, `car.sinks`, `wade.knock`, `foot.jumpV`, `foot.climbWall`, `foot.fallPose`, `foot.hardLand`, `world.gravity`, `rag.hitMin`, `rag.shove`, `rag.staggerOn`, `rag.strikeLegs`, `rag.strikeBody`, `rag.strikeLift`, `rag.struckT`, `rag.struckLegs`, `rag.struckArms`, `rag.fallLegs`, `rag.fallTrunk`, `rag.fallArms`, `rag.groundMin`, `rag.groundPer`, `rag.groundMax`, `rag.limp`, `rag.getUpWait`, `rag.riseClips`, `rag.riseRate`, `rag.muscle`, `rag.assist`, `rag.assistFade`, `rag.standOut`, `rag.friction`, `rag.damping`, `rag.mass`, `kill.at`, `kill.spread`, `kill.runOver`, `kill.bloodAt`, `rage.on`, `rage.fast`, `rage.close`, `rage.cool`, `rage.bumpV`, `rage.bumpR`, `rage.bumpCool`, `rage.leave`, `rage.turn`, `rage.fade`, `dmg.dentDv`, `dmg.depth`, `dmg.radius`, `dmg.maxPush`, `dmg.breakOn`, `dmg.lampBreak`, `dmg.glassBreak`, `dmg.takeDv`, `hl.on`, `hl.from`, `hl.dead`, `hl.body`, `hl.wheelFrom`, `hl.wheelOff`, `hl.kerb`, `hl.fall`, `hl.rim`, `hl.tank`, `hl.lid`, `hl.fly`, `hl.fuelFor`, `hl.thirst`, `hl.fuseMin`, `hl.fuseMax`, `hl.cook`, `hl.blastR`, `hl.blastPush`, `hl.kill`, `hl.chainR`, `hl.chainMax`, `hl.burnFor`, `hl.heat`, `hl.soft`, `hl.road`, `hl.wash`, `hl.ageKm`, `hl.alarmShare`, `hl.alarmFor`, `hl.alarmR`, `hl.thief`, `stam.on`, `stam.runFor`, `stam.jogFor`, `stam.runNeeds`, `stam.back`, `stam.slope`, `stam.walkBack`, `stam.standBack`, `stam.tire`, `stam.tiredMax`, `stam.restFor`, `stam.pant`, `stam.rate`, `sweat.on`, `sweat.for`, `sweat.dry`, `sweat.wetFrom`, `sweat.soak`, `sweat.clothDry` (a constant), default `"veh.stopTime"`: which number
 
 Outputs:
 - `out` float: its value
@@ -1091,6 +1093,17 @@ Inputs:
 - `in` exec: run this
 - `text` string, default `""`: what to say
 - `seconds` float, default `3`: how long
+
+Outputs:
+- `then` exec: what runs next
+
+### `camera.shake`: Shake the camera
+
+the picture shakes, and the gamepad with it, for a second or so: 0.3 a knock, 1 a blast
+
+Inputs:
+- `in` exec: run this
+- `strength` float, default `0.6`: 0 .. 1
 
 Outputs:
 - `then` exec: what runs next

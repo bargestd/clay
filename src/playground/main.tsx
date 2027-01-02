@@ -11,6 +11,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createRoot } from 'react-dom/client';
+import { shaking } from '../camera/shake';
+import { NEW_TRIGGER } from '../game/kit/areas';
 import { getQuality } from '../core/quality';
 import { DATA_ROOT } from '../data/manifest';
 import { GameMode } from '../game/game';
@@ -90,6 +92,15 @@ const game = new GameMode({ scene, camera, canvas, pool: new ArenaPool(parts) as
 
 // (the moves page's old people: their sticks and frames)
 const props = parts.course ? new Props(scene) : null;
+
+// what shakes the picture, on every page with the game's camera (src/camera/shake.ts)
+void shaking.start(q.cameraShake);
+/** the camera page's two areas: one that pulls the camera back over the ramps, one that stands it beside the road */
+export const CAMERA_AREAS = [
+  { id: 'far', name: 'Far back', ring: box(15, -30, 70, 12), who: NEW_TRIGGER.who, low: -2, high: 20, camera: { back: 2, up: 2, wide: 12, ease: 1 } },
+  { id: 'fixed', name: 'Fixed camera', ring: box(-110, -12, -70, 12), who: NEW_TRIGGER.who, low: -2, high: 20, camera: { stand: [-90, 14, 5] as [number, number, number], shake: 0.35, ease: 0.5 } },
+];
+function box(w: number, s: number, e: number, n: number): [number, number][] { return [[w, s], [e, s], [e, n], [w, n]]; }
 
 const view: PgView = {
   lookFrom(x, y, z, heading, pitch) {
@@ -173,12 +184,13 @@ life.start().then(() => {
     game.pg.scene(car ? 'drive' : 'player', { x, z, heading, model: 'sedan' });
     // (the course's ladders: what the physics climbs)
     if (parts.course) for (const l of LADDERS) game.pg.scene('ladder', { ...l });
+    if (subject.id === 'camera') game.kit.setAreas(CAMERA_AREAS, (ax, ay) => arenaHeight(ax, ay, parts));
     if (follow) view.follow(true);
   };
   begin();
   // (for the checks: tools/pgcheck.mjs)
   // (`frame`: one frame drawn now, for a check that shoots a page the browser is not drawing: a hidden pane)
-  (window as unknown as { __pg: unknown }).__pg = { game, view, camera, subject, renderer, scene, orbit, life, frame, sunDir };
+  (window as unknown as { __pg: unknown }).__pg = { game, view, camera, subject, renderer, scene, orbit, life, frame, sunDir, shaking };
 }).catch((e: unknown) => say(`The models did not load: ${e instanceof Error ? e.message : String(e)}`));
 
 // ---- the frame
@@ -188,6 +200,7 @@ function frame(): void {
   last = now;
   if (game.view !== 'game') orbit.update();
   game.update(dt);
+  if (game.follows) shaking.frame(camera, game.pg.paused ? 0 : dt);
   if (props && game.snapshot) props.update(game.snapshot, game.pg.status);
   // (the models' sun and clock, which street life's own loop would set)
   const k = life.kit;

@@ -126,6 +126,7 @@ import { toucher } from './shore/client';
 import { Touchers } from './shore/touch';
 import { Waders } from './render/shore/waders';
 import { Sky } from './render/sky';
+import { shaking } from './camera/shake';
 import { FreeCamera, type View } from './camera/freecam';
 import { MouseNav } from './camera/mouseNav';
 import { GameMode } from './game/game';
@@ -483,6 +484,7 @@ async function main(): Promise<void> {
   // not in the harness (the bench and the shots hold quality fixed), nor where the page's frames are a timer's (the
   // look-check page), unless asked for there (frameHold 2). A change of scale is the window's resize: the drawing
   // buffer, then every target of the post chain and the sky (the sea and the fountains read the buffer's size a frame)
+  void shaking.start(q.cameraShake).catch((e: unknown) => console.error('the camera shake', e));
   const hold = new FrameHold({
     gl, cap: () => Math.min(devicePixelRatio || 1, q.pixelRatioCap), floor: q.scaleFloor,
     apply: (r) => { if (Math.abs(renderer.getPixelRatio() - r) < 1e-4) return; renderer.setPixelRatio(r); lighting?.setSize(); if (q.sandKinds > 0) setSandSparkle(q.sandSparkle, r); },
@@ -2359,6 +2361,8 @@ async function main(): Promise<void> {
     game?.update(dt, atWorkshop);
     // (a jet one is in has the camera from here: src/airport/cityJets.ts)
     api.jets?.frame(dt);
+    // (and whichever it is is shaken by what happens there; standing still, it stands still: src/camera/shake.ts)
+    if (game?.follows || api.jets?.aboard) shaking.frame(camera, game?.kit.holding ? 0 : sdt);
     const p = camera.position;
     // (over the sea the water is the ground: the bed shelves away below it)
     const ground = Math.max(terrain.heightAt(p.x, -p.z), 0);

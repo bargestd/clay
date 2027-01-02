@@ -92,6 +92,8 @@ pub const S_REDLINE: usize = 43; // the redline of what the player drives (rpm; 
 pub const S_HELM: usize = 44; // how far what steers it is over (rad, right +): the front wheels, a boat's rudder or screw (her wheel turns many times that)
 pub const S_VIEW: usize = 45; // the view the player has asked for at the wheel: 0 from behind, 1 the driver's own eyes, 2 the cinematic one (the camera button goes eyes, behind, cinematic)
 pub const S_CUT: usize = 46; // counts the camera's cuts: between two steps with different ones nothing is drawn in between
+pub const S_FELT: usize = 47; // how hard the player, or what they are in, was just knocked (0 .. 1, held a twentieth of a second: camera_set.rs)
+pub const S_SHAKES: usize = 48; // how much the area they are in shakes the camera (0 .. 1)
 
 pub const VEH_OFF: usize = 64;
 pub const VEH_REC: usize = 32;

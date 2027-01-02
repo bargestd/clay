@@ -83,6 +83,8 @@ export const S = {
   redline: 43, helm: 44,
   /** the view asked for at the wheel (0 from behind, 1 the driver's eyes, 2 cinematic), and a count of the camera's cuts */
   view: 45, cut: 46,
+  /** how hard the player, or what they are in, was just knocked, and how much the area they are in shakes the view (0 .. 1: wasm/accra-phys camera_set.rs) */
+  felt: 47, shakes: 48,
 } as const;
 /** a vehicle's record: place, turn (x, y, z, w), model (vehicles.json), flags (1 brake lights, 2 reverse, 4 the
  *  player's, 8 lamps on, 16 an okada someone rides: its model's own rider shows), steering (rad), the front and rear wheels' turn (rad), the four wheels' centres' height in the model, speed
@@ -98,7 +100,7 @@ export const V = { model: 7, flags: 8, steer: 9, spinF: 10, spinR: 11, wheelY: 1
 /** a craft's (role 10, no wheels; its model is the craft's kind after vehicles.json's: wasm/accra-sea craft_table.rs) in the places of a car's
  *  wheels, tyres and door (wasm/accra-phys layout.rs BT_): how hard her engine pushes (-1 .. 1), how much her speed carries her, how much of her
  *  skin is wet, the slam of late (g), the water in her (m3), her design; the rest is read by wasm/accra-sea driven.rs alone. Among her flags 128:
- *  her screw is in the water, 256: the paddle is in somebody's hands */
+ *  her screw is in the water, 256: the paddle is in somebody's hands, 512: her rod is */
 export const ROLE_BOAT = 10;
 export const BT = { engine: 10, plane: 12, skin: 13, slam: 14, water: 15, design: 23, screw: 128, held: 256 } as const;
 /** a vehicle model's numbers for the game worker (wasm/accra-phys lib.rs MODEL_REC): role, length, width, height, front

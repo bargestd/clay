@@ -43,6 +43,9 @@ pub struct Camera {
     pub cuts: u32,
     /// where the eyes' height over the neck is in the vehicle's own frame, eased (a gear change or a turn of the wheel moves the head, not the view)
     eye: Vector,
+    /// what the area the player is in sets of the view from behind (camera_set.rs), and whether the last step stood at a place of its own
+    pub set: clay_camera::View,
+    stood: bool,
 }
 
 pub const BEHIND: u8 = 0;
@@ -122,7 +125,7 @@ pub struct Follow {
 impl Camera {
     pub fn new() -> Self {
         Camera { hold: false, pos: Vector::ZERO, rot: Rotation::IDENTITY, fov: 60.0, yaw: 0.0, pitch: -0.18, look_yaw: 0.0, look_pitch: 0.0, idle: 9.0, zoom: 1.0, dist: 6.0, started: false,
-            body: None, target: Vector::ZERO, carry: Vector::ZERO, water: None, kind: BEHIND, eyes_on: false, cine: Default::default(), filmed: false, cuts: 0, eye: Vector::ZERO }
+            body: None, target: Vector::ZERO, carry: Vector::ZERO, water: None, kind: BEHIND, eyes_on: false, cine: Default::default(), filmed: false, cuts: 0, eye: Vector::ZERO, set: clay_camera::PLAIN, stood: false }
     }
 
     /// the way the camera looks (unit)
@@ -150,8 +153,9 @@ impl Camera {
         let d = v3(p.dir);
         self.rot = Rotation::from_rotation_y((-d.x).atan2(-d.z)) * Rotation::from_rotation_x(d.y.clamp(-1.0, 1.0).asin());
         self.fov = p.fov as f32;
-        if self.cine.cuts != was || !self.filmed { self.cuts = self.cuts.wrapping_add(1); }
+        if self.cine.cuts != was || !self.filmed || self.stood { self.cuts = self.cuts.wrapping_add(1); }
         self.filmed = true;
+        self.stood = false;
         self.eyes_on = false;
         self.body = None;
         true
@@ -166,6 +170,27 @@ impl Camera {
     pub fn nudge(&mut self, yaw: f32, pitch: f32) {
         self.look_yaw += yaw;
         self.look_pitch = (self.look_pitch + pitch).min(0.6);
+    }
+
+    /// put somewhere new, and not stepped since
+    pub fn is_cut(&self) -> bool { !self.started && !self.eyes_on && !self.filmed && !self.stood }
+
+    /// once a step, stood at a place an area gives it, turned after what it follows
+    pub fn step_stand(&mut self, at: Vector, f: &Follow) {
+        let target = f.at + Vector::new(0.0, f.height * 0.7, 0.0);
+        if !self.stood {
+            self.cuts = self.cuts.wrapping_add(1);
+            self.target = target;
+        }
+        self.stood = true;
+        (self.eyes_on, self.filmed, self.body) = (false, false, None);
+        self.target += (target - self.target) * (DT * 9.0).min(1.0);
+        self.pos = at;
+        let d = (self.target - at).normalize_or(Vector::X);
+        self.rot = Rotation::from_rotation_y((-d.x).atan2(-d.z)) * Rotation::from_rotation_x(d.y.clamp(-1.0, 1.0).asin());
+        self.fov = (50.0 + self.set.wide).clamp(15.0, 110.0);
+        // (one walks by what one sees: ahead is away from it)
+        (self.yaw, self.look_yaw, self.look_pitch) = ((-d.z).atan2(d.x), 0.0, 0.0);
     }
 
     /// a cut: the next step puts the camera straight behind what it follows (the player put somewhere new), the look
@@ -192,7 +217,7 @@ impl Camera {
         let [ahead, up, wide] = if e.astride { EYE_ASTRIDE } else { [EYE[0], EYE[1], 0.0] };
         let here = e.turn.inverse() * (e.head - e.at) + Vector::new(0.0, up, 0.0);
         if !self.eyes_on {
-            self.filmed = false;
+            (self.filmed, self.stood) = (false, false);
             self.cuts = self.cuts.wrapping_add(1);
             self.eye = here;
             self.look_yaw = 0.0;
@@ -219,7 +244,7 @@ impl Camera {
         // (the head turns on its neck: the eyes go round with it, and it is always behind them)
         self.pos = e.at + e.turn * (self.eye + Rotation::from_rotation_y(self.look_yaw) * Vector::new(ahead, 0.0, 0.0));
         self.rot = (turn * Rotation::from_rotation_y(self.look_yaw - std::f32::consts::FRAC_PI_2) * Rotation::from_rotation_x(self.look_pitch + e.down)).normalize();
-        self.fov = 62.0 + wide + (e.speed.abs() * 0.12).min(5.0);
+        self.fov = 62.0 + wide + self.set.wide + (e.speed.abs() * 0.12).min(5.0);
         // (and behind it, ready for the view from there)
         self.yaw = yaw;
         self.body = None;
@@ -229,7 +254,7 @@ impl Camera {
     pub fn step(&mut self, ph: &Phys, f: &Follow, look_x: f32, look_y: f32, zoom: f32) {
         let want_yaw = (-f.heading.z).atan2(f.heading.x);
         // (out of the driver's eyes: a cut, not a flight back through the roof)
-        if std::mem::take(&mut self.eyes_on) | std::mem::take(&mut self.filmed) {
+        if std::mem::take(&mut self.eyes_on) | std::mem::take(&mut self.filmed) | std::mem::take(&mut self.stood) {
             self.cut();
             self.cuts = self.cuts.wrapping_add(1);
             self.pos = Vector::ZERO;
@@ -275,7 +300,9 @@ impl Camera {
         self.carry -= self.carry * (DT / HAND_T).min(1.0);
         let target = target + self.carry;
         self.target = target;
-        let want_dist = (f.size * 1.1 + 2.5) * self.zoom;
+        // (aiming, the view is the hands' own)
+        let set = if self.hold { clay_camera::PLAIN } else { self.set };
+        let want_dist = (f.size * 1.1 + 2.5) * self.zoom * set.back;
         self.dist += (want_dist - self.dist) * (DT * 4.0).min(1.0);
         // kept out of the world: a short cast from the target back to where the camera wants to be (past the street
         // furniture and the trees' trunks, thin things it would jump in front of as each went by: only the ground,
@@ -286,10 +313,14 @@ impl Camera {
         if let Some(b) = f.body {
             filter = filter.exclude_rigid_body(b);
         }
+        // (an area has it higher: along the line from what it follows to there, so that no roof comes between)
+        let off = back * self.dist - Vector::new(0.0, set.up, 0.0);
+        let far = off.length().max(0.01);
+        let back = off / far;
         let ray = Ray::new(target, -back);
-        let reach = match ph.w.cast_ray(&ray, self.dist, true, filter) {
+        let reach = match ph.w.cast_ray(&ray, far, true, filter) {
             Some((_, t)) => (t - 0.35).max(0.6),
-            None => self.dist,
+            None => far,
         };
         let mut goal = target - back * reach;
         if let Some((level, under)) = self.water {
@@ -303,7 +334,7 @@ impl Camera {
         // three's camera looks along its -Z: turned by the look's heading, then its pitch, so it never rolls
         let yaw_l = (-fwd.x).atan2(-fwd.z);
         let pitch_l = fwd.y.clamp(-1.0, 1.0).asin();
-        self.rot = Rotation::from_rotation_y(yaw_l) * Rotation::from_rotation_x(pitch_l);
-        self.fov = 60.0 + (f.speed.abs() * 0.35).min(14.0);
+        self.rot = Rotation::from_rotation_y(yaw_l) * Rotation::from_rotation_x((pitch_l + set.tip).clamp(-1.5, 1.5));
+        self.fov = (60.0 + (f.speed.abs() * 0.35).min(14.0) + set.wide).clamp(15.0, 110.0);
     }
 }

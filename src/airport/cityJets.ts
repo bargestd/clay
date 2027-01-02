@@ -8,6 +8,7 @@
 // flight (5 us), five heights of the ground and, low down, seven of the roofs a frame. 0: nothing is fetched and nothing is there.
 import * as THREE from 'three';
 import type { Quality } from '../core/quality';
+import { shaking } from '../camera/shake';
 import { Flight } from '../wasm/flight/accra_flight.js';
 import { FlightDeck } from './flightDeck';
 import { flightReady, Flying, FOOT, OUT } from './fly';
@@ -203,6 +204,8 @@ export class CityJets {
     // (the roofs under its nose, tips and tail, while there is anything as tall)
     if (up < 260 && f.out[OUT.SPEED] > 20) { const r = f.core.reach(); for (let i = 0; i < 7; i++) this.low[i] = this.h.roof(r[i * 2], r[i * 2 + 1]); } else this.low.fill(-Infinity); f.core.roofs(this.low);
     const sitting = !f.walking; if (sitting) f.cold = false; f.step(this.h.paused() ? 0 : dt, this.h.camera); this.hud!.update(dt); this.deck?.frame(dt); this.h.camera.updateMatrixWorld();
+    // (put down hard, scraped, wrecked; and the shudder of a stall)
+    const now = f.happened; if (now & 1) shaking.add(Math.min(1, Math.max(0, f.out[OUT.SINK] - 0.6) / 5)); if (now & 4) shaking.least(0.4); if (now & 8) shaking.add(1); if (f.out[OUT.STALLED] && !this.h.paused()) shaking.least(0.35);
     if (this.sounds) { const w = this.h.camera.matrixWorld.elements; RIGHT[0] = w[0]; RIGHT[1] = w[1]; RIGHT[2] = w[2]; this.sounds.frame(f, this.h.camera.position, RIGHT, f.walking || f.view === 0 || f.view === 2, this.h.paused() ? 0 : dt); }
     if (f.walking && f.foot[FOOT.X] > 0.95 && f.foot[FOOT.UP] > 1.5) this.out();
   }

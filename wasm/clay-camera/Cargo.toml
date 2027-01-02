@@ -1,0 +1,15 @@
+[package]
+name = "clay-camera"
+version = "0.1.0"
+edition = "2021"
+description = "What is done to any camera of a game made with Clay: the shake of crashes and blasts, and what the area it is in sets (the page; the game's physics holds the same crate)"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# (the areas' shapes and who is in which)
+accra-areas = { path = "../accra-areas" }
+wasm-bindgen = "=0.2.129"

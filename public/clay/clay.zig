@@ -111,6 +111,10 @@ pub const Me = struct {
         const n = now();
         return .{ .x = n[2], .y = n[3], .z = n[4] };
     }
+    /// the picture shakes, and the gamepad with it: 0.3 is a knock, 1 a blast
+    pub fn shake(_: *const Me, strength: f64) void {
+        raw.clay_shake(strength);
+    }
     /// a line on the screen
     pub fn say(_: *const Me, t: []const u8, seconds: f64) void {
         raw.clay_say(t.ptr, t.len, seconds);
@@ -255,6 +259,7 @@ pub fn game(comptime T: type) void {
 
 // ---- the boundary, version 1 (clay.rs says it in full)
 const raw = struct {
+    extern "clay" fn clay_shake(strength: f64) void;
     extern "clay" fn clay_say(t: [*]const u8, n: usize, seconds: f64) void;
     extern "clay" fn clay_log(t: [*]const u8, n: usize, line: u32) void;
     extern "clay" fn clay_fail(t: [*]const u8, n: usize, line: u32) void;

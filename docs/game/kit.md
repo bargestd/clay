@@ -20,6 +20,7 @@ A new game calls `wireKit` once (`src/game/kit/wire.ts`; `src/main.ts` shows it)
 | Panels and menus | ＋ ▸ Panels | Show panel, Hide panel, Set panel text, Set panel number, When a panel's button is pressed | `kit.show(id)`, `kit.hide(id)`, `kit.set(id, name, value)` |
 | Pause menu and settings | ＋ ▸ Panels ▸ Paused, Settings | as any panel | `defineSetting(…)`, `onSetting(key, f)` |
 | Command line | ` while playing | | `command({name, args, help, run})` |
+| Camera shake, and areas that set the camera | a trigger area's Properties ▸ The camera in it | Shake the camera | `kit.shake(0 .. 1, where?)`; in a script `this.world.shake(0 .. 1)` |
 | Sound behind walls | | | `Quality.hearing` |
 
 ## 1. Saved games
@@ -96,12 +97,28 @@ Nothing to wire: every sound of the game goes through it. Rays from the ear find
 A sound behind a wall is quieter and duller; a room gives its own echo. `Quality.hearing` is the number of rays a tick: 1, 1, 2, 4 from Low to
 Ultra, 0 for off. Street cars' engines are dulled only by how shut in the ear is, not each by its own wall.
 
+## 12. Camera shake, and areas that set the camera
+
+**Shaken by itself**: the player's crashes, hard landings and blasts near them, in a vehicle, on foot and in a jet. Nothing to wire.
+
+- **Shaken when you say so**: the graph node **Shake the camera**, or `this.world.shake(0.6)` in a script (Rust: `me.shake(0.6)`, the same in Zig
+  and C++). 0.3 is a knock, 1 a blast. From the engine's own code: `shaking.add(strength, metresOff, reach)` (`src/camera/shake.ts`).
+- **The gamepad shakes with it**, where the browser can (Chrome and Edge with most gamepads; Safari and Firefox often cannot, and nothing happens).
+- **The player's two switches**: Settings, "Camera shake" and "Gamepad shakes". Somebody whose computer asks for less motion starts with the
+  first one off.
+- **An area can set the camera**: draw a trigger area, and in Properties turn on **Sets the camera**. Sees wider or closer, shakes all the while,
+  farther back, higher, tipped, or **Stand where I look from now**: it stays there and turns after the player, as a fixed camera in a room. How
+  long it takes to get there and back is set there too. Of two areas at once, the one come into last has it.
+- **Where whoever plays is the camera itself** (a game made from an empty project, and its exports), an area can make it see wider and shake it. The
+  rest needs somebody to follow.
+- `Quality.cameraShake` is how strong it is, 1 on every preset; 0 and none of it is fetched.
+
 ## What it costs
 
 Nothing in the frame for any piece that is not in use. Areas: a look ten times a second, none with no areas. Shapes and watching: only while
-switched on. Panels: texts looked at ten times a second while one shows. Numbers: [the worklog](../worklog/2026-12-27-engine-kit.md).
+switched on. Camera: 27 KB fetched once; under 0.01 ms a frame while it shakes, nothing while it does not. Panels: texts looked at ten times a second while one shows. Numbers: [the worklog](../worklog/2026-12-27-engine-kit.md).
 
 ## Checks
 
 `node tools/kitcheck.mjs` (the kit in a playground), `node tools/playcheck.mjs` (playing from the editor in the city),
-`node tools/editor/enginecheck.mjs` (the windows). Each about a minute or less, against the dev server.
+`node tools/editor/enginecheck.mjs` (the windows), `node tools/game/cameracheck.mjs` (the camera). Each about a minute or less, against the dev server.

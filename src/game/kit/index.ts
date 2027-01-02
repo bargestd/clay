@@ -4,10 +4,12 @@
 // windows, and these methods (docs/game/kit.md says how to wire each in).
 //
 // Cost: nothing a frame. While a panel shows, its changing texts are looked at ten times a second (src/ui/screens.ts).
-import type { Scene } from 'three';
+import type { Scene, Vector3 } from 'three';
+import { shaking } from '../../camera/shake';
 import { did } from '../../core/faults';
 import type { Animals } from '../../animals/animals';
 import { packAreas, type TriggerRec } from './areas';
+import { packCameras } from './cameras';
 import type { KitRequest, KitResponse, Place, WatchWord } from './protocol';
 import { AUTO, dropSave, pageState, putPage, readSave, SAVE_V, saves, slotName, writeSave } from './saves';
 import { onSetting } from './settings';
@@ -35,6 +37,8 @@ export interface KitHost {
   /** where panels are drawn: the view */
   over: HTMLElement;
   scene: Scene;
+  /** where the picture is seen from */
+  eye(): Vector3;
   /** the engine's own values for the panels (screens.ts LIVE) */
   live(name: string): string | number | undefined;
   /** what the player presses now on a gamepad: up, down, yes, back */
@@ -62,6 +66,7 @@ export class GameKit {
   private readonly asks = new Map<number, (m: Answer) => void>();
   /** what the worker is told when it is made, and asked once it is */
   private areas: { names: string[]; data: Float64Array } | null = null;
+  private cameras: ReturnType<typeof packCameras> | null = null;
   private rays = 0;
   private once: KitRequest[] = [];
   /** the place's name on the map, for a save's row */
@@ -73,6 +78,7 @@ export class GameKit {
   joined(): void {
     if (this.rays) this.h.send({ type: 'kit', op: 'hear', rays: this.rays });
     if (this.areas) this.h.send({ type: 'kit', op: 'areas', ...this.areas });
+    if (this.cameras?.views.length) this.h.send({ type: 'kit', op: 'cameras', ...this.cameras });
     if (this.edited) this.h.send({ type: 'kit', op: 'tables', tables: [...tables()] });
     if (this.lines) this.tellShapes();
     if (this.watching) this.h.send(this.watching);
@@ -170,9 +176,14 @@ export class GameKit {
   setAreas(list: readonly TriggerRec[], ground: (x: number, y: number) => number): void {
     this.areas = packAreas(list, ground);
     this.tell({ type: 'kit', op: 'areas', ...this.areas });
+    const had = !!this.cameras?.views.length;
+    this.cameras = packCameras(list, ground);
+    if (had || this.cameras.views.length) this.tell({ type: 'kit', op: 'cameras', ...this.cameras });
     this.herd = packAreas(list.filter((a) => a.who.animals), ground);
     this.toAnimals();
   }
+  /** the picture and the gamepad shaken (0 .. 1), from code; `at` (three.js axes): a blow from there, a quarter of it `reach` metres off (src/camera/shake.ts) */
+  shake(strength: number, at?: { x: number; y: number; z: number }, reach = 15): void { if (at) shaking.add(strength, Math.max(0.01, this.h.eye().distanceTo(at as Vector3)), reach); else shaking.kick(strength); }
   /** the animals (src/animals/animals.ts), where there are any: they are moved in a worker of their own, which looks who of them is in an area
    *  that notices animals. With no such area it looks at nothing */
   private herd: ReturnType<typeof packAreas> | null = null;

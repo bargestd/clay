@@ -49,6 +49,7 @@ struct Block { double x = 0, y = 0, side = 0; };
 
 namespace raw {
 #define CLAY_ASK(name) extern "C" __attribute__((import_module("clay"), import_name(#name)))
+CLAY_ASK(clay_shake) void clay_shake(double strength);
 CLAY_ASK(clay_say) void clay_say(const char* t, std::size_t n, double seconds);
 CLAY_ASK(clay_log) void clay_log(const char* t, std::size_t n, std::uint32_t line);
 CLAY_ASK(clay_fail) void clay_fail(const char* t, std::size_t n, std::uint32_t line);
@@ -112,6 +113,8 @@ public:
     /** whoever plays: where they look from */
     Place player() const { const auto n = now(); return {n[2], n[3], n[4]}; }
     /** a line on the screen */
+    /// the picture shakes, and the gamepad with it: 0.3 is a knock, 1 a blast
+    void shake(double strength = 0.6) const { raw::clay_shake(strength); }
     void say(std::string_view t, double seconds = 3) const { raw::clay_say(t.data(), t.size(), seconds); }
     /** to every script that hears `event`, with a number */
     void send(std::string_view event, double data = 0) const { raw::clay_send(event.data(), event.size(), data); }

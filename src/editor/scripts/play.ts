@@ -1,6 +1,7 @@
 // Play in a project of one's own: its scripts run where the editor stands (src/script/run.ts), and what they do is drawn by the game's
 // own code (src/render/placedAssets.ts, src/render/lights). And the scripts themselves as the editor has them: which there are, what is
 // written and not saved, what went wrong. Nothing here costs anything while nothing plays.
+import { cameraPlaces } from '../../camera/places';
 import { create } from 'zustand';
 import { useEditor } from '@sculptor/state/store';
 import { fault } from '../../core/faults';
@@ -167,7 +168,9 @@ export async function play(): Promise<void> {
   run = new Watched(on);
   let due = 0;
   const now = run, again = (): void => { clearTimeout(due); due = window.setTimeout(() => void now.sync().then(count), 80); };
-  off = [listen(), onFrame((dt) => now.frame(dt)), useEditor.subscribe((s, was) => { if (s.entities !== was.entities) again(); }), () => clearTimeout(due), () => on.end()];
+  // (with nobody in the game it is the view that plays: what the areas set of it, and what shakes it)
+  const seen = G ? null : cameraPlaces(H.camera, areas(), (x, y) => H.terrain.heightAt(x, y), H.q.cameraShake);
+  off = [listen(), () => seen?.end(), onFrame((dt) => { now.frame(dt); seen?.frame(dt); }), useEditor.subscribe((s, was) => { if (s.entities !== was.entities) again(); }), () => clearTimeout(due), () => on.end()];
   await now.sync();
   count();
 }

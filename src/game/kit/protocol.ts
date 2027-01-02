@@ -38,6 +38,8 @@ export type KitRequest = { type: 'kit' } & (
   | { op: 'trip'; at: { x: number; z: number; heading: number }; named: boolean; id: number }
   | { op: 'shapes'; on: boolean; reach: number; kinds: number; cap: number }
   | { op: 'areas'; names: string[]; data: Float64Array }
+  /** the areas that set the player's camera, and what each sets (./cameras.ts) */
+  | { op: 'cameras'; areas: Float64Array; views: Float64Array }
   | { op: 'tables'; tables: TableFile[] }
   | { op: 'button'; screen: string; button: string }
   /** every graph's variables */

@@ -3,6 +3,7 @@
 // drawn with and the project's files (wasm/clay-host/src/export.rs), on any web server and in any folder of it.
 import * as THREE from 'three';
 import { FreeCamera } from '../camera/freecam';
+import { cameraPlaces } from '../camera/places';
 import { MouseNav } from '../camera/mouseNav';
 import { getQuality } from '../core/quality';
 import { openShipped, project, type ProjectFile } from '../data/project';
@@ -86,12 +87,15 @@ async function start(): Promise<void> {
   }
   step();
 
+  // (what its areas set of the camera, and what shakes it)
+  const seen = cameraPlaces(camera, (world.triggers ?? []).filter((a) => !a.hidden), (x, y) => terrain.heightAt(x, y), q.cameraShake);
   let last = performance.now(), tick = 0, shown = 0;
   renderer.setAnimationLoop(() => {
     const now = performance.now(), dt = Math.min((now - last) / 1000, 0.1);
     last = now;
     cam.update(dt);
     run?.frame(dt);
+    seen.frame(dt);
     if (placed && (tick++ & 7) === 0) placed.update(camera.position);
     w.frame(dt);
     renderer.clear();

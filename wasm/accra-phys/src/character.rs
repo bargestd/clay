@@ -1206,6 +1206,9 @@ impl Character {
     }
 
     /// knocked over: the ragdoll, from the pose it had and the way it was going, with `impulse` at its chest
+    /// how fast they have fallen since they left the ground (m/s; 0 on it)
+    pub fn fall_speed(&self) -> f32 { self.fall_v }
+
     pub fn knock(&mut self, ph: &mut Phys, anim: &Anim, impulse: Vector, extra_vel: Vector) {
         self.gesture = None;
         self.queued = None;

@@ -75,6 +75,7 @@ export class Kit {
       }
       case 'shapes': this.shapes = m.on ? { reach: m.reach, kinds: m.kinds, cap: m.cap } : null; this.shapeT = 1; break;
       case 'areas': this.areaNames = m.names; this.areas.set(m.data); break;
+      case 'cameras': g.camera_areas(m.areas, m.views); break;
       case 'tables': setTables(m.tables); break;
       case 'animal': this.graphs.fire(m.inside ? 'areaEntered' : 'areaLeft', m.name, -1, -1, 0, m.animal); if (__EDITOR__ || this.scripts?.areas) this.post({ type: 'kit', op: 'area', name: m.name, inside: m.inside, player: false, person: -1, vehicle: -1, animal: m.animal, kind: m.kind }); break;
       case 'listen': this.scripts = m.events.length || m.areas ? { events: new Set(m.events), areas: m.areas } : null; break;

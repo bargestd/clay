@@ -126,10 +126,15 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   guard: ['wasm/clay-guard', 'src/wasm/guard', 'clay_guard'],
   // what the code box does to the text that is picked: case, escapes, sums, sorting, columns (the editor: src/editor/code/words.ts)
   words: ['wasm/clay-text', 'src/wasm/words', 'clay_text'],
+  // what is done to any camera: the shake, and what the area it is in sets (the page: src/camera/shake.ts; accra-phys holds the same crate)
+  camera: ['wasm/clay-camera', 'src/wasm/camera', 'clay_camera'],
   // the model editor's files (src/editor/model/glb.ts): a model's objects read, the edited ones written as a GLB
   model: ['wasm/accra-model', 'src/wasm/model', 'accra_model'] };
 const run = (cmd, opts = {}) => execSync(cmd, { stdio: 'inherit', ...opts });
 const want = process.argv.slice(2).filter((a) => a in CRATES);
+// (a name that is none of them built all of them, over what other sessions had there: 2 Jan 2027)
+const none = process.argv.slice(2).filter((a) => !(a in CRATES));
+if (none.length) { console.error(`no such crate: ${none.join(', ')} (${Object.keys(CRATES).join(' ')})`); process.exit(1); }
 /** built a second time without simd128, beside the SIMD build (`<out>-scalar`), for a browser whose wasm has no SIMD
  *  (src/human/simdPick.ts picks at load; Adam at scale, plan item 4, 14 Dec 2026) */
 const SCALAR = new Set(['human']);

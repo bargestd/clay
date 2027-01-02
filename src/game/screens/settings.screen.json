@@ -21,6 +21,8 @@
       { "kind": "text", "text": "Controls", "size": "small", "quiet": true },
       { "kind": "slider", "bind": "set:look.speed" },
       { "kind": "switch", "bind": "set:look.flip" },
+      { "kind": "switch", "bind": "set:camera.shake" },
+      { "kind": "switch", "bind": "set:pad.shake" },
       { "kind": "line" },
       { "kind": "text", "text": "Picture and saving", "size": "small", "quiet": true },
       { "kind": "choice", "bind": "set:picture.quality", "text": "Quality (loads the game again)" },
