@@ -24,7 +24,7 @@
 .pj-m > small { flex: none; font-size: 11px; color: var(--fr-t3); }
 .pj-m > small.bad { color: #f0914a; }
 .clay .pj-r:not(.off):hover { background: var(--fr-f); }
-.clay .pj-m.on { background: color-mix(in srgb, var(--accent) 15%, var(--bg)); color: var(--text-strong); }
+.clay .pj-m.on { background: var(--ui-seg); color: var(--text-strong); }
 .clay .pj-m:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .pj-m.off { opacity: .45; }
 .pj-p { flex: none; width: 28px; height: 21px; display: grid; place-items: center; }

@@ -10,21 +10,24 @@ import solarized from './schemes/solarized-light.json';
 import { fromIcls, wrongWith, type Scheme } from './scheme';
 
 export const PRESETS = [cobalt, clay, dracula, onedark, github, solarized] as Scheme[];
-interface CodeSet { scheme: string; size: number; joined: boolean; mine: Scheme[]; /** the files' icons: in their own colours, or in the text's */ icons: 'colour' | 'plain' }
-export const CODE_DEFAULTS: CodeSet = { scheme: 'Cobalt', size: 13, joined: true, mine: [], icons: 'colour' };
+/** how the editor's tabs behave: where a new one opens, how many a group holds (0: any), which comes forward as one is closed, which way a split goes */
+export interface TabSet { opens: 'beside' | 'end'; most: number; then: 'right' | 'left'; split: 'right' | 'down' }
+interface CodeSet { scheme: string; size: number; joined: boolean; mine: Scheme[]; /** the files' icons: in their own colours, or in the text's */ icons: 'colour' | 'plain'; tabs: TabSet; /** how what changed is shown */ diff: 'split' | 'unified'; /** a commit's files one under another, in place of one at a time */ allFiles: boolean }
+export const CODE_DEFAULTS: CodeSet = { scheme: 'Cobalt', size: 13, joined: true, mine: [], icons: 'colour', tabs: { opens: 'beside', most: 0, then: 'right', split: 'right' }, diff: 'split', allFiles: false };
 const KEY = 'clay.code';
 function kept(): CodeSet {
   try {
     const j = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<CodeSet>;
-    return { scheme: typeof j.scheme === 'string' ? j.scheme : CODE_DEFAULTS.scheme, size: Math.min(28, Math.max(9, Number(j.size) || CODE_DEFAULTS.size)), joined: j.joined !== false, icons: j.icons === 'plain' ? 'plain' : 'colour', mine: Array.isArray(j.mine) ? j.mine.filter((s) => !wrongWith(s)) : [] };
+    return { scheme: typeof j.scheme === 'string' ? j.scheme : CODE_DEFAULTS.scheme, size: Math.min(28, Math.max(9, Number(j.size) || CODE_DEFAULTS.size)), joined: j.joined !== false, icons: j.icons === 'plain' ? 'plain' : 'colour', tabs: { ...CODE_DEFAULTS.tabs, ...j.tabs }, diff: j.diff === 'unified' ? 'unified' : 'split', allFiles: j.allFiles === true, mine: Array.isArray(j.mine) ? j.mine.filter((s) => !wrongWith(s)) : [] };
   } catch { return { ...CODE_DEFAULTS }; }
 }
 export const useCodeSet = create<CodeSet>(kept);
 export function setCode(p: Partial<CodeSet>): void {
   useCodeSet.setState(p);
-  const { scheme, size, joined, mine, icons } = useCodeSet.getState();
-  try { localStorage.setItem(KEY, JSON.stringify({ scheme, size, joined, mine, icons })); } catch { /* private mode */ }
+  const { scheme, size, joined, mine, icons, tabs, diff, allFiles } = useCodeSet.getState();
+  try { localStorage.setItem(KEY, JSON.stringify({ scheme, size, joined, mine, icons, tabs, diff, allFiles })); } catch { /* private mode */ }
 }
+export const setTabs = (p: Partial<TabSet>): void => setCode({ tabs: { ...useCodeSet.getState().tabs, ...p } });
 export const schemes = (s: CodeSet): Scheme[] => [...PRESETS, ...s.mine];
 export const schemeNow = (s: CodeSet): Scheme => schemes(s).find((x) => x.name === s.scheme) ?? PRESETS[0];
 

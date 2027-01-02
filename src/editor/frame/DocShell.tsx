@@ -11,6 +11,7 @@ import { Icon } from '@sculptor/ui/icons';
 import { FloatingDockWindows, KitCtx, KitPortals, useBarOn, type DockKit } from '../ui/dockFloat';
 import ToolTips, { tipAttrs } from '../ui/ToolTip';
 import { DockPanels, DockRail, ListPane, dockVars } from './DockSide';
+import { KitLow } from './LowPane';
 import { useDocs } from './docs';
 import { keyHere } from './docKeys';
 import { registerFrameIcons } from './icons';
@@ -18,6 +19,7 @@ import { startMotion } from './motion';
 import { counted, setFind, useFind } from './listFind';
 import { useFrame } from './prefs';
 import type { PTool } from './Toolbox';
+import { ViewBar } from './ViewBar';
 import './font.css';
 import './frame.css';
 import './props.css';
@@ -59,7 +61,7 @@ export interface ShellProps {
   tabs: Record<string, ShellTab>;
   /** the view: a `main.viewport-host` with what is over it */
   view: ReactNode;
-  /** under the view, between the list and the dock */
+  /** always under the view, over any tab put there */
   under?: ReactNode;
   status?: ReactNode;
   /** its questions and its help, over everything of its own */
@@ -103,7 +105,8 @@ export function DocShell(p: ShellProps) {
           {both && <DockPanels side="left" />}
           {p.view}
           {p.chips && <div className="fr-chips">{p.chips}</div>}
-          {p.under && <div className="fr-under">{p.under}</div>}
+          <div className="fr-under">{p.under}<KitLow where="under" /></div>
+          <KitLow where="bottom" />
           <DockPanels />
           {ids && <DockRail />}
         </div>
@@ -138,12 +141,12 @@ export const toolOf = (x: { id: string; icon?: string; label: string; hint?: str
 /** the camera's tools at the view's top right, and what else frames the view */
 export function DocCamera({ tools, children }: { tools: PTool[]; children?: ReactNode }) {
   return (
-    <div className="fr-bar h fr-cam" role="toolbar" aria-label="Camera" onPointerDown={(e) => e.stopPropagation()}>
+    <ViewBar label="Camera">
       {tools.map((t) => (
         <button key={t.id} type="button" className={`fr-tl ${t.on ? 'on' : ''}`} aria-pressed={t.on} onClick={() => t.run()} {...tipAttrs({ name: t.name, key: keyHere(t.key), hint: t.hint })}><Icon name={t.icon} /></button>
       ))}
       {children}
-    </div>
+    </ViewBar>
   );
 }
 

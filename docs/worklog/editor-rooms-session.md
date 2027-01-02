@@ -25,6 +25,27 @@ graphs to scripts and vice versa? then let's do it"; git. And, for plugins, the 
 - **A graph of the game's as a script** (`graph/fromGame.ts`; "Make a script of it" in Graphs). What a script cannot do yet (gestures, spawning,
   keys, the physics' values) is a comment with its name, and nothing that turns on it is run. The graph still runs: one of the two is to be kept.
 
+## The same day, his seven points
+
+- **Names for every region**, and how a window turns each on: `docs/editor/11-regions.md`. New ones a window can have: an **under pane** and a **bottom
+  pane** (`frame/lows.ts`, `LowPane.tsx`; the console stands in either, in the dock or in a window) and a **view bar** (`frame/ViewBar.tsx`).
+- **One window** for Settings, Assets, Sounds, names asked for, New script and Copyright (`frame/Modal.tsx`): carried by its head. "Are you sure" is `askSure`; no
+  menu has a list of one line for it any more.
+- **Code, Graph, Both** in the view bar; split only when asked. The tabs' ⋮: split, unsplit, orientation, sync scroll, close all, settings (`acts.ts`, `views.ts`).
+- **Commit tab** as his WebStorm's: toolbar, tree (by directory, by repository, ignored files), ticks, amend, shelf, commit and push. Ticked at first: what git
+  knows and new scripts; other new files are not, but for a first commit. Not there: its AI buttons.
+- **What changed** (`changes.ts`, `GitDiff.tsx`): the code's colours, unified or split with ribbons. How the two sides scroll and a ribbon's outline are his document
+  diff's own files (`src/vendor/document-diff`, byte-identical). The comparing is git's; only lines on the screen are drawn.
+
+## The accent kept rare, one file at a time
+
+- **Nothing that is only on or chosen is in the accent colour**: ticks, switches, sliders, segments, rows and cards in every window are white or a lighter grey
+  (`--ui-on`, `--ui-seg`, `--ui-ring`, `frame/frame.css`; the rule in `docs/editor/08-visual-style.md`). Left: the tool in hand, what is picked in the world, where a
+  thing will land, the line under an open tab, Adam's age line.
+- **A commit shows one file at a time** (`partsOf`): its files stand under it in History and in the header; the arrows go on into the next. Settings, Code, "All files in one
+  place" has them one under another.
+- Checks that build `dist-editor` (`--build`) must not run beside each other: two at once leave it half made, and backups and Google then fail for no reason of their own.
+
 ## Found on the way
 
 - Save pressed while a save was going did nothing. They are made one after another now, and what was put back as it was in between is saved too.

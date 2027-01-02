@@ -3,8 +3,8 @@
 .ppl-chips { display: flex; flex-wrap: wrap; gap: 5px; padding: 2px 0 4px; }
 .ppl-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 12px; line-height: 1.35;
   color: var(--text-strong); background: var(--sunken); border: 1px solid var(--border); cursor: pointer; white-space: nowrap; }
-.ppl-chip:hover { border-color: var(--accent); }
-.ppl-chip.on { border-color: var(--accent); background: var(--accent-tint-strong); box-shadow: 0 0 0 1px var(--accent) inset; }
+.ppl-chip:hover { border-color: var(--ui-ring); }
+.ppl-chip.on { border-color: var(--ui-ring); background: var(--ui-seg); box-shadow: 0 0 0 1px var(--ui-ring) inset; }
 .ppl-chip-tag { font-size: 10px; letter-spacing: .02em; color: var(--muted); }
 .ppl-card .face-card-wait { display: grid; place-items: center; aspect-ratio: 16 / 10; color: var(--muted); background: var(--sunken); }
 
@@ -15,16 +15,16 @@
 .hero-tile > button { flex: 1; min-width: 0; }
 .hero-tile.off > button { opacity: .55; border-style: dashed; }
 .hero-worn { position: absolute; top: 4px; left: 5px; display: flex; cursor: pointer; }
-.hero-worn input { margin: 0; width: 13px; height: 13px; accent-color: var(--accent); cursor: pointer; }
+.hero-worn input { margin: 0; width: 13px; height: 13px; accent-color: var(--ui-on); cursor: pointer; }
 .hero-wear button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 9px 4px 7px; border-radius: 10px;
   font: inherit; font-size: 11.5px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); cursor: pointer; }
-.hero-wear button:hover { border-color: var(--accent); color: var(--text-strong); }
-.hero-wear button.on { border-color: var(--accent); background: var(--accent-tint-strong); box-shadow: 0 0 0 1px var(--accent) inset; color: var(--text-strong); }
+.hero-wear button:hover { border-color: var(--ui-ring); color: var(--text-strong); }
+.hero-wear button.on { border-color: var(--ui-ring); background: var(--ui-seg); box-shadow: 0 0 0 1px var(--ui-ring) inset; color: var(--text-strong); }
 .hero-wear button .hero-dot { position: absolute; top: 6px; right: 6px; }
 .hero-shirt { display: flex; align-items: stretch; gap: 4px; padding: 0 0 8px; }
 .hero-shirt button { display: flex; align-items: center; justify-content: center; font: inherit; color: var(--text); background: var(--sunken);
   border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
-.hero-shirt button:hover { border-color: var(--accent); color: var(--text-strong); }
+.hero-shirt button:hover { border-color: var(--ui-ring); color: var(--text-strong); }
 .hero-step { flex: none; width: 30px; padding: 0; }
 .hero-shirt-name { flex: 1; min-width: 0; gap: 6px; padding: 6px 8px; font-size: 12.5px; }
 .hero-shirt-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-strong); }
@@ -43,7 +43,7 @@
 .rig-tree button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rig-tree button small { font-size: 11px; opacity: .65; font-variant-numeric: tabular-nums; }
 .rig-tree button:hover, .rig-tree button.over { background: var(--sunken); color: var(--text-strong); }
-.rig-tree button.on { border-color: var(--accent); background: var(--accent-tint-strong); color: var(--text-strong); }
+.rig-tree button.on { border-color: var(--ui-ring); background: var(--ui-seg); color: var(--text-strong); }
 .rig-scale { display: grid; grid-template-columns: 18px 1fr 1fr 1fr; gap: 3px 6px; align-items: center; padding: 2px 0 8px; font-size: 11px; color: var(--muted); }
 .rig-scale i { display: block; height: 9px; border-radius: 3px; }
 .rig-scale-none { background: #666b78; grid-column: 1; }
@@ -56,7 +56,7 @@
 .pose-row { display: flex; align-items: stretch; gap: 3px; }
 .pose-row button, .pose-add button { display: inline-flex; align-items: center; justify-content: center; font: inherit; font-size: 12.5px; color: var(--text); background: var(--sunken);
   border: 1px solid var(--border); border-radius: 7px; cursor: pointer; }
-.pose-row button:hover, .pose-add button:hover:not(:disabled) { border-color: var(--accent); color: var(--text-strong); }
+.pose-row button:hover, .pose-add button:hover:not(:disabled) { border-color: var(--ui-ring); color: var(--text-strong); }
 .pose-name { flex: 1; min-width: 0; gap: 6px; justify-content: flex-start !important; padding: 5px 8px; }
 .pose-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pose-act { flex: none; width: 28px; padding: 0; }
@@ -71,7 +71,7 @@
 .ppl-frame { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-strong); white-space: nowrap; min-width: 46px; }
 .hero-options label { font-size: 12px; white-space: nowrap; }
 .rig-range { display: grid; grid-template-columns: 62px 1fr 52px; align-items: center; gap: 8px; padding: 3px 0; font-size: 12.5px; color: var(--text); }
-.rig-range input { width: 100%; accent-color: var(--accent); }
+.rig-range input { width: 100%; accent-color: var(--ui-on); }
 .rig-range span { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-strong); }
 /* (a narrow window: the four modes and the keep bar wrap within the room between the panels instead of sliding under
    the list; the mode's options take a row of their own over the tools, the display switches beside the tools) */

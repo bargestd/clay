@@ -20,6 +20,9 @@ export const ARR: Record<ArrKey, Arr> = {
 };
 export const setArr = (k: ArrKey, p: Partial<Arr>): void => { const a = useFrame.getState().arr; setFrame({ arr: { ...a, [k]: { ...a[k], ...p } } }); };
 
+/** where a window over the page was put (px), and its size */
+export interface ModalAt { size?: { w: number; h: number }; at?: { x: number; y: number } }
+
 export interface FrameSet {
   /** the entities list: a pane of its own on the left, or a tab in the dock */
   list: 'left' | 'dock';
@@ -30,10 +33,8 @@ export interface FrameSet {
   graphs: GraphView;
   /** the bottom pane's height (px) */
   lowH: number;
-  /** the Assets and Sounds window's size, or its own (px) */
-  wide: { w: number; h: number } | null;
-  /** how far that window was carried from the middle */
-  wideAt: { x: number; y: number } | null;
+  /** the windows over the page, by name: the size each was given and how far it was carried from the middle (./Modal.tsx) */
+  modals: Record<string, ModalAt>;
   /** its category list's and preview's widths, in the window and along the bottom (px) */
   cats: number; info: number; lowCats: number; lowInfo: number;
   /** how each lists what it has, in the window and along the bottom (`low…`) */
@@ -62,7 +63,7 @@ export interface FrameSet {
   last: Record<string, string>;
 }
 export const FRAME_DEFAULTS: FrameSet = {
-  list: 'left', listOpen: true, assets: 'window', sound: 'window', graphs: 'dock', lowH: 300, wide: null, cats: 176, info: 268, lowCats: 168, lowInfo: 236, arr: {}, found: [], stars: [], recent: [], size: 30, tips: 'on', next: true, openOnPick: true, calm: false, pal: null, last: {}, accent: '', bars: {}, wideAt: null,
+  list: 'left', listOpen: true, assets: 'window', sound: 'window', graphs: 'dock', lowH: 300, cats: 176, info: 268, lowCats: 168, lowInfo: 236, arr: {}, found: [], stars: [], recent: [], size: 30, tips: 'on', next: true, openOnPick: true, calm: false, pal: null, last: {}, accent: '', bars: {}, modals: {},
 };
 
 const KEY = 'accra.frame.v1';

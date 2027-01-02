@@ -3,6 +3,7 @@
 // sounds are credited in the game itself, its pause menu's Credits panel (src/game/screens/credits.screen.json).
 import { useEffect } from 'react';
 import { Icon } from '@sculptor/ui/icons';
+import { Modal } from '../frame/Modal';
 import { useTools } from '../tools';
 import { useHoldGame } from '../hold';
 import built from '../../credits/engine.json';
@@ -36,7 +37,7 @@ export function CreditsModal() {
   }, [open]);
   if (!open) return null;
   return (
-    <div className="fr-veil clay" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
+    <Modal close={close}>
       <div className="fr-mod fr-credits" role="dialog" aria-modal="true" aria-label="Copyright">
         <header>
           <h2>Copyright</h2>
@@ -44,6 +45,6 @@ export function CreditsModal() {
         </header>
         <Credits />
       </div>
-    </div>
+    </Modal>
   );
 }

@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { Icon } from '@sculptor/ui/icons';
+import { Modal } from './Modal';
 import './frame.css';
 
 export interface NameAsk {
@@ -28,8 +29,7 @@ export interface NameAsk {
 export function NameBox({ title, does = 'Create', start = '', meant = '', example, note, tidy = (v) => v, issue, end, make, close, children }: NameAsk & { close(): void; children?(v: string): ReactNode }) {
   const [v, setV] = useState(start), id = v.trim() || meant, bad = id ? issue?.(id) ?? '' : '', same = !!start && id === start;
   return createPortal(
-    <div className="fr-veil clay" onPointerDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) close(); }} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
-      onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }}>
+    <Modal close={close}>
       <form className="fr-mod fr-ask" role="dialog" aria-modal="true" aria-label={title} onSubmit={(e) => { e.preventDefault(); if (!id || bad) return; close(); if (!same) make(id); }}>
         <header><h2>{title}</h2><button type="button" className="fr-ib" title="Close (Esc)" aria-label="Close" onClick={close}><Icon name="x" /></button></header>
         <label className={`fr-askin ${bad ? 'bad' : ''}`}><input autoFocus value={v} placeholder={meant || example} aria-label="Its name" aria-invalid={!!bad} spellCheck={false} autoComplete="off"
@@ -38,12 +38,27 @@ export function NameBox({ title, does = 'Create', start = '', meant = '', exampl
         {children?.(id)}
         <footer><button type="button" className="fr-bt" onClick={close}>Cancel</button><button type="submit" className="fr-go" disabled={!id || !!bad}>{does}</button></footer>
       </form>
-    </div>, document.body);
+    </Modal>, document.body);
+}
+/** are you sure: what goes, and what cannot be undone (Kobina, 2 Jan 2027, on a Delete whose list held one line: "why does Delete have a sub menu for
+ *  only 1 child?"). Any more answers than yes and no are `also` */
+export interface SureAsk { title: string; note?: string; does: string; run(): void; also?: { does: string; run(): void } }
+function SureBox({ title, note, does, run, also, close }: SureAsk & { close(): void }) {
+  return createPortal(
+    <Modal close={close}>
+      <form className="fr-mod fr-ask" role="alertdialog" aria-modal="true" aria-label={title} onSubmit={(e) => { e.preventDefault(); close(); run(); }}>
+        <header><h2>{title}</h2><button type="button" className="fr-ib" title="Close (Esc)" aria-label="Close" onClick={close}><Icon name="x" /></button></header>
+        {note && <p>{note}</p>}
+        <footer><button type="button" className="fr-bt" onClick={close}>Cancel</button>{also && <button type="button" className="fr-bt" onClick={() => { close(); also.run(); }}>{also.does}</button>}<button type="submit" className="fr-go" autoFocus>{does}</button></footer>
+      </form>
+    </Modal>, document.body);
 }
 let root: ReturnType<typeof createRoot> | null = null;
 /** asked from anywhere; nothing is drawn while nothing is asked */
-export function askName(a: NameAsk): void {
+function ask(box: (close: () => void) => ReactNode): void {
   root ??= createRoot(document.createElement('div'));
   const by = document.activeElement, close = (): void => { root!.render(null); if (by instanceof HTMLElement && by.isConnected) by.focus(); };
-  root.render(<NameBox key={Math.random()} does="Rename" {...a} close={close} />);
+  root.render(box(close));
 }
+export const askName = (a: NameAsk): void => ask((close) => <NameBox key={Math.random()} does="Rename" {...a} close={close} />);
+export const askSure = (a: SureAsk): void => ask((close) => <SureBox key={Math.random()} {...a} close={close} />);

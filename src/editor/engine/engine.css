@@ -6,7 +6,7 @@
 .clay .en-btn.danger:hover { color: #ff8d8d; }
 .clay .en-btn:focus-visible { outline: 1px solid var(--accent); }
 .en-bad { display: inline-block; width: 6px; height: 6px; margin-left: 7px; border-radius: 50%; background: #ff6b6b; vertical-align: middle; }
-.en-check { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
+.en-check { accent-color: var(--ui-on); width: 15px; height: 15px; margin: 0; }
 .fr-docw.en-doc .viewport-host.en-view { background: #111; }
 .en-empty { max-width: 340px; margin: auto; position: absolute; inset: 0; height: fit-content; text-align: center; color: var(--fr-t3); line-height: 1.5; pointer-events: none; }
 .en-doc .statusbar .bad, .en-modal .bad { color: #ff8d8d; }
@@ -55,7 +55,7 @@
 .en-screen .gs-root [data-part] { pointer-events: auto; cursor: default; }
 .en-mark { position: absolute; border: 2px solid var(--accent); border-radius: 4px; pointer-events: none; z-index: 50; }
 .en-stage.trying .en-screen { box-shadow: 0 0 0 2px var(--accent); }
-.clay .en-btn.on, .clay .en-btn.on:hover { background: color-mix(in srgb, var(--accent) 26%, var(--fr-f)); color: #fff; }
+.clay .en-btn.on, .clay .en-btn.on:hover { background: color-mix(in srgb, var(--ui-ring) 26%, var(--fr-f)); color: #fff; }
 .en-tree { max-height: 34vh; overflow: auto; overscroll-behavior: contain; margin: 0 0 6px; padding: 0 0 6px; border-bottom: 1px solid var(--fr-ln); scrollbar-width: thin; }
 .en-part.inner > :is(span, svg) { opacity: .72; }
 .en-has { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }

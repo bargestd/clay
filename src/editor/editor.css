@@ -111,7 +111,7 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
   display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 8px; text-align: left; cursor: grab;
   background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font: inherit; font-size: 11.5px;
 }
-.asset-card:hover:not(:disabled) { border-color: var(--accent); }
+.asset-card:hover:not(:disabled) { border-color: var(--ui-ring); }
 .asset-card.on { box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-tint-strong); }
 .asset-card:disabled { opacity: 0.45; cursor: default; }
 .asset-card svg { color: var(--accent-text); }
@@ -233,8 +233,8 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
   background: var(--raised); border: 1px solid var(--border); transition: background 0.12s, border-color 0.12s; }
 .switch-row .sw i { position: absolute; top: 1px; left: 1px; width: 12px; height: 12px; border-radius: 50%; background: var(--muted);
   transition: left 0.12s, background 0.12s; }
-.switch-row .sw.on { background: var(--accent); border-color: var(--accent); }
-.switch-row .sw.on i { left: 15px; background: var(--accent-on); }
+.switch-row .sw.on { background: var(--ui-on); border-color: transparent; }
+.switch-row .sw.on i { left: 15px; background: #1b1b1b; }
 .switch-row .sw.mixed i { left: 8px; background: var(--accent-text); }
 .switch-row .sw:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
 .toggle { user-select: none; }
@@ -340,8 +340,8 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
 .face-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .face-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px 5px; min-width: 0;
   background: var(--sunken); border: 1px solid var(--border); border-radius: 8px; color: var(--text); cursor: pointer; font: inherit; }
-.face-card:hover { border-color: var(--accent); }
-.face-card.on { border-color: var(--accent); background: var(--accent-tint-strong); box-shadow: 0 0 0 1px var(--accent) inset; }
+.face-card:hover { border-color: var(--ui-ring); }
+.face-card.on { border-color: var(--ui-ring); background: var(--ui-seg); box-shadow: 0 0 0 1px var(--ui-ring) inset; }
 .face-card img, .face-card-wait { width: 100%; aspect-ratio: 1; border-radius: 6px; display: block; object-fit: cover;
   background: radial-gradient(circle at 50% 40%, #2a3038, #15181d); }
 .face-card-name { font-size: 11px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
@@ -351,22 +351,22 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
   gap: 14px; padding: 14px 70px 18px 18px; box-sizing: border-box; }
 .fmod-title { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; padding-top: 4px; min-width: 0; }
 .fmod-title h2 { margin: 0; display: inline-flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; color: var(--text-strong); }
-.fmod-title h2 svg { color: var(--accent); }
+.fmod-title h2 svg { color: var(--text-strong, #f2f2f0); }
 .fmod-name { font-weight: 500; color: var(--muted); }
 .fmod-tabs { display: inline-flex; gap: 2px; padding: 3px; background: var(--panel); border: 1px solid var(--border); border-radius: 9px; align-self: flex-start; }
 .fmod-tabs button { font: inherit; font-size: 12px; padding: 4px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--text); cursor: pointer; }
-.fmod-tabs button:hover:not(:disabled) { background: var(--accent-tint-strong); }
-.fmod-tabs button.on { background: var(--accent); color: var(--accent-on); }
+.fmod-tabs button:hover:not(:disabled) { background: var(--ui-seg); }
+.fmod-tabs button.on { background: var(--ui-seg); color: #fff; }
 .fmod-tabs button:disabled { opacity: .4; cursor: default; }
 .people-head { margin: 4px 0 6px; font-size: 12px; font-weight: 600; color: var(--text-strong); }
 .pal-row { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 8px; }
 .pal-name { font-size: 12px; color: var(--muted); }
 .swatches { display: flex; flex-wrap: wrap; gap: 4px; }
 .swatch { position: relative; width: 20px; height: 20px; border-radius: 5px; border: 1px solid rgba(255, 255, 255, .18); cursor: pointer; box-sizing: border-box; }
-.swatch:hover { outline: 2px solid var(--accent); outline-offset: 1px; }
+.swatch:hover { outline: 2px solid var(--ui-ring); outline-offset: 1px; }
 .swatch input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
 .swatch-add { width: 20px; height: 20px; padding: 0; border-radius: 5px; border: 1px dashed var(--border); background: transparent; color: var(--muted); font: inherit; font-size: 13px; line-height: 1; cursor: pointer; }
-.swatch-add:hover { border-color: var(--accent); color: var(--accent); }
+.swatch-add:hover { border-color: var(--ui-ring); color: #fff; }
 .fmod-look input[type=color] { width: 26px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 5px; background: transparent; cursor: pointer; }
 .fmod-title p { margin: 0; font-size: 12px; color: var(--muted); }
 .fmod-x { position: fixed; }
@@ -383,14 +383,14 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
   gap: 12px; padding: 7px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-pop); cursor: default;
   max-width: calc(100% - 24px); box-sizing: border-box; }
 .fmod-look label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
-.fmod-look input[type=range] { width: 110px; accent-color: var(--accent); }
+.fmod-look input[type=range] { width: 110px; accent-color: var(--ui-on); }
 .fmod-look select { font: inherit; font-size: 12px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
 .fmod-look select:disabled { opacity: .45; }
-.fmod-look input[type=checkbox] { margin: 0; accent-color: var(--accent); cursor: pointer; }
+.fmod-look input[type=checkbox] { margin: 0; accent-color: var(--ui-on); cursor: pointer; }
 .fmod-tools { display: inline-flex; gap: 2px; padding: 2px; background: var(--sunken); border: 1px solid var(--border); border-radius: 7px; }
 .fmod-tools button { font: inherit; font-size: 12px; padding: 3px 9px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); cursor: pointer; }
 .fmod-tools button:hover { color: var(--text); }
-.fmod-tools button.on { background: var(--accent); color: var(--accent-on); }
+.fmod-tools button.on { background: var(--ui-seg); color: #fff; }
 .fmod-hint { font-size: 11px; color: var(--muted); opacity: .8; }
 @media (max-width: 900px) {
   .fmod { grid-template-columns: 1fr; grid-template-rows: auto 160px minmax(260px, 1fr) auto; padding: 12px 12px 12px 12px; overflow-y: auto; }
@@ -406,10 +406,10 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
    window's one main action. Clay's own .btn (styles.css) is the accent filled; a pane of twelve of them said nothing */
 .btn { background: var(--raised); color: var(--text-strong); border: 1px solid transparent; padding: 6px 9px; }
 .btn:hover:not(.btn-active) { background: color-mix(in srgb, var(--raised) 86%, #fff); }
-.btn-active { background: var(--accent-tint-strong); color: var(--accent-text); border-color: var(--accent-line); }
+.btn-active { background: var(--ui-seg); color: #fff; border-color: var(--ui-ring); }
 .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* (the library's kinds: the one picked, as a picked button) */
-.asset-cat-active { background: var(--accent-tint-strong); color: var(--accent-text); border-color: var(--accent-line); }
+.asset-cat-active { background: var(--ui-seg); color: #fff; border-color: var(--ui-ring); }
 /* the libraries' search box, and a text's words: as every field (they had the browser's own white) */
 .asset-search { box-sizing: border-box; background: var(--sunken); border: 1px solid var(--border); border-radius: 5px; padding: 6px 8px; font: inherit; font-size: 12px; color: var(--text); }
 .asset-search::placeholder { color: var(--muted); }

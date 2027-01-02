@@ -16,9 +16,9 @@ import { useRoom } from '../live/room';
 import { makeKit } from '../ui/dockFloat';
 import { tipAttrs } from '../ui/ToolTip';
 import { findApps } from './acts';
-import { ConsoleButton, ConsoleLow, ConsoleTab, useConsole } from './Console';
+import { ConsoleActs, ConsoleButton, ConsoleTab } from './Console';
 import { FilesActs, FilesTab, useFolds } from './Files';
-import { GitActs, GitShown, GitTab, useGitCount, useGitLook } from './Git';
+import { GitBranch, GitLog, GitShown, GitTab, useGitCount, useGitLook } from './Git';
 import { graphKeys } from './graph/Graph';
 import { useGit } from './history';
 import { add, dirtyScripts, goLine, openFile, play, readAll, refresh, saveAll, settle, stop, type, useScripts } from './play';
@@ -28,12 +28,14 @@ import { LiveFoot, Times, useLive, Values } from './values';
 import { Write } from './Write';
 import './scripts.css';
 
-registerIcon('sc.values', drawn(['M4 6.500h7M4 12h7M4 17.500h7', 'M15 6.500h5M15 12h5M15 17.500h3']));
+// (Kobina, 2 Jan 2027: a V in a ring, and lucide's book-search in our line)
+registerIcon('sc.values', drawn(['M12 3.500a8.500 8.500 0 1 0 0 17a8.500 8.500 0 0 0 0-17z', 'M8.700 8.700L12 15.700L15.300 8.700']));
+registerIcon('sc.ref', drawn(['M11 22H5.500a1 1 0 0 1 0-5H10', 'M21 22l-1.880-1.880', 'M3 19.500v-15A2.500 2.500 0 0 1 5.500 2H18a1 1 0 0 1 1 1v8', 'M17 15a3 3 0 1 0 0 6a3 3 0 0 0 0-6z']));
 registerIcon('sc.guide', drawn(['M12 7c-2-1.500-4.500-2-7.500-2v13c3 0 5.500.500 7.500 2c2-1.500 4.500-2 7.500-2V5c-3 0-5.500.500-7.500 2z', 'M12 7v13']));
 registerIcon('sc.clear', drawn(['M12 5a7 7 0 1 0 0 14a7 7 0 0 0 0-14z', 'M7.100 7.100l9.800 9.800']));
 registerIcon('sc.time', drawn(['M12 5.500a7.500 7.500 0 1 0 0 15a7.500 7.500 0 0 0 0-15z', 'M12 9v4l2.700 1.800M10 2.800h4M12 2.800v2.700']));
 // (no list of the frame's and no options bar: the files are a tab of its own, on the left with Git. Kobina, 2 Jan 2027)
-const kit = makeKit('scripts', layoutOf([[['files', 'git'], 'files', 'left'], [['guide', 'reference', 'console', 'values', 'times'], 'guide']]), { rails: 'both', bar: false, home: 'files' });
+const kit = makeKit('scripts', layoutOf([[['files', 'git'], 'files', 'left'], [['guide', 'reference', 'console', 'values', 'times', 'log'], 'guide']]), { rails: 'both', bar: false, home: 'files', lows: ['under', 'bottom'], low: { console: 'under' } });
 export const openScripts = (file?: string): void => { if (useScripts.getState().open) bringFront('scripts'); useScripts.setState({ open: true }); void refresh().then(readAll); if (file) void openFile(file); };
 const close = (): void => useScripts.setState({ open: false });
 export const useWrites = (): boolean => useRoom((s) => !s.on || ['admin', 'owner'].includes(s.people[s.me]?.role ?? ''));
@@ -90,7 +92,7 @@ export function useText(name: string): string {
 }
 
 function Doc({ front }: { front: boolean }) {
-  const s = useScripts(), t = s.texts[s.file], [naming, setNaming] = useState<string | null>(null), folds = useFolds(), changed = useGitCount(), shown = useGit((g) => !!g.shown), [bar, setBar] = useState<HTMLElement | null>(null), con = useConsole(), [line, setLine] = useState(0), writes = useWrites(), live = useLive(s.file), guide = useText('scripts.md'), ref = useText({ rs: 'clay.rs', zig: 'clay.zig', cpp: 'clay.hpp' }[endOf(s.file).slice(1)] ?? 'script.d.ts');
+  const s = useScripts(), t = s.texts[s.file], [naming, setNaming] = useState<string | null>(null), folds = useFolds(), changed = useGitCount(), shown = useGit((g) => !!g.shown), [bar, setBar] = useState<HTMLElement | null>(null), [line, setLine] = useState(0), writes = useWrites(), live = useLive(s.file), guide = useText('scripts.md'), ref = useText({ rs: 'clay.rs', zig: 'clay.zig', cpp: 'clay.hpp' }[endOf(s.file).slice(1)] ?? 'script.d.ts');
   useGitLook(front);
   const wrong = s.bad.filter((b) => b.file === s.file), dirty = dirtyScripts();
   const others = useMemo(() => Object.fromEntries(s.files.map((f) => [`scripts/${f}`, s.texts[f]?.text ?? ''])), [s.files, s.texts]);
@@ -109,7 +111,7 @@ function Doc({ front }: { front: boolean }) {
     <DocShell kit={kit} front={front} title="Scripts" icon="fr.code" label="Scripts" className="en-doc" close={close}
       bar={<><SaveButton dirty={dirty} busy={s.busy} onSave={() => void saveAll()} keys="⌘S" hint="Into the project. What plays now takes it at once" /><PlayScripts /></>}
       tool={{ icon: 'fr.code', name: s.file || 'Scripts' }} hint={writes ? 'Saved while it plays, a script goes on with what it held' : 'Admins and owners write scripts. You can put them on things'}
-      tabs={{ files: { title: 'Files', icon: 'sc.files', count: s.files.length, acts: <FilesActs writes={writes} folds={folds} make={setNaming} />, node: <FilesTab writes={writes} folds={folds} make={setNaming} /> }, git: { title: 'Git', icon: 'sc.git', count: changed || undefined, acts: <GitActs />, node: <GitTab /> }, ...(!con.low && { console: { title: 'Console', icon: 'fr.console', node: <ConsoleTab kit={kit} /> } }), values: { title: 'Values', icon: 'sc.values', node: <Values file={s.file} /> }, times: { title: 'Time', icon: 'sc.time', node: <Times /> }, guide: { title: 'Guide', icon: 'sc.guide', node: <Guide text={guide} /> }, reference: { title: 'Reference', icon: 'tables', node: <Reference text={ref} lang={isBuilt(s.file) ? endOf(s.file).slice(1) : 'ts'} line={line} /> } }}
+      tabs={{ files: { title: 'Files', icon: 'sc.files', count: s.files.length, acts: <FilesActs writes={writes} folds={folds} make={setNaming} />, node: <FilesTab writes={writes} folds={folds} make={setNaming} /> }, git: { title: 'Commit', icon: 'sc.git', count: changed || undefined, node: <GitTab /> }, log: { title: 'History', icon: 'gt.log', node: <GitLog /> }, console: { title: 'Console', icon: 'fr.console', acts: <ConsoleActs />, node: <ConsoleTab /> }, values: { title: 'Values', icon: 'sc.values', node: <Values file={s.file} /> }, times: { title: 'Time', icon: 'sc.time', node: <Times /> }, guide: { title: 'Guide', icon: 'sc.guide', node: <Guide text={guide} /> }, reference: { title: 'Reference', icon: 'sc.ref', node: <Reference text={ref} lang={isBuilt(s.file) ? endOf(s.file).slice(1) : 'ts'} line={line} /> } }}
       view={<main className="viewport-host en-view sc-view">
         {shown ? <GitShown /> : <Write writes={writes} empty={s.note || 'A script makes a thing or a block do something. Make one in Files, on the left; the guide is on the right.'}
           props={(f, on) => ({ text: s.texts[f].text, still: !writes, type: (x) => type(f, x), bad: s.bad.filter((b) => b.file === f), others, to: on ? s.to : null, go, write: (p, x) => type(p.slice(8), x), live: on ? live : null, bar: on ? bar : null, foot: <><LiveFoot file={f} /><SchemePick /></> })} />}
@@ -119,8 +121,7 @@ function Doc({ front }: { front: boolean }) {
           {s.note && <p className="bad">{s.note}</p>}
         </div>}
       </main>}
-      under={con.low && con.shown ? <ConsoleLow kit={kit} /> : undefined}
-      status={<><ConsoleButton kit={kit} />{s.playing && <span>{s.running} running</span>}<div className="sc-bar" ref={setBar} /></>} />
+      status={<><ConsoleButton kit={kit} /><GitBranch />{s.playing && <span>{s.running} running</span>}<div className="sc-bar" ref={setBar} /></>} />
     </>
   );
 }

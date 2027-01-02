@@ -20,7 +20,7 @@
 .chm-ab-btn:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 .chm-ab-play { width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 50%; background: var(--sunken); color: var(--text-strong); }
 .chm-ab-play[aria-pressed='true'] { color: var(--text-strong); }
-.chm-ab-play:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-tint-strong); }
+.chm-ab-play:hover:not(:disabled) { border-color: var(--ui-ring); background: var(--ui-seg); }
 .chm-ab-rate { min-width: 42px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 /* (the speed and its chevron side by side, the drop-up over them: Clay's .status-dropup, right-aligned to the chevron) */
 .chm-ab-speed { display: inline-flex; align-items: center; gap: 1px; }
@@ -61,7 +61,7 @@
   background: var(--sunken); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
 .chm-ab-clip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chm-ab-clip svg { flex: none; color: var(--muted); }
-.chm-ab-clip:hover:not(:disabled), .chm-ab-clip[aria-expanded='true'] { border-color: var(--accent); color: var(--text-strong); }
+.chm-ab-clip:hover:not(:disabled), .chm-ab-clip[aria-expanded='true'] { border-color: var(--ui-ring); color: var(--text-strong); }
 
 /* ---- the timeline row: the time at the playhead, the timeline over the zoom strip, the length */
 .chm-ab-line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 12px; }
@@ -108,13 +108,13 @@
 .chm-clipmenu-list button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chm-clipmenu-list button small { flex: none; font-size: 10.5px; color: var(--muted); }
 .chm-clipmenu-list button:hover, .chm-clipmenu-list button:focus-visible { background: var(--sunken); color: var(--text-strong); outline: none; }
-.chm-clipmenu-list button.on { border-color: var(--accent); background: var(--accent-tint-strong); color: var(--text-strong); }
+.chm-clipmenu-list button.on { border-color: var(--ui-ring); background: var(--ui-seg); color: var(--text-strong); }
 
 /* ---- the bones' tree (Clay's humansLibrary.css .rig-tree, with folds) */
 .chm-bones { display: flex; flex-direction: column; gap: 1px; padding: 2px 0 6px; }
 .chm-bone { display: flex; align-items: center; gap: 2px; min-width: 0; border: 1px solid transparent; border-radius: 7px; color: var(--text); }
 .chm-bone:hover, .chm-bone.over { background: var(--sunken); color: var(--text-strong); }
-.chm-bone.on { border-color: var(--accent); background: var(--accent-tint-strong); color: var(--text-strong); }
+.chm-bone.on { border-color: var(--ui-ring); background: var(--ui-seg); color: var(--text-strong); }
 .chm-bone-fold { flex: none; display: inline-grid; place-items: center; width: 16px; height: 22px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
 .chm-bone-fold:hover { color: var(--text-strong); }
 .chm-bone-pick { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 6px 3px 2px; border: 0; background: none; color: inherit; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
@@ -135,7 +135,7 @@
 .chm-starts { display: flex; align-items: center; gap: 6px; padding: 8px 10px 6px; }
 .chm-starts > span { margin-right: 2px; font-size: 11.5px; color: var(--muted); }
 .chm-starts button { flex: 1; height: 26px; padding: 0 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--sunken); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
-.chm-starts button:hover { border-color: var(--accent); color: var(--text-strong); }
+.chm-starts button:hover { border-color: var(--ui-ring); color: var(--text-strong); }
 
 /* ---- a narrow view: the clip's name in its menu cut short first, then the clip's numbers give way (the controls at
    the left, the menu and Show rig in the rest), and narrowest the menu and Show rig on a row of their own under the

@@ -9,4 +9,4 @@
 .sg-tools { position: absolute; left: 12px; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 9px; background: #242425; box-shadow: 0 4px 16px rgba(0, 0, 0, .35); }
 .clay .sg-tools .fr-bt { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; background: none; } .clay .sg-tools .fr-bt:hover { background: #333336; }
 .sg-no { position: absolute; left: 12px; bottom: 56px; z-index: 5; max-width: 60%; margin: 0; padding: 7px 12px; border-radius: 8px; background: #3b2422; color: #ffb4ad; font-size: 12px; }
-.clay .sc-split.on { color: var(--accent-text); }
+.clay .sc-split.on { color: #fff; }

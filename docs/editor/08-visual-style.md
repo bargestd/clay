@@ -15,7 +15,9 @@ The pictures stay on Kobina's Mac, out of git.
 1. **Three greys, one hairline, one accent.** Those are the only ingredients.
 2. **Space and tone tell parts apart**, never a box inside a box.
 3. **The city is the colourful thing.** The frame round it stays near-black and quiet.
-4. **Orange means "this one"**: the tool in hand, the thing picked, where a drop will land. Dock tabs and switches are not orange.
+4. **Orange is rare**: the tool in hand, what is picked in the world, where a drop will land, the keyboard's place. Nothing that is merely on or chosen is orange
+   (Kobina, 2 Jan 2027: "we rarely use it, for very important highlights; the UI is not loud"): switches, tick boxes, sliders, segments, tabs of a
+   dock, rows and cards chosen in a window are white or a lighter grey (`--ui-on`, `--ui-seg`, `--ui-ring` in `frame/frame.css`).
 5. **White is for doing.** Play and "Place" are the only solid white buttons.
 6. **Icons first, words on hover**, for tools, camera and dock tabs.
 7. **Extras wait for the pointer**: a row's grip, eye and lock, a closed folder's count, the toolbox's handle.
@@ -57,7 +59,7 @@ The pictures stay on Kobina's Mac, out of git.
 
 | Value | Where |
 |---|---|
-| `#f06808` (`--ac`) | The tool in hand, the line under an open panel tab, the ring round a picked asset or graph node, drop lines, a panel's edge while it is resized, a ticked box |
+| `#f06808` (`--ac`) | The tool in hand, the line under an open panel tab, the ring round a picked asset or graph node, drop lines, a panel's edge while it is resized |
 | `#f0680829` (`--tint`, 16%) | The ground of a picked row or tray item |
 | `#ff9a55` | Orange as an icon: the tool's icon in the options bar, a picked row's icon, the big icon in Properties, a filter that is on |
 | `#ffab70` | The letters that match in Fly to |
@@ -256,9 +258,9 @@ Top to bottom:
 | Main button | Light, dark words; one to a window |
 | Strip of choices | 5% white ground; the chosen part 14% white, white words. It slides from one to the next. New ones use `src/editor/frame/Strip.tsx` |
 | Switch | White when on |
-| Tick box | Orange when on |
+| Tick box | White when on, with a dark tick |
 | Picture tile | Icon or texture at 4 : 3, name under it; picked has a white ring and an orange icon |
-| Kind tile (bridges) | A line icon on `#29292b`, name under it, two or three to a row; the chosen one has an orange ring |
+| Kind tile (bridges) | A line icon on `#29292b`, name under it, two or three to a row; the chosen one has a white ring |
 | View buttons (Assets, Sounds) | Icons in a strip of choices, before Import |
 | Size slider (Assets, Sounds) | A 3 px line and an upright block, 6 × 14 with 2 px corners, `#d9d9db`, white under the pointer. Between a small and a large picture icon in the foot of Assets. Every slider in every editor is this one (`frame.css`) |
 | Where a dock tab will land | A straight orange line between two tabs, never bent round a corner |
@@ -298,7 +300,7 @@ white ring. In the results the matching letters are orange, and the row's button
 
 A picked asset has a 2 px orange ring. An asset's picture is the thing alone on `#29292b`, seen from its front left and a little above, all lit alike. The
 lines between the parts are orange only while under the pointer or pulled. Assets with no picture show a line icon on `#29292b`, never an emoji. Settings that
-move things show a small drawing of the screen, with the choice in orange.
+move things show a small drawing of the screen, with the choice in white.
 [The keymap](img/design-keymap.jpg) · [Assets along the bottom](img/design-assets-low.jpg) ·
 [Sounds along the bottom](img/design-sounds-low.jpg)
 

@@ -50,7 +50,7 @@
 /* (one row's three states, whatever the list) */
 .fr-docw .fr-list :is(.veh-card, .bm-row, .gx-graph, .mdl-obj) { transition: none; }
 .fr-docw .fr-list :is(.veh-card, .bm-row, .gx-graph, .mdl-obj):hover { background: var(--fr-f); }
-.fr-docw .fr-list :is(.veh-card, .gx-graph, .mdl-obj).on { background: color-mix(in srgb, var(--accent) 15%, var(--bg)); border-color: transparent; color: var(--text-strong); }
+.fr-docw .fr-list :is(.veh-card, .gx-graph, .mdl-obj).on { background: var(--ui-seg); border-color: transparent; color: var(--text-strong); }
 .fr-docw .fr-list :is(.veh-card.on .face-card-name, .gx-graph.on > span) { color: var(--text-strong); }
 .fr-docw .fr-list :is(.veh-card, .bm-row, .gx-graph):focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .fr-docw .veh-removed-row { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 2px 12px 2px 35px; border: 0; background: none; font-size: 12px; color: var(--fr-t2); }
@@ -69,7 +69,7 @@
 .fr-docw .mdl-objs { gap: 0; padding: 0 0 12px; }
 .fr-docw .mdl-obj { min-height: 28px; box-sizing: border-box; padding: 0 8px 0 12px; border: 0; border-radius: 0; color: var(--fr-t2); }
 .fr-docw .mdl-obj:is(.on, .active) .mdl-obj-name { color: var(--text-strong); }
-.fr-docw .mdl-obj.active:not(.on) { box-shadow: inset 2px 0 0 var(--accent); }
+.fr-docw .mdl-obj.active:not(.on) { box-shadow: inset 2px 0 0 var(--ui-ring); }
 .fr-docw .mdl-group .mdl-obj-name { font-weight: 500; color: var(--text-strong); }
 .fr-docw .mdl-obj-n { color: var(--fr-t3); }
 .fr-docw .mdl-objs-tools { top: 30px; padding: 0 10px 6px; gap: 2px; border: 0; background: var(--bg); box-shadow: none; }
@@ -90,7 +90,7 @@
 .clay.fr-docw .face-cards h4, .clay.fr-docw .people-head { margin: 10px 0 6px; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--fr-t2); }
 .fr-docw .fmod-cards .face-card { border: 0; padding: 3px; background: none; }
 .fr-docw .fmod-cards .face-card:hover > :is(img, .face-card-wait) { background: #2f2f2f; }
-.fr-docw .fmod-cards .face-card.on > :is(img, .face-card-wait) { box-shadow: 0 0 0 2px var(--accent); }
+.fr-docw .fmod-cards .face-card.on > :is(img, .face-card-wait) { box-shadow: 0 0 0 2px var(--ui-ring); }
 .fr-docw .fmod-cards .face-card.on .face-card-name { color: var(--text-strong); }
 
 /* the options bar, the chips and the status bar: one switch, one drop-down, one slider */
@@ -134,9 +134,9 @@
 .clay :is(.fr-props, .fr-docw) :is(.look-tile, .mdl-swatch) { border: 0; padding: 6px 3px; border-radius: 8px; color: var(--fr-t2); }
 .clay :is(.fr-props, .fr-docw) :is(.look-tile, .mdl-swatch):hover { background: var(--fr-f); }
 .clay :is(.fr-props, .fr-docw) :is(.look-tile, .mdl-swatch).on { background: none; color: var(--text-strong); }
-.clay :is(.fr-props, .fr-docw) :is(.look-tile, .mdl-swatch).on > :is(.look-ball, .mdl-chip, img, canvas):first-child { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+.clay :is(.fr-props, .fr-docw) :is(.look-tile, .mdl-swatch).on > :is(.look-ball, .mdl-chip, img, canvas):first-child { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ui-ring); }
 .fr-docw .veh-chip { border-color: transparent; background: var(--fr-f); color: var(--fr-t2); }
-.fr-docw .veh-piece.on { border-color: transparent; background: color-mix(in srgb, var(--accent) 15%, var(--bg)); }
+.fr-docw .veh-piece.on { border-color: transparent; background: var(--ui-seg); }
 
 /* the graph: dots on the dark, plain cards, a ring round the one picked */
 :is(.fr-docw, .gx-tab) .gx-stage, .fr-docw.gx-doc .viewport-host { background: #111; }
@@ -178,6 +178,6 @@
 .clay.fr-docw .fr-dg :is(.chm-seg, .chm-starts, .chm-levels, .chm-wd-prints) button:hover:not(:disabled), .clay.fr-docw .fr-dg .chm-expr-btn:hover:not(:disabled) { color: #fff; background: #2f2f2f; }
 .clay.fr-docw .fr-dg :is(.chm-seg, .chm-levels, .chm-wd-prints) button.on, .clay.fr-docw .fr-dg .chm-expr-btn.on, .clay.fr-docw .fr-dg .chm-wd-upload.on { background: #3b3b3b; color: #fff; border-color: transparent; }
 .fr-docw .chm-starts button { white-space: nowrap; }
-.clay.fr-docw :is(.chm-bone, .chm-clipmenu-list button, .chm-ref-row).on { border-color: transparent; background: color-mix(in srgb, var(--accent) 15%, var(--bg)); }
+.clay.fr-docw :is(.chm-bone, .chm-clipmenu-list button, .chm-ref-row).on { border-color: transparent; background: var(--ui-seg); }
 .clay :is(.fr-props, .fr-docw) :is(.look-sec-head, .chm-jw-group-head, .chm-un-kind-head, .veh-levels thead th, .veh-every-label, .veh-help h4) { font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--fr-t2); }
 .fr-docw .veh-levels tr.on td:first-child, .fr-docw .veh-levels .on { color: var(--text-strong); }

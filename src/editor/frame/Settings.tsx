@@ -6,7 +6,7 @@ import { useEditor } from '@sculptor/state/store';
 import { Icon } from '@sculptor/ui/icons';
 import { MAX_ZOOM_SPEED, MIN_ZOOM_SPEED } from '@sculptor/viewport/zoomGesture';
 import { onSoundOn, setSoundOn, soundOn } from '../../sound/master';
-import { bringScheme, CODE_DEFAULTS, dropScheme, giveScheme, PRESETS, schemeNow, schemes, setCode, useCodeSet } from '../code/prefs';
+import { bringScheme, CODE_DEFAULTS, dropScheme, giveScheme, PRESETS, schemeNow, schemes, setCode, setTabs, useCodeSet } from '../code/prefs';
 import { cssOf, markOf, type Role, type Scheme } from '../code/scheme';
 import '../code/code.css';
 import { host } from '../host';
@@ -15,6 +15,7 @@ import { hasBuilds, useBuilds } from '../project/builds';
 import { usePacks } from '../project/packs';
 import { ACCENTS, ORANGE } from './accent';
 import { Keymap, keysFound } from './Keymap';
+import { Modal, MODAL_HEAD } from './Modal';
 import { keyOf, shown } from './keys';
 import { FRAME_DEFAULTS, closeModal, setFrame, setWhere, useFrame, useOpenNow, type FrameSet, type GraphView, type Where } from './prefs';
 import { graphsAt, showGraphs } from './graphView';
@@ -22,7 +23,7 @@ import { useSoundView } from './soundView';
 
 const PAGES = [
   { id: 'ui', name: 'Interface', icon: 'g:panel' }, { id: 'keys', name: 'Keymap', icon: 'fr.keys' }, { id: 'camera', name: 'Camera', icon: 'orbit' },
-  { id: 'code', name: 'Code', icon: 'fr.code' }, { id: 'picture', name: 'Picture and speed', icon: 'fps' }, { id: 'sound', name: 'Sound', icon: 'sound' },
+  { id: 'code', name: 'Code', icon: 'fr.code' }, { id: 'tabs', name: 'Editor tabs', icon: 'gx.tab' }, { id: 'picture', name: 'Picture and speed', icon: 'fps' }, { id: 'sound', name: 'Sound', icon: 'sound' },
 ];
 /** ... and of a project of its own, the packs it has on and what it is built for */
 const pages = () => (hasBuilds() ? [...PAGES, { id: 'packs', name: 'Packs', icon: 'fr.many' }, { id: 'builds', name: 'Builds', icon: 'fr.build' }] : PAGES);
@@ -145,11 +146,24 @@ function useCodePage(): Group[] {
     { title: 'Files', rows: [
       { name: 'Icons in colour', note: 'Off: the files’ icons are in the colour of the text beside them', back: s.icons === CODE_DEFAULTS.icons ? undefined : () => setCode({ icons: CODE_DEFAULTS.icons }), at: <Switch name="Icons in colour" value={s.icons === 'colour'} onChange={(on) => setCode({ icons: on ? 'colour' : 'plain' })} /> },
     ] },
+    { title: 'What changed', rows: [
+      { name: 'Shown', back: s.diff === CODE_DEFAULTS.diff ? undefined : () => setCode({ diff: CODE_DEFAULTS.diff }), at: <Seg name="What changed is shown" value={s.diff} options={[['split', 'Split'], ['unified', 'Unified']]} onChange={(diff) => setCode({ diff })} /> },
+      { name: 'All files in one place', note: 'Off: a commit shows one file at a time', back: s.allFiles ? () => setCode({ allFiles: false }) : undefined, at: <Switch name="All files in one place" value={s.allFiles} onChange={(allFiles) => setCode({ allFiles })} /> },
+    ] },
     { title: 'Letters', rows: [
       { name: 'Size', back: s.size === CODE_DEFAULTS.size ? undefined : () => setCode({ size: CODE_DEFAULTS.size }), at: <span className="fr-rng"><input type="range" aria-label="Size of the code’s letters" min={9} max={28} step={1} value={s.size} onChange={(e) => setCode({ size: Number(e.target.value) })} /><b>{s.size} px</b></span> },
       { name: 'Joined signs', note: '=> and !== as one sign, where the letters have them. JetBrains Mono is used if it is on this computer', back: s.joined ? undefined : () => setCode({ joined: true }), at: <Switch name="Joined signs" value={s.joined} onChange={(joined) => setCode({ joined })} /> },
     ] },
   ];
+}
+function useTabsPage(): Group[] {
+  const t = useCodeSet((s) => s.tabs), d = CODE_DEFAULTS.tabs, back = (k: keyof typeof d) => (t[k] === d[k] ? undefined : () => setTabs({ [k]: d[k] }));
+  return [{ title: 'In the Scripts window', rows: [
+    { name: 'A file opens', back: back('opens'), at: <Seg name="A file opens" value={t.opens} options={[['beside', 'Beside the one in hand'], ['end', 'At the end']]} onChange={(opens) => setTabs({ opens })} /> },
+    { name: 'Tabs in a group', note: 'One more closes the one longest not looked at. One that is not saved stays', back: back('most'), at: <Seg name="Tabs in a group" value={t.most} options={[[5, '5'], [10, '10'], [20, '20'], [0, 'Any number']]} onChange={(most) => setTabs({ most })} /> },
+    { name: 'When one is closed, go to', back: back('then'), at: <Seg name="When one is closed, go to" value={t.then} options={[['left', 'The one before'], ['right', 'The one after']]} onChange={(then) => setTabs({ then })} /> },
+    { name: 'A split goes', back: back('split'), at: <Seg name="A split goes" value={t.split} options={[['right', 'To the right'], ['down', 'Down']]} onChange={(split) => setTabs({ split })} /> },
+  ] }];
 }
 function Picture({ name, src, off, set }: { name: string; src: string; off: boolean; set: (f: Blob | null) => void }) {
   const file = useRef<HTMLInputElement>(null);
@@ -184,7 +198,7 @@ function usePackPage(): Group[] {
 export function Settings() { return useOpenNow((s) => s.modal === 'settings') ? <Box /> : null; }
 function Box() {
   const shownPages = pages(), page = useOpenNow((s) => s.page), now = shownPages.find((p) => p.id === page) ?? PAGES[0], [q, setQ] = useState(''), w = q.toLowerCase().trim();
-  const all: Record<string, Group[]> = { ui: useInterface(), camera: useCamera(), picture: usePicture(), sound: useSound(), code: useCodePage(), builds: useBuildPage(), packs: usePackPage() };
+  const all: Record<string, Group[]> = { ui: useInterface(), camera: useCamera(), picture: usePicture(), sound: useSound(), code: useCodePage(), tabs: useTabsPage(), builds: useBuildPage(), packs: usePackPage() };
   // (a search looks through every page at once, and the keys)
   const found = !w ? [] : shownPages.flatMap((p) => {
     const rows = (all[p.id] ?? []).flatMap((g) => g.rows.filter((r) => `${p.name} ${g.title} ${r.name} ${r.note ?? ''}`.toLowerCase().includes(w)));
@@ -194,10 +208,9 @@ function Box() {
   const go = (id: string) => { setQ(''); useOpenNow.setState({ page: id }); };
   const list = (gs: Group[]) => gs.map((g) => <section key={g.title}><h4>{g.title}</h4>{g.rows.map((r) => <Row key={r.name} {...r} />)}</section>);
   return (
-    <div className="fr-veil" onPointerDown={(e) => { if (e.target === e.currentTarget) closeModal(); }}
-      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); if (q) setQ(''); else closeModal(); } }}>
+    <Modal close={closeModal} name="settings" sizes={{ w: 920, h: 680, least: { w: 620, h: 360 } }} onEsc={() => { if (q) setQ(''); return !!q; }}>
       <div className="fr-mod fr-sets" role="dialog" aria-modal="true" aria-label="Settings">
-        <header><h2>Settings</h2>
+        <header title={MODAL_HEAD}><h2>Settings</h2>
           <label className="fr-bfind"><Icon name="fr.search" size={13} /><input value={q} autoFocus placeholder="Search settings and keys" aria-label="Search settings and keys" onChange={(e) => setQ(e.target.value)} /></label>
           <span className="fr-sp" /><button type="button" className="fr-ib" title="Close (Esc)" aria-label="Close" onClick={closeModal}><Icon name="x" /></button></header>
         <nav>{shownPages.map((p) => <button key={p.id} type="button" className={!w && p === now ? 'on' : ''} onClick={() => go(p.id)}><Icon name={p.icon} />{p.name}</button>)}
@@ -209,6 +222,6 @@ function Box() {
             : now.id === 'keys' ? <Keymap q="" /> : list(all[now.id])}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

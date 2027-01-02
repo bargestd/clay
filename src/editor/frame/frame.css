@@ -49,6 +49,9 @@
 .left-dock, .right-dock { position: relative; min-height: 0; background: var(--bg); display: flex; flex-direction: column; box-sizing: border-box; }
 .left-dock { grid-area: left; width: var(--dock-w-left); border-right: 1px solid var(--fr-ln); }
 /* (the accent's softest: ./accent.ts has the rest where a colour was picked) */
+/* turned on, ticked or chosen is white or a lighter grey, never the accent (Kobina, 2 Jan 2027: "we rarely use it, for very important highlights; we're
+   making sure the UI is not loud"). The accent is for the tool in hand, what is picked in the world, where a thing will land and the keyboard's place */
+:root { --ui-on: #e4e4e4; --ui-seg: #ffffff21; --ui-ring: #ffffff8c; }
 .clay, .ctx-root, .hint-pop { --accent-soft: #ffb27d; }
 .left-dock.fr-ld { grid-area: ldock; }
 .right-dock { grid-area: right; width: var(--dock-w-right); border-left: 1px solid var(--fr-ln); }
@@ -137,6 +140,7 @@ body.fr-carry, body.fr-carry * { cursor: grabbing !important; user-select: none;
 .fr-bar.cols { display: grid; grid-template-columns: repeat(var(--n), auto); }
 .fr-bar.cols > u { grid-column: 1 / -1; width: auto; justify-self: stretch; }
 .fr-pal { position: absolute; left: 12px; top: 12px; z-index: 6; cursor: default; }
+.fr-choice { flex: none; display: flex; gap: inherit; } .clay .fr-choice .fr-tl.on, .clay .fr-cam .fr-tl:is(.on, .lit), .clay .fr-cam .fr-tl:is(.on, .lit):hover { background: var(--ui-seg); color: #fff; }
 .fr-cam { position: absolute; right: 12px; top: 12px; z-index: 6; cursor: default; }
 /* (the handle takes no room: it is over the toolbox's top edge, and only while that edge is under the pointer; the two are
    then one shape, the toolbox's top corners square under it) */
@@ -155,7 +159,7 @@ body.fr-carry, body.fr-carry * { cursor: grabbing !important; user-select: none;
 .fr-tiles svg { width: 24px; height: 24px; stroke-width: 1.4; }
 .clay .fr-tiles button:is(:hover, .on) { color: #fff; }
 .fr-tiles button:hover > span { background: #323234; }
-.fr-tiles .on > span { background: #323234; color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+.fr-tiles .on > span { background: #323234; color: #fff; box-shadow: 0 0 0 2px var(--ui-ring); }
 .clay .fr-tiles button:disabled { opacity: .4; cursor: default; }
 .clay .fr-tiles button:focus-visible { outline: 0; }
 .fr-tiles button:focus-visible > span { outline: 2px solid var(--accent-soft); outline-offset: 3px; }
@@ -181,6 +185,18 @@ body.fr-carry, body.fr-carry * { cursor: grabbing !important; user-select: none;
 .fr-veil.aside { opacity: 0; pointer-events: none; }
 .fr-mod { width: min(1080px, 100%); height: min(760px, 100%); display: flex; flex-direction: column; overflow: hidden; border-radius: 16px; background: #1f1f1f; box-shadow: 0 30px 90px rgba(0, 0, 0, .8), 0 0 0 1px rgba(255, 255, 255, .08); }
 .fr-mod > header { flex: none; height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 14px 0 22px; }
+.fr-wsz { position: relative; display: grid; place-items: center; width: 100%; height: 100%; min-height: 0; pointer-events: none; }
+.fr-wsz > * { pointer-events: auto; }
+.fr-wsz.sized { max-width: calc(100vw - 48px); max-height: calc(100vh - 48px); } .fr-wsz.sized > .fr-mod { width: 100%; height: 100%; }
+.fr-wsz > .fr-mod > header { cursor: grab; touch-action: none; } .fr-wsz.held > .fr-mod > header { cursor: grabbing; }
+/* its edges and corners, to pull */
+.fr-wrz { position: absolute; z-index: 2; touch-action: none; }
+.fr-wrz:is(.n, .s) { left: 14px; right: 14px; height: 9px; cursor: ns-resize; }
+.fr-wrz:is(.w, .e) { top: 14px; bottom: 14px; width: 9px; cursor: ew-resize; }
+.fr-wrz:is(.nw, .ne, .sw, .se) { width: 18px; height: 18px; cursor: nwse-resize; }
+.fr-wrz:is(.ne, .sw) { cursor: nesw-resize; }
+.fr-wrz:is(.n, .nw, .ne) { top: -5px; } .fr-wrz:is(.s, .sw, .se) { bottom: -5px; }
+.fr-wrz:is(.w, .nw, .sw) { left: -5px; } .fr-wrz:is(.e, .ne, .se) { right: -5px; }
 .fr-mod > header > svg { color: var(--fr-t2); }
 .fr-mod h2 { flex: 1; margin: 0; font-size: 16px; font-weight: 600; color: var(--text-strong); }
 .fr-mod > .dock-group-body { padding: 0 10px 14px; }
@@ -215,7 +231,7 @@ body.fr-carry, body.fr-carry * { cursor: grabbing !important; user-select: none;
 .fr-sets nav button svg { color: var(--fr-t3); }
 .clay .fr-sets nav button:hover { color: #fff; }
 .clay .fr-sets nav button.on { background: var(--fr-f2); color: #fff; font-weight: 550; }
-.fr-sets nav button.on svg { color: var(--accent-text); }
+.fr-sets nav button.on svg { color: #fff; }
 .clay .fr-sets nav button:disabled { opacity: .35; }
 .fr-page { overflow: auto; padding: 0 28px 28px 16px; color: var(--text-strong); }
 .fr-page h4 { margin: 22px 0 4px; font-size: 13px; font-weight: 600; }
@@ -235,8 +251,8 @@ body.fr-carry, body.fr-carry * { cursor: grabbing !important; user-select: none;
 .fr-pics svg { display: block; width: 132px; height: 78px; margin-bottom: 6px; border-radius: 7px; }
 .fr-pics rect { fill: #3a3a3c; }
 .fr-pics .b { fill: #161616; } .fr-pics .v { fill: #28323a; } .fr-pics .a { fill: #8f8f92; }
-.fr-pics button.on svg { box-shadow: 0 0 0 2px var(--accent); }
-.fr-pics button.on .a { fill: var(--accent); }
+.fr-pics button.on svg { box-shadow: 0 0 0 2px var(--ui-ring); }
+.fr-pics button.on .a { fill: var(--ui-ring); }
 .fr-seg { display: flex; flex: none; padding: 2px; border-radius: 8px; background: var(--fr-f); }
 .clay .fr-seg button { height: 26px; padding: 0 12px; border-radius: 6px; color: var(--fr-t2); }
 .clay .fr-seg button:hover { color: #fff; }
@@ -274,7 +290,7 @@ body.fr-carry, body.fr-carry * { cursor: grabbing !important; user-select: none;
 .clay .fr-kbr button.w { flex-grow: 1.5; font-size: 11px; }
 .clay .fr-kbr button.u { background: #ffffff26; color: #fff; }
 .clay .fr-kbr button:hover { box-shadow: inset 0 0 0 1px #ffffff66; }
-.clay .fr-kbr button.on { background: var(--accent); color: var(--accent-on); }
+.clay .fr-kbr button.on { background: var(--ui-seg); color: #fff; }
 .fr-kg { margin-top: 16px; }
 .fr-kr { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 32px; padding-left: 2px; border-bottom: 1px solid var(--fr-ln); }
 .fr-kr > svg, .fr-kn0 { width: 16px; height: 16px; flex: none; color: var(--fr-t2); }
@@ -313,7 +329,7 @@ body.fr-carry, body.fr-carry * { cursor: grabbing !important; user-select: none;
 .fr-hrow .fr-heard { flex: 1; min-width: 0; width: auto; }
 .fr-hrow.off .fr-heard { opacity: .5; }
 .clay .fr-hrow .fr-ib { width: 24px; height: 24px; }
-.clay .fr-hrow .fr-ib.on { color: var(--accent-text); }
+.clay .fr-hrow .fr-ib.on { color: #fff; }
 
 /* the lines inside a panel stop short of its edges, so they are not taken for the lines between groups */
 .clay .dock-group-body .section { position: relative; border-top-color: transparent; border-bottom-color: transparent; }

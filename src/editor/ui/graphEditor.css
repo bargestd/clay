@@ -22,7 +22,7 @@
 .gx-chip { flex: none; height: 24px; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border-radius: 7px; font: inherit; font-size: 12px;
   color: var(--text); background: rgba(255, 255, 255, .05); border: 1px solid var(--glass-line); cursor: pointer; white-space: nowrap; }
 .gx-chip:hover:not(:disabled) { background: rgba(255, 255, 255, .1); }
-.gx-chip.on { background: var(--accent-tint-strong); border-color: var(--accent); color: var(--text-strong); }
+.gx-chip.on { background: var(--ui-seg); border-color: var(--ui-ring); color: var(--text-strong); }
 .gx-chip:disabled { opacity: .45; cursor: default; }
 .gx-chip svg { color: currentColor; }
 .gx-seg { display: inline-flex; padding: 2px; border-radius: 8px; background: rgba(0, 0, 0, .25); border: 1px solid var(--glass-line); }
@@ -91,7 +91,7 @@
 .gx-graph small, .gx-add small { color: var(--muted); font-size: 10.5px; }
 .gx-add small { margin-left: auto; }
 .gx-graph:hover, .gx-add:hover { background: rgba(255, 255, 255, .06); }
-.gx-graph.on { border-color: var(--accent); background: var(--accent-tint-strong); }
+.gx-graph.on { border-color: var(--ui-ring); background: var(--ui-seg); }
 .gx-dot { width: 8px; height: 8px; border-radius: 3px; flex: none; }
 .gx-find { width: 100%; box-sizing: border-box; font: inherit; font-size: 12.5px; color: var(--text-strong); background: var(--sunken); border: 1px solid var(--border);
   border-radius: 7px; padding: 6px 9px; margin-bottom: 4px; }
@@ -181,7 +181,7 @@
 .gx-search-list button b { font-weight: 550; color: var(--text-strong); }
 .gx-search-list button small { margin-left: auto; color: var(--muted); font-size: 10.5px; }
 .gx-search-list button kbd { margin-left: auto; font-size: 10.5px; color: var(--muted); }
-.gx-search-list button.on { background: var(--accent-tint-strong, rgba(255, 140, 0, .18)); }
+.gx-search-list button.on { background: var(--ui-seg); }
 .gx-search-none { margin: 6px 8px 8px; color: var(--muted); font-size: 12px; }
 /* (this list is narrower than Properties' own columns: one column, as wide as it is, not a scroll sideways) */
 .gx-lib .panel-body, .gx-lib .panel-group-body { grid-template-columns: minmax(0, 1fr); }
@@ -226,7 +226,7 @@
 .gx-lib .gx-graph { min-height: 28px; padding: 5px 8px; border: 0; border-radius: 6px; }
 .gx-lib .gx-graph > span { font-size: 12px; color: var(--fr-t2); }
 .gx-lib .gx-graph small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--fr-t3); }
-.gx-lib .gx-graph.on { background: color-mix(in srgb, var(--accent) 15%, var(--bg)); }
+.gx-lib .gx-graph.on { background: var(--ui-seg); }
 .gx-lib .gx-graph.on > span { color: var(--text-strong); }
 .clay .gx-ctl .panel-body { grid-template-columns: minmax(0, 1fr); padding: 0 14px 16px; }
 .clay .gx-ctl .panel-group-body { grid-template-columns: minmax(0, 1fr); }

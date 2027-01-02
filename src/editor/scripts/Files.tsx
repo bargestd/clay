@@ -8,7 +8,7 @@ import { FOLDER, folderOf, lastOf } from '../../script/files';
 import { actIcon } from '../code/actIcons';
 import { iconOf } from '../code/fileIcons';
 import { FolderIcon } from '../code/folderIcons';
-import { askName } from '../frame/Ask';
+import { askName, askSure } from '../frame/Ask';
 import { drawn } from '../frame/drawn';
 import { menuAt } from '../ui/dockFloat';
 import { askRename, fileMenu, moveTo, tidyPath } from './acts';
@@ -61,7 +61,7 @@ export function FilesTab({ writes, folds, make }: { writes: boolean; folds: Retu
   const whole = (l: Iterable<string>): string[] => { const a = [...l]; return a.filter((p) => !a.some((d) => p.startsWith(`${d}/`))); };
   const act = (id: string, label: string, run: () => void, more: Partial<MenuItem> = {}): MenuItem => ({ id, kind: MENU_ITEM.ACTION, label, run, ...more } as MenuItem);
   const fresh = (d: string): MenuSection => ({ id: 'new', items: [act('new', 'New script…', () => make(d), { icon: 'sc.newfile', disabled: no }), act('dir', 'New folder…', () => askFolder(d, (x) => put([...open, x])), { icon: 'sc.newfolder', disabled: no })] });
-  const gone = (l: string[], label: string): MenuItem => (no ? act('drop', 'Delete', () => {}, { icon: actIcon('delete'), disabled: no }) : { id: 'drop', kind: MENU_ITEM.SUBMENU, label: 'Delete', icon: actIcon('delete'), items: [act('sure', label, () => void dropAll(l), { destructive: true })] });
+  const gone = (l: string[], label: string): MenuItem => act('drop', 'Delete…', () => askSure({ title: `Delete ${label}?`, does: 'Delete', note: 'It cannot be brought back from here', run: () => void dropAll(l) }), { icon: actIcon('delete'), disabled: no, destructive: true });
   const count = (l: readonly string[]): number => new Set(l.flatMap((p) => (s.folders.includes(p) ? inFolder(p) : [p]))).size, said = (n: number): string => `${n} ${n === 1 ? 'script' : 'scripts'}`;
   const rename = (d: string): void => askName({ title: `Rename ${lastOf(d)}`, start: d, tidy: tidyPath, note: 'What is in it goes with it', issue: (x) => (x.startsWith(`${d}/`) ? 'A folder cannot go into itself' : !FOLDER.test(x) ? 'Small letters, figures and dashes' : nameTaken(x, d) ? 'There is one of that name' : ''), make: (x) => void moveAll([[d, x]]).then(() => put([...open].map((o) => (o === d || o.startsWith(`${d}/`) ? x + o.slice(d.length) : o)))) });
   const menu = (r: Row | null, e: MouseEvent): void => {
@@ -70,9 +70,9 @@ export function FilesTab({ writes, folds, make }: { writes: boolean; folds: Retu
     if (!r) { menuAt([fresh('')], p); return; }
     const many = whole(picked.has(r.path) ? picked : [r.path]);
     if (!picked.has(r.path)) { setPicked(new Set([r.path])); setAt(r.path); }
-    if (many.length > 1) { menuAt([{ id: 'many', items: [moveTo(many, no), gone(many, `Delete ${said(count(many))} for good`)] }], p); return; }
+    if (many.length > 1) { menuAt([{ id: 'many', items: [moveTo(many, no), gone(many, said(count(many)))] }], p); return; }
     if (!r.folder) { menuAt([...fileMenu(r.path, writes), fresh(folderOf(r.path))], p); return; }
-    menuAt([fresh(`${r.path}/`), { id: 'dir', items: [act('rename', 'Rename…', () => rename(r.path), { icon: actIcon('rename'), disabled: no }), moveTo([r.path], no), gone([r.path], inFolder(r.path).length ? `Delete ${lastOf(r.path)} and ${said(inFolder(r.path).length)} for good` : `Delete ${lastOf(r.path)}`)] }], p);
+    menuAt([fresh(`${r.path}/`), { id: 'dir', items: [act('rename', 'Rename…', () => rename(r.path), { icon: actIcon('rename'), disabled: no }), moveTo([r.path], no), gone([r.path], inFolder(r.path).length ? `${lastOf(r.path)} and ${said(inFolder(r.path).length)}` : lastOf(r.path))] }], p);
   };
   const keys = (e: KeyboardEvent): void => {
     const i = list.findIndex((r) => r.path === at), r = list[i], to = (n: number): void => { const x = list[Math.min(list.length - 1, Math.max(0, n))]; if (!x) return; setAt(x.path); setPicked(e.shiftKey ? new Set([...picked, x.path]) : new Set([x.path])); setTimeout(() => box.current?.querySelector('.fd-row.at')?.scrollIntoView({ block: 'nearest' }), 20); };

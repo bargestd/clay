@@ -35,8 +35,8 @@
   flex: none; width: 26px; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
   background: var(--panel-2); border: 1px solid var(--border); border-radius: 4px; color: var(--text); cursor: pointer;
 }
-.hier-foot-btn:hover { border-color: var(--accent); }
-.hier-foot-btn[aria-expanded='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-on); }
+.hier-foot-btn:hover { border-color: var(--ui-ring); }
+.hier-foot-btn[aria-expanded='true'] { background: var(--ui-seg); border-color: transparent; color: #fff; }
 .hier-foot-btn:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 
 /* the list opens upward over the rows, inside the scroll box (its height is set to fit: LayersFoot) */

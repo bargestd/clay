@@ -90,7 +90,7 @@
   right: 0; justify-content: flex-end; padding-right: 2px;
   background: linear-gradient(to left, var(--ctv-head-bg) 15px, transparent);
 }
-.ctv-chevron:hover { color: var(--accent-text, #ff9147); }
+.ctv-chevron:hover { color: #fff; }
 
 /* --- the kebab ------------------------------------------------------------------------------------------------ */
 

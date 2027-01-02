@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { MENU_ITEM, type MenuItem, type MenuSection } from '@sculptor/core/contextMenu';
 import { useEditor } from '@sculptor/state/store';
 import { appsHere, FILE, folderOf, lastOf, openIn, showFolder, type On } from '../../script/files';
-import { askName } from '../frame/Ask';
+import { askName, askSure } from '../frame/Ask';
 import { onBlocks } from '../../script/stage';
 import { actIcon } from '../code/actIcons';
 import { iconOf } from '../code/fileIcons';
@@ -13,7 +13,8 @@ import { bringFront, CITY } from '../frame/docs';
 import { bare, moveAll, nameTaken } from './folders';
 import { hookName, hooksNow } from './hooks';
 import { add, drop, openFile, useScripts } from './play';
-import { move, shut, split, useViews } from './views';
+import { move, shut, split, synced, turned, unsplit, useViews } from './views';
+import { openModal } from '../frame/prefs';
 
 /** the programs of this computer it can be opened in; none: not known yet, or this is not the computer Clay runs on */
 export const useApps = create<{ here: boolean; list: string[] }>(() => ({ here: false, list: [] }));
@@ -38,6 +39,8 @@ export function askRename(file: string): void {
   askName({ title: `Rename ${lastOf(file)}`, start: bare(file), end, tidy: tidyPath, note: 'What has it on, and the files that take it in, go with it. Put folder/ before it to move it there',
     issue: (id) => (!FILE.test(id + end) ? 'Small letters, figures and dashes' : nameTaken(id + end, file) ? 'There is one of that name' : ''), make: (id) => void moveAll([[file, id + end]]) });
 }
+/** the file gone for good, once that is meant */
+export function askDelete(file: string): void { const on = whereOn(file).length; askSure({ title: `Delete ${lastOf(file)}?`, does: 'Delete', note: on ? `It is on ${on} ${on === 1 ? 'thing' : 'things'}, which will do without it. It cannot be brought back from here` : 'It cannot be brought back from here', run: () => void drop(file) }); }
 export async function copyScript(file: string): Promise<void> {
   const t = all(file); if (!t) return;
   const [, name, end] = /^(.*?)(\.\w+)$/.exec(file)!, had = new Set(useScripts.getState().files.map((f) => f.replace(/\.\w+$/, '')));
@@ -62,7 +65,8 @@ export function fileMenu(file: string, writes: boolean, o: { at?: number; short?
   else out.push({ id: 'tab', items: [
     act('split', views.length > 1 ? 'Open in the other view too' : 'Split, with this on both sides', () => { split(file, at); useScripts.setState({ file }); }, { icon: 'sc.split' }),
     act('move', views.length > 1 ? 'Move to the other view' : 'Split, and move this over', () => { move(file, at, views.length > 1 ? 1 - at : 1); useScripts.setState({ file }); }, { icon: actIcon('move'), disabled: views.length < 2 && tabs.length < 2 ? 'It is the only one open' : undefined }),
-    ...(o.short ? [] : [act('shut', 'Close', () => closeIn(at, [file]), { icon: 'x' }), act('others', 'Close the others', () => closeIn(at, tabs.filter((f) => f !== file)), { disabled: tabs.length < 2 ? 'There are no others' : undefined }), act('allshut', 'Close all', () => closeIn(at, tabs))])] });
+    ...(o.short ? [] : [act('shut', 'Close', () => closeIn(at, [file]), { icon: 'x' }), act('others', 'Close the others', () => closeIn(at, tabs.filter((f) => f !== file)), { disabled: tabs.length < 2 ? 'There are no others' : undefined }), act('allshut', 'Close all tabs in the group', () => closeIn(at, tabs))])] });
+  if (at >= 0 && !o.short) out.push(...groupMenu(at, true));
   out.push({ id: 'away', items: [
     { id: 'in', kind: MENU_ITEM.SUBMENU, label: 'Open in', icon: actIcon('away'), items: [act('own', 'The program for text', () => away(openIn(file, '')), { disabled: far }), ...list.map((a) => act(`a ${a}`, a, () => away(openIn(file, a))))] },
     act('folder', 'Show in its folder', () => away(showFolder(file)), { icon: actIcon('folder'), disabled: far }),
@@ -70,8 +74,23 @@ export function fileMenu(file: string, writes: boolean, o: { at?: number; short?
   if (!o.short) out.push({ id: 'on', items: [
     on.length ? { id: 'where', kind: MENU_ITEM.SUBMENU, label: `On ${on.length} ${on.length === 1 ? 'thing' : 'things'}`, icon: actIcon('on'), items: on.slice(0, 30).map((x, i) => act(`w${i}`, x.name, () => { bringFront(CITY); useEditor.getState().select([x.id]); })) } : act('where', 'On nothing yet', () => {}, { disabled: 'Pick a thing, then Properties, Scripts, Add' }),
     act('rename', 'Rename…', () => askRename(file), { icon: actIcon('rename'), disabled: no }), moveTo([file], no), act('copy', 'Make a copy', () => void copyScript(file), { icon: actIcon('copy'), disabled: no }),
-    no ? act('drop', 'Delete', () => {}, { icon: actIcon('delete'), disabled: no }) : { id: 'drop', kind: MENU_ITEM.SUBMENU, label: 'Delete', icon: actIcon('delete'), items: [act('sure', on.length ? `Delete ${file}, and it is on ${on.length}` : `Delete ${file} for good`, () => void drop(file), { destructive: true })] }] });
+    act('drop', 'Delete…', () => askDelete(file), { icon: actIcon('delete'), disabled: no, destructive: true })] });
   return out;
+}
+/** what is done to a group of tabs: the menu at its row's end and on the row's empty part (Kobina, 2 Jan 2027). `some`: after a tab's own, which has the rest */
+export function groupMenu(at: number, some = false): MenuSection[] {
+  const { views, stacked, together } = useViews.getState(), v = views[at], two = views.length > 1, alone = two ? undefined : 'There is one view';
+  const act = (id: string, label: string, run: () => void, more: { icon?: string; disabled?: string } = {}): MenuItem => ({ id, kind: MENU_ITEM.ACTION, label, run: () => { run(); useScripts.setState({ file: useViews.getState().views[useViews.getState().at].on }); }, ...more });
+  return [
+    ...(some || v.tabs.length < 2 ? [] : [{ id: 'open', items: v.tabs.map((f): MenuItem => ({ id: `t ${f}`, kind: MENU_ITEM.RADIO, label: f, checked: f === v.on, run: () => { useViews.setState({ at }); void openFile(f); } })) }]),
+    { id: 'group', items: [
+      ...(some || two ? [] : [act('right', 'Split to the right', () => split(v.on, at, false), { icon: 'sc.split' }), act('down', 'Split down', () => split(v.on, at, true), { icon: 'sc.down' })]),
+      act('unsplit', 'Unsplit', unsplit, { icon: 'sc.whole', disabled: alone }),
+      act('turn', 'Change orientation', turned, { icon: two && stacked ? 'sc.split' : 'sc.down', disabled: alone }),
+      { id: 'sync', kind: MENU_ITEM.CHECKBOX, label: 'Sync scroll', checked: together, disabled: alone, run: synced },
+      ...(some ? [] : [act('allshut', 'Close all tabs in the group', () => closeIn(at, v.tabs), { icon: 'x' })]) ] },
+    { id: 'set', items: [{ id: 'tabs', kind: MENU_ITEM.ACTION, label: 'Configure editor tabs…', icon: 'fr.settings', run: () => openModal('settings', 'tabs') }] },
+  ];
 }
 /** tabs closed in a view, and what is in hand then. What was written in one and not saved stays, and is there when it is opened again */
 export function closeIn(at: number, files: readonly string[]): void { shut(at, files); const s = useViews.getState(); void openFile(s.views[s.at].on); }

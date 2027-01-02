@@ -64,9 +64,9 @@ function Split({ a, b }: { a: Group; b: Group }) {
 }
 
 export function DockPanels({ side = 'right' }: { side?: Side }) {
-  const kit = useContext(KitCtx), groups = onSide(kit.useDock((s) => s.groups), side), wins = kit.useFloat((s) => s.wins);
+  const kit = useContext(KitCtx), groups = onSide(kit.useDock((s) => s.groups), side), wins = kit.useFloat((s) => s.wins), lows = kit.useLow((s) => s.at);
   const width = useDockLayout((s) => s.widths[side]), setWidth = useDockLayout((s) => s.setWidth), reset = useDockLayout((s) => s.resetWidth);
-  const open = groups.filter((g) => g.active && !wins[g.active]);
+  const open = groups.filter((g) => g.active && !wins[g.active] && !lows[g.active]);
   if (!open.length) return null;
   return (
     <aside className={side === 'left' ? 'left-dock fr-ld' : 'right-dock'}>
@@ -77,13 +77,13 @@ export function DockPanels({ side = 'right' }: { side?: Side }) {
 }
 
 export function DockRail({ side = 'right' }: { side?: Side }) {
-  const kit = useContext(KitCtx), groups = onSide(kit.useDock((s) => s.groups), side), wins = kit.useFloat((s) => s.wins);
+  const kit = useContext(KitCtx), groups = onSide(kit.useDock((s) => s.groups), side), wins = kit.useFloat((s) => s.wins), lows = kit.useLow((s) => s.at);
   // (one along the bottom is not on the rail, as one in a window is not)
   const low = useOpenNow((s) => (kit === cityKit ? s.low : null));
   return (
     <nav className={`fr-rail ${side === 'left' ? 'left' : ''}`} aria-label={kit.rails === 'both' ? `Dock tabs on the ${side}` : 'Dock tabs'} onContextMenu={(e) => { if (!(e.target as HTMLElement).closest('button')) { e.preventDefault(); menuAt([dockSections(kit)], { x: e.clientX, y: e.clientY }); } }}>
       {groups.map((g) => {
-        const tabs = g.tabs.filter((t) => !wins[t] && t !== low);
+        const tabs = g.tabs.filter((t) => !wins[t] && !lows[t] && t !== low);
         return (
           <div key={g.id} className={`fr-cl ${tabs.length ? '' : 'mt'}`} data-dock-group={g.id} title={tabs.length ? undefined : 'An empty group: drop a tab here'}>
             {tabs.map((id) => {

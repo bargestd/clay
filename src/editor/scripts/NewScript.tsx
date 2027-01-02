@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Icon } from '@sculptor/ui/icons';
 import { FILE, langName } from '../../script/files';
 import { iconOf } from '../code/fileIcons';
+import { Modal } from '../frame/Modal';
 import { STARTERS } from './starters';
 import { BUILT_STARTERS } from './starters/native';
 
@@ -14,7 +15,7 @@ export function NewScript({ files, within = '', make, close }: { files: readonly
   const [lang, setLang] = useState<string>('js'), [pick, setPick] = useState('turn'), [v, setV] = useState('');
   const list = lang === 'js' ? STARTERS : BUILT_STARTERS, from = list.find((x) => x.id === pick) ?? list[0], meant = free(from.file), id = v.replace(/[-/]+$/, '') || meant, name = fileOf(id, lang), file = within + name, ext = name.slice(bare(name).length), twice = taken(id), no = twice || !FILE.test(file);
   return (
-    <div className="fr-veil clay" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
+    <Modal close={close}>
       <form className="fr-mod sc-made" role="dialog" aria-modal="true" aria-label="New script" onSubmit={(e) => { e.preventDefault(); if (!no) { make(file, from.id); close(); } }}>
         <header><h2>New script</h2><button type="button" className="fr-ib" title="Close (Esc)" aria-label="Close" onClick={close}><Icon name="x" /></button></header>
         <label className={`sc-name ${twice ? 'bad' : ''}`}>{within && <em>{within}</em>}<input autoFocus value={v} placeholder={meant} aria-label="Its name" aria-invalid={twice} spellCheck={false} autoComplete="off" onChange={(e) => setV(e.target.value.toLowerCase().replace(/[\s_]+/g, '-').replace(/[^a-z0-9./-]/g, '').replace(/^[-./]+/, '').replace(/\/[-./]+/g, '/').replace(/\.(?!(j|js|r|rs|z|zi|zig|c|cp|cpp)?$)/g, '').slice(0, 60))} />{!/\.\w+$/.test(v) && <span>{ext}</span>}</label>
@@ -23,6 +24,6 @@ export function NewScript({ files, within = '', make, close }: { files: readonly
         <div className="sc-as" role="radiogroup" aria-label="What it starts as">{list.map((x) => <label key={x.id}><input type="radio" name="sc-as" checked={x === from} onChange={() => setPick(x.id)} />{x.name}</label>)}</div>
         <footer><p>{from.about}</p><button type="submit" className="fr-go" disabled={no}>Create</button></footer>
       </form>
-    </div>
+    </Modal>
   );
 }

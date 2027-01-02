@@ -1,0 +1,635 @@
+/**
+ * The side by side view with connection bands. Each document runs on in its
+ * own column, without the gaps that line up the rows of the aligned view, and
+ * the two columns slide against each other as the reader scrolls so that what
+ * is level with the sync point (the middle of the screen, moving to the top or
+ * bottom at the ends of the documents) corresponds, as in Meld or a JetBrains
+ * IDE. Bands across the gutter join each change on one side to the same change
+ * on the other.
+ *
+ * The page scrolls through the aligned layout: line i of the grid (a paragraph,
+ * a row of a table, a fold) is as tall as the taller of its two sides, so the
+ * scrollbar, the overview and every jump work as they do with aligned rows.
+ * At each scroll position, the line at the sync point is found, and each column
+ * is shifted so its side of that line is level with it. Inside a line that is
+ * shorter on one side, that side moves more slowly; between changes, where
+ * both sides are the same height, neither shift changes and the page scrolls
+ * as it would without them.
+ *
+ * A long document's lines are not all on the page: each column renders the
+ * lines near the screen, between spacers as tall as the lines they stand for,
+ * and the rest are as tall as they were last measured, or estimated from
+ * their text (heights.ts). What the lines are comes from the grid's data, not
+ * the page.
+ */
+import type { LineMeta, Span } from './heights';
+import { ALL_LINES_UP_TO, FOLD, Heights, NONE, PAGE, windowFor } from './heights';
+import type { Anchor, HunkBox, Layout, Measures, RowBox } from './layout';
+import { lineMetrics } from './layout';
+
+/** The lines of the grid in each column, and the aligned layout they make. */
+export interface Lines {
+  n: number;
+  /** Top of each line in A's and in B's column, in px from the column's top; the last of the n + 1 is where the lines end. */
+  a: Float64Array;
+  b: Float64Array;
+  /** Top of each line in the aligned layout, n + 1 of them. */
+  v: Float64Array;
+  /** Height of each column with its end cap. */
+  lenA: number;
+  lenB: number;
+  /** Height of the aligned layout with the end cap. */
+  total: number;
+}
+
+/** The aligned layout of lines whose tops in each column are `a` and `b` (n + 1 each: the last is the end of the lines). */
+export function alignLines(a: ArrayLike<number>, b: ArrayLike<number>, lenA: number, lenB: number): Lines {
+  const n = Math.max(0, Math.min(a.length, b.length) - 1);
+  const ta = new Float64Array(n + 1);
+  const tb = new Float64Array(n + 1);
+  for (let i = 0; i <= n; i++) {
+    ta[i] = a[i]!;
+    tb[i] = b[i]!;
+  }
+  const v = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) v[i + 1] = v[i]! + Math.max(ta[i + 1]! - ta[i]!, tb[i + 1]! - tb[i]!, 0);
+  const cap = Math.max(lenA - ta[n]!, lenB - tb[n]!, 0);
+  return { n, a: ta, b: tb, v, lenA, lenB, total: v[n]! + cap };
+}
+
+/**
+ * How far down the screen the sync point is, from 0 (the top) to 1 (the
+ * bottom): the middle, except in the first and last half screen of the
+ * documents, where it moves to the top and bottom so both columns start and
+ * end together.
+ */
+export function syncPoint(s: number, h: number, sMax: number): number {
+  if (h <= 0) return 0;
+  const half = h / 2;
+  const first = Math.min(1, Math.max(0, s / half));
+  const last = sMax > 0 ? Math.min(1, Math.max(0, (s - (sMax - half)) / half)) : 0;
+  return Math.min(1, 0.5 * first + 0.5 * last);
+}
+
+export interface Offsets {
+  /** How far down the grid each column starts, in px. */
+  a: number;
+  b: number;
+  /** The line at the sync point, how far through it (0 to 1), and where the sync point is in the aligned layout. */
+  line: number;
+  t: number;
+  y: number;
+}
+
+/**
+ * Where each column goes with the grid scrolled `s` px (from the top of the
+ * grid to the top of the screen), a screen `h` px tall, and `sMax` px of
+ * scrolling in all. A column never starts below the top of the screen or ends
+ * above its bottom (it stops when it reaches its start or end, like a pane
+ * scrolled all the way), and stays inside the grid.
+ */
+export function columnOffsets(L: Lines, s: number, h: number, sMax: number): Offsets {
+  const { n, a, b, v } = L;
+  if (!n) return { a: 0, b: 0, line: 0, t: 0, y: 0 };
+  const y = Math.min(Math.max(s + syncPoint(s, h, sMax) * h, 0), v[n]!);
+  // The last line that starts at or above the sync point.
+  let lo = 0;
+  let hi = n - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (v[mid]! <= y) lo = mid;
+    else hi = mid - 1;
+  }
+  const height = v[lo + 1]! - v[lo]!;
+  const t = height > 0 ? Math.min(1, (y - v[lo]!) / height) : 0;
+  const fit = (off: number, len: number) => {
+    let o = Math.max(off, Math.min(s + h, L.total) - len);
+    o = Math.min(o, s);
+    return Math.min(Math.max(o, 0), Math.max(0, L.total - len));
+  };
+  return {
+    a: fit(y - (a[lo]! + t * (a[lo + 1]! - a[lo]!)), L.lenA),
+    b: fit(y - (b[lo]! + t * (b[lo + 1]! - b[lo]!)), L.lenB),
+    line: lo,
+    t,
+    y,
+  };
+}
+
+/**
+ * The outline of a band from A's range [a0, a1] to B's [b0, b1]: level across
+ * A's side of the gutter (0 to xa), an S-curve to B's side (xb to x1), then
+ * level again. A range of no height (the place where the other side's text
+ * would go) makes a point of the band. `edges` are its top and bottom.
+ */
+export function bandPath(xa: number, xb: number, x1: number, a0: number, a1: number, b0: number, b1: number): { fill: string; edges: string } {
+  const m = (xa + xb) / 2;
+  const f = (x: number) => Math.round(x * 10) / 10;
+  const top = `M0 ${f(a0)}H${f(xa)}C${f(m)} ${f(a0)} ${f(m)} ${f(b0)} ${f(xb)} ${f(b0)}H${f(x1)}`;
+  const bottom = `M0 ${f(a1)}H${f(xa)}C${f(m)} ${f(a1)} ${f(m)} ${f(b1)} ${f(xb)} ${f(b1)}H${f(x1)}`;
+  const fill = `${top}V${f(b1)}H${f(xb)}C${f(m)} ${f(b1)} ${f(m)} ${f(a1)} ${f(xa)} ${f(a1)}H0Z`;
+  return { fill, edges: a0 === a1 && b0 === b1 ? top : `${top}${bottom}` };
+}
+
+export interface ElasticParts {
+  /** The page's scroller, which holds the grid. */
+  scroller: HTMLElement;
+  grid: HTMLElement;
+  a: HTMLElement;
+  b: HTMLElement;
+  bands: SVGSVGElement;
+}
+
+/** What the layout reads of the lines. */
+interface Meta {
+  /** Each line's anchor (for keeping the reader's place), kind, change and characters of text on each side. */
+  ids: string[];
+  index: Map<string, number>;
+  kinds: string[];
+  hunks: Int32Array;
+  ca: Int32Array;
+  cb: Int32Array;
+  sa: Uint8Array;
+  sb: Uint8Array;
+  /** Each change's first and last line. */
+  ranges: Array<{ hunk: number; first: number; last: number; kind: HunkBox['kind'] }>;
+  byHunk: Map<number, number>;
+}
+
+/** The lines rendered in each column (null: all of them). */
+export type Windows = { a: Span; b: Span } | null;
+
+/**
+ * How tall a line is before it is measured: its text's lines at the text's line height, a fold's
+ * and a page break's height (as last measured), nothing on a side without text.
+ */
+interface Estimates {
+  /** Line height and characters per line of each side's text. */
+  a: { line: number; chars: number };
+  b: { line: number; chars: number };
+  /** A line of one line of text, and the room around the text. */
+  base: number;
+  fold: number;
+  page: number;
+}
+
+/**
+ * Lays out, scrolls and keeps in step the two columns of the view with
+ * connection bands, and measures it for the overview and for stepping between
+ * changes (the same Layout as the aligned grid's, in the aligned layout's
+ * coordinates). For a long document it also says which lines each column
+ * renders (`windows`), and the grid renders those again as the page scrolls.
+ */
+export class ElasticLayout implements Measures {
+  private parts: ElasticParts | null = null;
+  private lines: Lines | null = null;
+  private meta: Meta | null = null;
+  /** The lines as last given by the grid. */
+  private given: LineMeta | null = null;
+  private ha = new Heights();
+  private hb = new Heights();
+  private est: Estimates = { a: { line: 25.3, chars: 70 }, b: { line: 25.3, chars: 70 }, base: 40, fold: 44, page: 64 };
+  /** The end caps' heights. */
+  private cap = { a: 26, b: 26 };
+  /** Whether every line is on the page (a short document). */
+  private all = true;
+  private win: Windows = null;
+  private readonly listeners = new Set<() => void>();
+  /** The screen as last seen: how far the grid is scrolled, how tall the screen is, and how far it scrolls. */
+  private seen = { s: 0, h: 1000, sMax: 0 };
+  private version = 0;
+  private measured: Layout | null = null;
+  /** The grid's offset in the scrolled content, and the column heads' height, as last measured. */
+  private gridTop = 0;
+  private head = 0;
+  /** Width of the gutter, and of each column's own part of it (line numbers and arrows). */
+  private gut = 0;
+  private side = 0;
+  private applied = { a: Number.NaN, b: Number.NaN };
+  private drawn = { from: 0, to: -1, a: Number.NaN, b: Number.NaN, key: '' };
+  /**
+   * What was at the sync point (and the scroll position it was seen at): kept there when the lines change
+   * size, unless the page has been scrolled since (to a change, say), and the scroll is yet to be heard.
+   */
+  private at: { id: string; t: number; c: number; top: number } | null = null;
+  /**
+   * The lines as last laid out on the page. The grid gives new lines as it renders, before the page
+   * changes: what is on the screen until then (for keeping the reader's place) is read from these.
+   */
+  private shown: { L: Lines; m: Meta } | null = null;
+  /** A smooth scroll of ours is under way; moving the page to keep the reader's place would stop it. */
+  private smoothUntil = 0;
+  private ro: ResizeObserver | null = null;
+  private scroller(): HTMLElement | null {
+    return this.parts?.scroller ?? null;
+  }
+
+  private readonly onScroll = () => this.sync();
+  /** The current change, whose band is drawn more strongly. */
+  current = -1;
+
+  /** Lays out these columns from now on. */
+  attach(parts: ElasticParts): void {
+    this.detach();
+    this.parts = parts;
+    parts.scroller.addEventListener('scroll', this.onScroll, { passive: true });
+    // The columns change size when their lines first render, when fonts arrive and when the window is resized.
+    if (typeof ResizeObserver === 'function') {
+      this.ro = new ResizeObserver(() => this.refresh());
+      this.ro.observe(parts.a);
+      this.ro.observe(parts.b);
+    }
+  }
+
+  /** Stops laying out the columns (the lines, and their heights, are kept for the next ones). */
+  detach(): void {
+    this.parts?.scroller.removeEventListener('scroll', this.onScroll);
+    this.ro?.disconnect();
+    this.ro = null;
+    this.parts = null;
+    this.measured = null;
+    this.applied = { a: Number.NaN, b: Number.NaN };
+    this.drawn = { from: 0, to: -1, a: Number.NaN, b: Number.NaN, key: '' };
+  }
+
+  /* ------------------------------------------------- the lines to render */
+
+  /**
+   * The grid's lines, given as it renders (it renders the lines `windows` says after this). The same
+   * lines again change nothing; new ones keep the measured heights of those that were there before.
+   */
+  setLines(m: LineMeta): void {
+    if (m === this.given) return;
+    this.given = m;
+    this.meta = metaOf(m);
+    this.all = m.keys.length <= ALL_LINES_UP_TO;
+    this.ha.adopt(m.keys, (i) => this.estimate('a', i));
+    this.hb.adopt(m.keys, (i) => this.estimate('b', i));
+    this.align();
+    this.rewindow(false, true);
+  }
+
+  /** The lines each column renders (null: all of them): the same object until they change. */
+  readonly windows = (): Windows => this.win;
+
+  /** Hears the lines to render change (the page scrolled to others). */
+  readonly subscribe = (fn: () => void): (() => void) => {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  };
+
+  /** How tall the spacers before and after a column's rendered lines are. */
+  space(side: 'a' | 'b', span: Span): [before: number, after: number] {
+    const h = side === 'a' ? this.ha : this.hb;
+    return [h.sum(0, span[0]), h.sum(span[1], h.n)];
+  }
+
+  private estimate(side: 'a' | 'b', i: number): number {
+    const m = this.meta;
+    if (!m) return 0;
+    const shape = (side === 'a' ? m.sa : m.sb)[i];
+    if (shape === NONE) return 0;
+    if (shape === FOLD) return this.est.fold;
+    if (shape === PAGE) return this.est.page;
+    const t = this.est[side];
+    const chars = (side === 'a' ? m.ca : m.cb)[i]!;
+    return this.est.base + Math.max(0, Math.ceil(chars / t.chars) - 1) * t.line;
+  }
+
+  /** The aligned layout of the lines' heights. */
+  private align(): void {
+    const lines = alignLines(this.ha.top(), this.hb.top(), this.ha.total() + this.cap.a, this.hb.total() + this.cap.b);
+    const changed = !this.lines || lines.total !== this.lines.total || lines.n !== this.lines.n || lines.v.some((x, i) => x !== this.lines!.v[i]);
+    this.lines = lines;
+    if (changed) this.version++;
+  }
+
+  /**
+   * Works out the lines to render for the screen as last seen; with `notify`, tells the grid when they
+   * change. `fresh`: the lines are others (the window rendered before counts them differently).
+   */
+  private rewindow(notify: boolean, fresh = false): void {
+    const L = this.lines;
+    let next: Windows = null;
+    if (!this.all && L) {
+      const { s, h, sMax } = this.seen;
+      const o = columnOffsets(L, s, h, sMax);
+      const a = windowFor(this.ha, fresh ? null : (this.win?.a ?? null), s - o.a, s - o.a + h, false)!;
+      const b = windowFor(this.hb, fresh ? null : (this.win?.b ?? null), s - o.b, s - o.b + h, false)!;
+      next = this.win && this.win.a === a && this.win.b === b ? this.win : { a, b };
+    }
+    if (next === this.win) return;
+    this.win = next;
+    if (notify) for (const fn of this.listeners) fn();
+  }
+
+  /* ---------------------------------------------------------- measuring */
+
+  /** The columns rendered again: their lines are measured, and lined up. */
+  rendered(): void {
+    this.refresh();
+  }
+
+  /**
+   * Measures the lines on the page (the others keep their heights), keeping what was at the sync point
+   * there, and lines the columns up.
+   */
+  refresh(keep = true): void {
+    const p = this.parts;
+    const sc = this.scroller();
+    const m = this.meta;
+    if (!p || !sc || !m) return;
+    const at = keep && performance.now() > this.smoothUntil && this.at && Math.abs(this.at.top - sc.scrollTop) < 1 ? this.at : null;
+    this.learn(p);
+    this.measureLines(p.a, this.ha, 'a');
+    this.measureLines(p.b, this.hb, 'b');
+    this.align();
+    this.gridTop = p.grid.offsetTop;
+    this.head = (sc.querySelector('.colheads') as HTMLElement | null)?.offsetHeight ?? 0;
+    this.gut = p.bands.clientWidth;
+    this.side = (p.a.querySelector('.egut') as HTMLElement | null)?.offsetWidth ?? 0;
+    const L = this.lines!;
+    const height = `${L.total}px`;
+    if (p.grid.style.height !== height) p.grid.style.height = height;
+    this.fitSpacers(p.a, this.ha);
+    this.fitSpacers(p.b, this.hb);
+    if (at) this.goTo(sc, at.id, at.t, at.c);
+    this.sync(true);
+  }
+
+  /** Each rendered line's height, from the page. */
+  private measureLines(col: HTMLElement, h: Heights, side: 'a' | 'b'): void {
+    const m = this.meta!;
+    const shapes = side === 'a' ? m.sa : m.sb;
+    for (let el = col.firstElementChild as HTMLElement | null; el; el = el.nextElementSibling as HTMLElement | null) {
+      const i = el.dataset.i;
+      if (i === undefined) {
+        if (el.classList.contains('ecap')) this.cap[side] = el.offsetHeight;
+        continue;
+      }
+      const line = Number(i);
+      const height = el.offsetHeight;
+      h.measured(line, height);
+      // Folds and page breaks are all alike: the next estimated as this one is.
+      if (shapes[line] === FOLD) this.est.fold = height;
+      else if (shapes[line] === PAGE) this.est.page = height;
+    }
+  }
+
+  /**
+   * The text's metrics, from the page: when they change (the column's width, its fonts), the lines not
+   * measured since are estimated again.
+   */
+  private learn(p: ElasticParts): void {
+    const width = p.a.clientWidth;
+    const ma = lineMetrics(p.grid, 'a');
+    const mb = lineMetrics(p.grid, 'b');
+    // A line with one line of text (its cell's height, or its gutter's when that is taller): the shortest
+    // unchanged line seen, as some of those on the page may be headings.
+    const seen = Math.min(smallestTextLine(p.a) ?? Infinity, smallestTextLine(p.b) ?? Infinity);
+    const e = this.est;
+    const base = Number.isFinite(seen) && seen < e.base ? seen : e.base;
+    const changed = ma.line !== e.a.line || ma.chars !== e.a.chars || mb.line !== e.b.line || mb.chars !== e.b.chars || base !== e.base;
+    if (changed) {
+      this.est = { ...e, a: ma, b: mb, base };
+      this.ha.reestimate((i) => this.estimate('a', i));
+      this.hb.reestimate((i) => this.estimate('b', i));
+    }
+    this.ha.widthIs(width, (i) => this.estimate('a', i));
+    this.hb.widthIs(p.b.clientWidth, (i) => this.estimate('b', i));
+  }
+
+  /** The spacers stand for their lines' heights as they are now (some may have been estimated again). */
+  private fitSpacers(col: HTMLElement, h: Heights): void {
+    const win = this.win;
+    if (!win) return;
+    const span = col === this.parts?.a ? win.a : win.b;
+    const first = col.firstElementChild as HTMLElement | null;
+    const last = col.lastElementChild?.previousElementSibling as HTMLElement | null;
+    const set = (el: HTMLElement | null, px: number) => {
+      if (!el?.classList.contains('espace')) return;
+      const v = `${px}px`;
+      if (el.style.height !== v) el.style.height = v;
+    };
+    set(first, h.sum(0, span[0]));
+    set(last, h.sum(span[1], h.n));
+  }
+
+  /** Scrolls so that line `id`, `t` of the way through, is `c` px down the screen. */
+  private goTo(sc: HTMLElement, id: string, t: number, c: number): void {
+    const L = this.lines;
+    const i = this.meta?.index.get(id);
+    if (!L || i === undefined) return;
+    const y = L.v[i]! + t * (L.v[i + 1]! - L.v[i]!);
+    const top = Math.max(0, y - c - this.head + this.gridTop);
+    if (Math.abs(top - sc.scrollTop) >= 1) sc.scrollTop = top;
+  }
+
+  private view(sc: HTMLElement): { s: number; h: number; sMax: number } {
+    const shift = this.head - this.gridTop;
+    return { s: sc.scrollTop + shift, h: Math.max(1, sc.clientHeight - this.head), sMax: sc.scrollHeight - sc.clientHeight + shift };
+  }
+
+  /** Shifts the columns for the current scroll position, draws the bands in view, and renders the lines coming into view. */
+  sync(force = false): void {
+    const sc = this.scroller();
+    const p = this.parts;
+    const L = this.lines;
+    const m = this.meta;
+    if (!sc || !p || !L || !m || !L.n) return;
+    const { s, h, sMax } = this.view(sc);
+    this.seen = { s, h, sMax };
+    const o = columnOffsets(L, s, h, sMax);
+    this.at = { id: m.ids[o.line]!, t: o.t, c: o.y - s, top: sc.scrollTop };
+    this.shown = { L, m };
+    // Whole device pixels keep the text crisp; the columns stay inside the grid all the same.
+    const dpr = window.devicePixelRatio || 1;
+    const snap = (x: number, len: number) => Math.min(Math.round(x * dpr) / dpr, Math.max(0, L.total - len));
+    const a = snap(o.a, L.lenA);
+    const b = snap(o.b, L.lenB);
+    if (a !== this.applied.a) p.a.style.transform = `translateY(${a}px)`;
+    if (b !== this.applied.b) p.b.style.transform = `translateY(${b}px)`;
+    this.applied = { a, b };
+    this.drawBands(p.bands, L, m, s, h, force);
+    this.rewindow(true);
+  }
+
+  /**
+   * The bands of the changes in view (and a screen either side, so scrolling
+   * between changes, where the columns do not move, needs no drawing). The
+   * drawing stays inside the grid: below it, it would make the page longer,
+   * and with it the room to scroll.
+   */
+  private drawBands(svg: SVGSVGElement, L: Lines, m: Meta, s: number, h: number, force: boolean): void {
+    const { a, b } = this.applied;
+    const d = this.drawn;
+    const key = `${this.version}:${this.current}:${this.gut}:${this.side}`;
+    const covered = (s - h / 2 >= d.from || d.from <= 0) && (s + h * 1.5 <= d.to || d.to >= L.total);
+    if (!force && a === d.a && b === d.b && key === d.key && covered) return;
+    const from = Math.min(Math.max(0, Math.floor(s - h)), Math.floor(L.total));
+    const to = Math.max(from, Math.min(Math.ceil(s + 2 * h), Math.floor(L.total)));
+    this.drawn = { from, to, a, b, key };
+    svg.style.top = `${from}px`;
+    svg.style.height = `${to - from}px`;
+    const xa = this.side;
+    const xb = this.gut - this.side;
+    let out = '';
+    for (const r of m.ranges) {
+      const a0 = a + L.a[r.first]! - from;
+      const a1 = a + L.a[r.last + 1]! - from;
+      const b0 = b + L.b[r.first]! - from;
+      const b1 = b + L.b[r.last + 1]! - from;
+      if (Math.max(a1, b1) < 0 || Math.min(a0, b0) > to - from) continue;
+      const path = bandPath(xa, xb, this.gut, a0, a1, b0, b1);
+      const cls = `k-${r.kind}${r.hunk === this.current ? ' cur' : ''}`;
+      out += `<path class="band ${cls}" data-hunk="${r.hunk}" d="${path.fill}"/><path class="band-edge ${cls}" d="${path.edges}"/>`;
+    }
+    svg.innerHTML = out;
+  }
+
+  /** The aligned layout, for the overview and for stepping between changes. */
+  measure(): Layout | null {
+    const sc = this.scroller();
+    const p = this.parts;
+    const L = this.lines;
+    const m = this.meta;
+    if (!sc || !p || !L || !m) return null;
+    const key = `e${this.version}:${sc.scrollHeight}:${sc.clientWidth}`;
+    if (this.measured?.key === key) return this.measured;
+    const rows: RowBox[] = [];
+    for (let i = 0; i < L.n; i++) rows.push({ top: this.gridTop + L.v[i]!, height: L.v[i + 1]! - L.v[i]!, kind: m.kinds[i]!, hunk: m.hunks[i]!, a: m.ca[i]!, b: m.cb[i]! });
+    const hunks = m.ranges.map((r) => ({ hunk: r.hunk, top: this.gridTop + L.v[r.first]!, bottom: this.gridTop + L.v[r.last + 1]!, kind: r.kind }));
+    const ma = lineMetrics(p.grid, 'a');
+    const mb = lineMetrics(p.grid, 'b');
+    this.measured = { key, total: sc.scrollHeight, head: this.head, rows, hunks, line: { a: ma.line, b: mb.line }, chars: { a: ma.chars, b: mb.chars } };
+    return this.measured;
+  }
+
+  /**
+   * Scrolls a change into view: a short one a third of the way down, a long one to the top. Lines on the
+   * way may have had estimated heights, and been measured as the page scrolled: once it has settled, it
+   * is aimed again, a few times at most. A change far away in a long document is jumped to (smoothly,
+   * the page would pass thousands of lines, measuring them).
+   */
+  scrollToHunk(hunk: number, smooth: boolean, tries = 3): void {
+    const sc = this.scroller();
+    const L = this.lines;
+    const i = this.meta?.byHunk.get(hunk);
+    if (!sc || !L || i === undefined) return;
+    const r = this.meta!.ranges[i]!;
+    const top = L.v[r.first]!;
+    const size = L.v[r.last + 1]! - top;
+    const { h } = this.view(sc);
+    const s = size < h * 0.8 ? top - (h - size) / 3 : top - 12;
+    const target = Math.max(0, s - this.head + this.gridTop);
+    if (Math.abs(target - sc.scrollTop) < 2) return;
+    const glide = smooth && (this.all || Math.abs(target - sc.scrollTop) < 3 * h);
+    if (tries > 0) {
+      const started = Date.now();
+      const settle = () => {
+        this.smoothUntil = 0;
+        if (Date.now() - started > 2500 || !this.lines || this.scroller() !== sc) return;
+        const j = this.meta?.byHunk.get(hunk);
+        if (j === undefined) return;
+        const view = this.view(sc);
+        const y = this.lines.v[this.meta!.ranges[j]!.first]!;
+        if (y < view.s || y > view.s + view.h - 60) this.scrollToHunk(hunk, false, tries - 1);
+      };
+      // After the scroll, and the lines it brought onto the page, are measured.
+      const later = () => requestAnimationFrame(() => requestAnimationFrame(settle));
+      if (glide && 'onscrollend' in sc) sc.addEventListener('scrollend', later, { once: true });
+      else setTimeout(later, glide ? 500 : 0);
+    }
+    if (glide) this.smoothUntil = performance.now() + 1500;
+    sc.scrollTo({ top: target, behavior: glide ? 'smooth' : 'auto' });
+  }
+
+  /** The lines at the top of the screen, as the aligned grid records them (as the page shows them: see `shown`). */
+  capture(): Anchor {
+    const sc = this.scroller();
+    const L = this.shown?.L;
+    const m = this.shown?.m;
+    if (!sc || !L || !m || !L.n) return [];
+    const { s, h } = this.view(sc);
+    const out: Anchor = [];
+    for (let i = Math.max(0, lineAt(L.v, s) - 1); i < L.n && out.length < 12; i++) {
+      if (L.v[i + 1]! <= s) continue;
+      if (L.v[i]! > s + h) break;
+      if (m.ids[i]) out.push({ id: m.ids[i]!, offset: this.gridTop + L.v[i]! - sc.scrollTop });
+    }
+    return out;
+  }
+
+  /** Puts the first of the anchor's lines that is still there back where it was. */
+  restore(anchor: Anchor): void {
+    const sc = this.scroller();
+    if (!sc || !this.parts) return;
+    this.refresh(false);
+    const L = this.lines;
+    const m = this.meta;
+    for (const a of anchor) {
+      const i = m?.index.get(a.id);
+      if (!L || i === undefined) continue;
+      const top = this.gridTop + L.v[i]! - a.offset;
+      if (Math.abs(top - sc.scrollTop) > 1) sc.scrollTop = top;
+      this.sync(true);
+      return;
+    }
+  }
+}
+
+/** The last line that starts at or above `y` (0 above the first). */
+function lineAt(v: Float64Array, y: number): number {
+  let lo = 0;
+  let hi = v.length - 2;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (v[mid]! <= y) lo = mid;
+    else hi = mid - 1;
+  }
+  return Math.max(0, lo);
+}
+
+/** The shortest line of text on the page in a column (a line with one line of text): null when there is none. */
+function smallestTextLine(col: HTMLElement): number | null {
+  let min = Number.POSITIVE_INFINITY;
+  let seen = 0;
+  for (let el = col.firstElementChild as HTMLElement | null; el && seen < 200; el = el.nextElementSibling as HTMLElement | null) {
+    if (el.dataset.i === undefined || !el.classList.contains('k-eq') || el.classList.contains('gap')) continue;
+    seen++;
+    const h = el.offsetHeight;
+    if (h > 0 && h < min) min = h;
+  }
+  return Number.isFinite(min) ? min : null;
+}
+
+/** What the layout reads of the grid's lines: their changes' first and last lines too. */
+function metaOf(m: LineMeta): Meta {
+  const n = m.keys.length;
+  const meta: Meta = { ids: m.ids, index: new Map(), kinds: m.kinds, hunks: m.hunks, ca: m.ca, cb: m.cb, sa: m.sa, sb: m.sb, ranges: [], byHunk: new Map() };
+  let kinds = new Set<string>();
+  for (let i = 0; i < n; i++) {
+    const id = m.ids[i]!;
+    if (id && !meta.index.has(id)) meta.index.set(id, i);
+    const hunk = m.hunks[i]!;
+    if (hunk < 0) continue;
+    let r = meta.ranges[meta.ranges.length - 1];
+    if (r?.hunk !== hunk) {
+      if (r) r.kind = rangeKind(kinds);
+      kinds = new Set();
+      r = { hunk, first: i, last: i, kind: 'mod' };
+      meta.byHunk.set(hunk, meta.ranges.length);
+      meta.ranges.push(r);
+    }
+    r.last = i;
+    const k = m.kinds[i]!.replace(/^t/, '');
+    if (k === 'mod' || k === 'del' || k === 'ins') kinds.add(k);
+  }
+  const last = meta.ranges[meta.ranges.length - 1];
+  if (last) last.kind = rangeKind(kinds);
+  return meta;
+}
+
+function rangeKind(kinds: Set<string>): HunkBox['kind'] {
+  return kinds.size === 1 ? ([...kinds][0] as HunkBox['kind']) : 'mod';
+}

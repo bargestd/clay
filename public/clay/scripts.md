@@ -346,8 +346,9 @@ The **Time** tab says how long each script takes in a frame, whatever it is writ
 
 ## The window
 
-- Every script opens in a tab. A tab can be dragged along the row. **Split right**, the button at the end of the row, or the tab's own menu gives two views; a tab can be dragged, or sent with its menu, from one to the other. A view whose last tab is closed goes away.
-- The **Console** is along the bottom. Its buttons put it in the dock at the side or in a window of its own, and the button in the status bar hides and shows it.
+- Every script opens in a tab. A tab can be dragged along the row. **Split** at the end of the row gives two groups of tabs; a tab can be dragged, or sent with its menu, from one to the other. A group whose last tab is closed goes away.
+- The **⋮** at the end of a row has the rest: split down, unsplit, change orientation, **Sync scroll** (the two go along together), close them all, and **Configure editor tabs**: where a script opens, how many tabs a group holds, and which comes forward as one is closed.
+- The **Console** is under the code. Its menu puts it along the whole bottom, in the dock at the side or in a window of its own, and the button in the status bar hides and shows it.
 - A right click works everywhere: in Files, on a script, on a tab, in the code. From a script's menu you can rename it, make a copy, see what it is on, open it **in another program** or show its **folder**.
 - At the bottom right, in the status bar: where you are, the colours, line ends, what a line is set in by, and a lock against typing.
 
@@ -361,7 +362,7 @@ Any tab can be carried to the other side, or onto another tab to share its place
 
 ## As a graph
 
-The button **As a graph**, at the end of the row of open scripts, shows a JavaScript script as nodes and wires. It is the same script: change a node and its line of code changes, change the code and the nodes change. Press **Split the view** first to have the code on one side and the graph on the other.
+At the top right of a JavaScript script are **Code**, **Graph** and **Both**. Graph shows it as nodes and wires. It is the same script: change a node and its line of code changes, change the code and the nodes change. Both has them beside each other; drag the line between them.
 
 - White wires say what comes next. Coloured ones carry a value. Drag from a dot to a dot; let go on the canvas to pick what comes there.
 - **Add a node**, a double click or Tab lists everything a script can do. With a node picked, the new one goes after it.
@@ -373,13 +374,15 @@ Scripts in Rust, Zig, C++ and the rest are written only. Where the nodes stand i
 
 ## Git
 
-The second tab on the left keeps the project's history with git, in the Clay app on the computer the project is on. **Start with git** begins it.
+**Commit**, the second tab on the left, keeps the project's history with git, in the Clay app on the computer the project is on. **Start with git** begins it.
 
-- It lists what has changed. Click a file to see its lines, tick what belongs together, write what it does and press **Commit**.
-- **Throw away what changed**, in a file's right-click menu, puts it back as it was.
-- The branch's name at the top makes a new branch or changes to another.
-- **Add a place to send it** takes the address of an empty repository, on GitHub or anywhere else. Then **Send** and **Get** do what they say, with the sign-in git already has on your computer. Clay asks for no password and keeps none.
-- Click a line of the history to see what that commit did.
+- **Changes** are files git knows, **Unversioned Files** are new to it. New scripts are ticked for you; tick any other new file that belongs in it. Write what it does and press **Commit**.
+- Click a file to see what changed: **Split** has before and after beside each other, **Unified** one under the other. Ctrl or ⌘ picks one more, Shift picks all from one to the other.
+- **Roll back** puts what is picked back as it was committed. **Shelve** does too, but keeps what you did: the same button brings it back.
+- The eye groups the files by **Directory** or **Repository**, and shows **Ignored Files**.
+- **Amend** puts the last commit right, until it is sent: what is ticked goes into it, with the words you leave there.
+- The branch's name, in the status bar, makes a new branch or changes to another, and gets and sends. **Commit and push** does both at once. The first time it asks for the address of an empty repository, on GitHub or anywhere else. It uses the sign-in git already has on your computer. Clay asks for no password and keeps none.
+- **History**, on the right, has the commits. Click one for its files, and a file to see what was done to it. The arrows go from change to change and on into the next file. **Settings ▸ Code ▸ All files in one place** shows them one under another instead.
 
 ## Writing it
 

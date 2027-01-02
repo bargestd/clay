@@ -22,6 +22,7 @@ import { EllipsisVertical, PanelRightOpen, PictureInPicture2, X } from 'lucide-r
 import { Ray } from 'three';
 import { MAX_GROUPS, createDock, groupOf, newOn, onSide, useDock, type Layout, type Side, type UseDock } from '../frame/dock';
 import { openWide, setFrame, useFrame, useOpenNow } from '../frame/prefs';
+import { LOWS, createLows, type Low, type UseLow } from '../frame/lows';
 import { dropAt, hoverAt, showGhost } from '../frame/dockDrag';
 import { MENU_ITEM, type MenuItem, type MenuSection } from '@sculptor/core/contextMenu';
 import { useEditor } from '@sculptor/state/store';
@@ -91,13 +92,16 @@ export interface DockKit {
   rails: 'right' | 'both';
   /** whether it has the options bar, until somebody turns it on or off for themselves (`barOn`) */
   bar: boolean;
+  /** which places along the bottom its tabs can be put in, and what is in them */
+  lows: readonly Low[];
+  useLow: UseLow;
   /** the tab that is its list, where it has no list of the frame's: what the List key shows */
   home?: string;
 }
 /** what a window chooses of the frame (Kobina, 2 Jan 2027): one rail of tabs on the right or one on each side, the options bar or none. The frame's own
  *  list is asked for by giving one (`list`, DocShell.tsx); a window with a list of its own in a tab says which here */
-export type Frame = Partial<Pick<DockKit, 'rails' | 'bar' | 'home'>>;
-const kitOf = (id: string, dock: UseDock, key: string, f: Frame = {}): DockKit => ({ rails: 'right', bar: true, ...f, id, useDock: dock, useFloat: createFloat(key, dock), info: new Map(), slots: new Map() });
+export type Frame = Partial<Pick<DockKit, 'rails' | 'bar' | 'home' | 'lows'>> & { /** the tabs that begin along the bottom */ low?: Record<string, Low> };
+const kitOf = (id: string, dock: UseDock, key: string, f: Frame = {}): DockKit => ({ rails: 'right', bar: true, lows: [], ...f, id, useLow: createLows(`clay.lows.${id}`, f.low), useDock: dock, useFloat: createFloat(key, dock), info: new Map(), slots: new Map() });
 export const cityKit = kitOf('city', useDock, 'accra.dockFloat.v1');
 export const makeKit = (id: string, first: (tabs: readonly string[]) => Layout, f: Frame = {}): DockKit => kitOf(id, createDock(`accra.dock.${id}`, first, f.rails === 'both'), `accra.dockFloat.${id}`, f);
 /** whether a window's options bar shows: as it was set by hand, or as the window has it */
@@ -155,7 +159,8 @@ export const tabInfo = (id: string, kit: DockKit = cityKit): { title: string; ic
 export function showTab(id: string, soft = false, kit: DockKit = cityKit): void {
   const f = kit.useFloat.getState(), d = kit.useDock.getState();
   if (kit === cityKit && useOpenNow.getState().low === id) return;
-  if (f.wins[id]) f.raise(id);
+  if (kit.useLow.getState().at[id]) kit.useLow.getState().show(id);
+  else if (f.wins[id]) f.raise(id);
   else if (d.tabs.includes(id)) { if (soft) d.reveal(id); else d.show(id); }
   else if (kit === cityKit && (id === 'assets' || id === 'sound') && !soft) openWide(id);
 }
@@ -179,8 +184,9 @@ export function TabPortals() {
 }
 /** the same for a document's dock, whose tabs are drawn by the document (`list`: the list's pane is open) */
 export function KitPortals({ nodes, list }: { nodes: Record<string, ReactNode>; list: boolean }) {
-  const kit = useContext(KitCtx), groups = kit.useDock((s) => s.groups), wins = kit.useFloat((s) => s.wins);
+  const kit = useContext(KitCtx), groups = kit.useDock((s) => s.groups), wins = kit.useFloat((s) => s.wins), low = kit.useLow((s) => s.on);
   const ids = new Set<string>(Object.keys(wins));
+  for (const t of Object.values(low)) if (t) ids.add(t);
   for (const g of groups) if (g.active) ids.add(g.active);
   if (list) ids.add('layers');
   return <>{[...ids].filter((id) => id in nodes).map((id) => createPortal(<AllFields.Provider value={id !== 'layers'}>{nodes[id]}</AllFields.Provider>, slotFor(id, kit), id))}</>;
@@ -203,13 +209,25 @@ function firstRect(id: string, from?: Element | null): FloatRect {
 export function popOutTab(id: string, from?: Element | null, at?: { x: number; y: number }, kit: DockKit = cityKit): void {
   const r = firstRect(id, from);
   if (at) { r.x = Math.max(8, Math.min(at.x - 70, innerWidth - r.w - 8)); r.y = Math.max(8, Math.min(at.y - 18, innerHeight - 120)); }
+  kit.useLow.getState().put(id, null);
   kit.useFloat.getState().popOut(id, r);
   const d = kit.useDock.getState(), g = groupOf(d, id);
   if (g?.active === id) d.shut(g.id);
 }
 
+/** a docked tab, or one in a window, to one of the places along the bottom */
+export function lowTab(id: string, where: Low, kit: DockKit): void {
+  kit.useLow.getState().put(id, where); kit.useFloat.getState().shut(id);
+  const d = kit.useDock.getState(), g = groupOf(d, id);
+  if (g?.active === id) d.shut(g.id);
+}
+/** shown where it is, or put out of sight there */
+export function flipTab(id: string, kit: DockKit): void {
+  const l = kit.useLow.getState(), w = l.at[id];
+  if (w) { if (l.on[w] === id) l.hide(w); else l.show(id); } else if (kit.useFloat.getState().wins[id]) kit.useFloat.getState().raise(id); else kit.useDock.getState().toggle(id);
+}
 /** a tab put away until it is ticked again in the Clay menu */
-export function dismissTab(id: string, kit: DockKit = cityKit): void { kit.useFloat.getState().shut(id); kit.useDock.getState().dismiss(id); }
+export function dismissTab(id: string, kit: DockKit = cityKit): void { kit.useLow.getState().put(id, null); kit.useFloat.getState().shut(id); kit.useDock.getState().dismiss(id); }
 /** a group and its tabs put away; the windows of its tabs stay open */
 export const dismissGroup = (id: string, kit: DockKit = cityKit): void => kit.useDock.getState().dismissGroup(id, new Set(Object.keys(kit.useFloat.getState().wins)));
 
@@ -241,6 +259,7 @@ function workArea(kit: DockKit): FloatRect {
 export function resetDocks(kit: DockKit = cityKit): void {
   const f = kit.useFloat.getState();
   for (const id of Object.keys(f.wins)) f.shut(id);
+  kit.useLow.getState().reset();
   kit.useDock.getState().reset();
 }
 
@@ -258,11 +277,13 @@ export function dockSections(kit: DockKit = cityKit): MenuSection {
 /** the menu of tab `id`, docked in group `group` or (none) in its window */
 export function openDockMenu(id: string, at: { x: number; y: number }, group?: string, kit: DockKit = cityKit): void {
   const f = kit.useFloat.getState(), d = kit.useDock.getState();
-  const home = groupOf(d, id)?.id, win = f.wins[id];
+  const home = groupOf(d, id)?.id, win = f.wins[id], low = kit.useLow.getState().at[id];
   const items: MenuItem[] = [];
   if (group) items.push({ id: 'pop', kind: MENU_ITEM.ACTION, label: 'Pop out into a window', icon: 'popOut', run: () => popOutTab(id, document.querySelector(`[data-dock-menu="${id}"]`), undefined, kit) });
-  else items.push({ id: 'back', kind: MENU_ITEM.ACTION, label: 'Dock it back', icon: 'dockBack', run: () => f.dockBack(id) });
-  const to = (g: string) => { kit.useFloat.getState().shut(id); kit.useDock.getState().move(id, g); };
+  else items.push({ id: 'back', kind: MENU_ITEM.ACTION, label: 'Dock it back', icon: 'dockBack', run: () => { kit.useLow.getState().put(id, null); f.dockBack(id); } });
+  if (low) items.push({ id: 'pop', kind: MENU_ITEM.ACTION, label: 'Pop out into a window', icon: 'popOut', run: () => popOutTab(id, null, undefined, kit) });
+  for (const l of LOWS) if (kit.lows.includes(l.id) && low !== l.id) items.push({ id: l.id, kind: MENU_ITEM.ACTION, label: l.name, icon: l.icon, run: () => lowTab(id, l.id, kit) });
+  const to = (g: string) => { kit.useLow.getState().put(id, null); kit.useFloat.getState().shut(id); kit.useDock.getState().move(id, g); };
   items.push({
     id: 'move', kind: MENU_ITEM.SUBMENU, label: group ? 'Move to' : 'Dock it into', icon: 'dockMove',
     items: [

@@ -1,6 +1,6 @@
 /* (a light's pane: how much light, on a slider that goes by tens; and what is drawn over the view) */
 .li-lumens { display: grid; grid-template-columns: 1fr auto; font-size: 12px; }
-.li-lumens input { grid-column: 1 / -1; width: 100%; margin: 5px 0 2px; accent-color: var(--accent); }
+.li-lumens input { grid-column: 1 / -1; width: 100%; margin: 5px 0 2px; accent-color: var(--ui-on); }
 .li-lumens b { font-variant-numeric: tabular-nums; }
 .li-over { position: fixed; pointer-events: none; z-index: 2; overflow: hidden; }
 .li-over.live circle { pointer-events: auto; cursor: pointer; }

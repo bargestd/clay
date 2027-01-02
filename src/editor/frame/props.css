@@ -116,8 +116,8 @@
 .clay .fr-props .switch-row .sw.mixed i { left: 8px; background: #fff; }
 .clay .fr-props .toggle { min-height: 28px; margin: 0; color: var(--fr-t2); }
 .clay :is(.fr-props, .fr-opts, .hierarchy) input[type='checkbox'] { appearance: none; flex: none; width: 15px; height: 15px; margin: 0; padding: 0; border: 0; border-radius: 4px; background: var(--fr-f3) center / 11px no-repeat; cursor: pointer; }
-.clay :is(.fr-props, .fr-opts, .hierarchy) input[type='checkbox']:checked { background-color: var(--accent);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E"); }
+.clay :is(.fr-props, .fr-opts, .hierarchy) input[type='checkbox']:checked { background-color: var(--ui-on);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231b1b1b' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E"); }
 .clay .fr-props .color-row input[type='color'] { appearance: none; width: 20px; height: 20px; border-radius: 50%; overflow: hidden; box-shadow: inset 0 0 0 1px #ffffff2b; }
 .clay .fr-props input[type='color']::-webkit-color-swatch-wrapper { padding: 0; }
 .clay .fr-props input[type='color']::-webkit-color-swatch { border: 0; border-radius: 50%; }
@@ -211,5 +211,5 @@
 .clay .fr-opts .to-readout { border: 0; background: none; padding: 0; }
 .clay .fr-props :is(.car-role, .face-cards h4, .veh-tiles h4) { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 500; color: var(--fr-t2); margin-top: 10px; }
 .clay .hierarchy .hier-actions[inert] .hier-action { opacity: .35; }
-.clay :is(.fr-props, .fr-opts, .hierarchy) input[type='checkbox']:indeterminate { background-color: var(--accent);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round'%3E%3Cpath d='M6 12h12'/%3E%3C/svg%3E"); }
+.clay :is(.fr-props, .fr-opts, .hierarchy) input[type='checkbox']:indeterminate { background-color: var(--ui-on);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231b1b1b' stroke-width='3.4' stroke-linecap='round'%3E%3Cpath d='M6 12h12'/%3E%3C/svg%3E"); }

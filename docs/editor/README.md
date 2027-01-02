@@ -15,6 +15,7 @@ Its look was then rebuilt to the design: chapter 8 says how it looks, chapter 9 
 | [8. The visual language](08-visual-style.md) | **The approved design's look**: every colour, text size, measure, icon rule, part and state, with pictures |
 | [9. How the game's editor looks today](09-game-editor-today.md) | What still differs from the design, and how it looked before |
 | [10. The engine's windows](10-engine-windows.md) | Tables, Panels, Errors, trigger areas, play from here, watching a graph |
+| [11. The regions](11-regions.md) | **The name of every part of the screen**, and how a window turns each on |
 
 ## In one minute
 

@@ -10,8 +10,8 @@
 .car-role span { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity: .7; }
 .car-card { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px; padding: 5px; min-width: 0;
   background: var(--panel-2); border: 1px solid var(--border); border-radius: 7px; cursor: grab; }
-.car-card:hover { border-color: var(--accent); }
-.car-card.on { border-color: var(--accent); background: var(--accent-tint-strong); box-shadow: 0 0 0 1px var(--accent) inset; }
+.car-card:hover { border-color: var(--ui-ring); }
+.car-card.on { border-color: var(--ui-ring); background: var(--ui-seg); box-shadow: 0 0 0 1px var(--ui-ring) inset; }
 .car-thumb { position: relative; display: block; padding: 0; border: 0; border-radius: 5px; overflow: hidden; cursor: pointer; align-self: start;
   background: var(--sunken); }
 .car-thumb img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; }
@@ -32,7 +32,7 @@
 .car-acts { display: flex; align-items: center; gap: 4px; margin-top: 3px; min-width: 0; }
 .car-btn { font: inherit; font-size: 11px; padding: 2px 9px; border-radius: 5px; cursor: pointer; color: var(--text);
   background: var(--raised); border: 1px solid var(--border); }
-.car-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--text-strong); }
+.car-btn:hover:not(:disabled) { border-color: var(--ui-ring); color: var(--text-strong); }
 .car-btn:disabled { opacity: .45; cursor: default; }
 .car-src { margin-left: auto; min-width: 0; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .car-src-none { color: var(--muted); opacity: .7; }
@@ -54,8 +54,8 @@
 .veh-parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
 .veh-parts button { display: flex; align-items: center; gap: 6px; font: inherit; font-size: 11.5px; padding: 4px 6px; border-radius: 6px; cursor: pointer;
   color: var(--text); background: var(--sunken); border: 1px solid var(--border); text-align: left; min-width: 0; white-space: nowrap; overflow: hidden; }
-.veh-parts button:hover { border-color: var(--accent); }
-.veh-parts button.on { border-color: var(--accent); background: var(--accent-tint-strong); box-shadow: 0 0 0 1px var(--accent) inset; }
+.veh-parts button:hover { border-color: var(--ui-ring); }
+.veh-parts button.on { border-color: var(--ui-ring); background: var(--ui-seg); box-shadow: 0 0 0 1px var(--ui-ring) inset; }
 .veh-sw { flex: none; display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, .25); }
 .veh-now { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text); }
 .fmod-stage.veh-editing { cursor: crosshair; }
@@ -73,7 +73,7 @@
   background: var(--panel); border: 1px solid var(--border); border-radius: 9px; box-shadow: var(--shadow-pop); cursor: default; font-size: 12px; color: var(--muted); }
 .veh-options:empty { display: none; }
 .veh-options label { display: inline-flex; align-items: center; gap: 6px; }
-.veh-options input[type=range] { width: 100px; accent-color: var(--accent); }
+.veh-options input[type=range] { width: 100px; accent-color: var(--ui-on); }
 .veh-options select { font: inherit; font-size: 12px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
 .veh-hint { font-size: 11.5px; color: var(--muted); }
 /* the Pack preview button: packing (a slow pulse), out of date (a dot at its corner) */
@@ -83,11 +83,11 @@
 .veh-every { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin: 2px 0 4px; }
 .veh-every button { width: 22px; height: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px;
   background: var(--sunken); border: 1px solid var(--border); cursor: pointer; }
-.veh-every button:hover { border-color: var(--accent); }
+.veh-every button:hover { border-color: var(--ui-ring); }
 .veh-every-hint { margin-left: 4px; font-size: 11px; color: var(--muted); }
 .veh-btns { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 6px; }
 .veh-btns .car-btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; }
-.veh-btns .car-btn.on { border-color: var(--accent); color: var(--text-strong); background: var(--accent-tint-strong); }
+.veh-btns .car-btn.on { border-color: var(--ui-ring); color: var(--text-strong); background: var(--ui-seg); }
 /* what a selection is now: chips of its parts (the panel's "It is" row, over the picture), and the part buttons it is */
 .veh-isnow { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
 .veh-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px 2px 5px; border-radius: 999px; font-size: 11.5px; line-height: 1.4;
@@ -106,7 +106,7 @@
 /* the pieces grouped here: a row each (its name to edit, its triangles, Select, ungroup), the selection's own marked */
 .veh-pieces { display: flex; flex-direction: column; gap: 3px; margin: 2px 0 6px; }
 .veh-piece { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 4px; padding: 2px 3px; border-radius: 6px; border: 1px solid transparent; }
-.veh-piece.on { border-color: var(--accent); background: var(--accent-tint-strong); }
+.veh-piece.on { border-color: var(--ui-ring); background: var(--ui-seg); }
 .veh-piece input { min-width: 0; font: inherit; font-size: 12px; color: var(--text-strong); background: var(--sunken); border: 1px solid var(--border); border-radius: 5px; padding: 2px 6px; }
 .veh-piece input:focus { outline: none; border-color: var(--accent); }
 .veh-piece-n { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; padding: 0 2px; }
@@ -124,11 +124,11 @@
 /* the header: help at the far left, the title in the middle, close at the right */
 .veh-head { position: absolute; left: 0; right: 0; top: 0; height: 50px; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .veh-head h2 { margin: 0; display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; color: var(--text-strong); letter-spacing: .01em; }
-.veh-head h2 svg { color: var(--accent); }
+.veh-head h2 svg { color: var(--text-strong, #f2f2f0); }
 .veh-head .fmod-name { font-weight: 450; }
 .veh-round { position: absolute; top: 7px; width: 36px; height: 36px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
   color: var(--text); cursor: pointer; pointer-events: auto; transition: background-color .12s, color .12s; }
-.veh-round:hover { background: var(--accent); border-color: transparent; color: var(--accent-on); }
+.veh-round:hover { background: var(--ui-seg); border-color: transparent; color: #fff; }
 .veh-round:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .veh-help-btn { left: 18px; }
 .veh-close { right: 18px; }
@@ -152,7 +152,7 @@
 .veh-lib .face-grid { margin-bottom: 8px; }
 .veh-rail { position: absolute; top: 60px; z-index: 3; width: 36px; height: 36px; padding: 0; border-radius: 10px; color: var(--text);
   display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
-.veh-rail:hover { color: var(--accent-text); }
+.veh-rail:hover { color: #fff; }
 .veh-rail-l { left: 28px; }
 .veh-rail-r { right: 28px; }
 
@@ -186,8 +186,8 @@
 .veh-ask-btns button { font: inherit; font-size: 12.5px; padding: 7px 14px; border-radius: 9px; border: 1px solid var(--glass-line, var(--border)); background: transparent; color: var(--text); cursor: pointer; }
 .veh-ask-btns button:hover:not(:disabled) { background: rgba(255, 255, 255, .08); color: var(--text-strong); }
 .veh-ask-btns button:disabled { opacity: .45; cursor: default; }
-.veh-ask-btns .veh-ask-main { background: var(--accent); border-color: transparent; color: var(--accent-on); font-weight: 600; }
-.veh-ask-btns .veh-ask-main:hover:not(:disabled) { background: var(--accent); color: var(--accent-on); filter: brightness(1.08); }
+.veh-ask-btns .veh-ask-main { background: #ededed; border-color: transparent; color: #141414; font-weight: 600; }
+.veh-ask-btns .veh-ask-main:hover:not(:disabled) { background: #fff; color: #141414; }
 .veh-ask-btns .veh-ask-main.veh-danger { background: #c62f28; color: #fff; }
 .veh-add { width: min(520px, calc(100% - 32px)); }
 .veh-drop { display: flex; align-items: center; gap: 10px; padding: 14px; margin-bottom: 12px; border: 1.5px dashed var(--glass-line, var(--border)); border-radius: 12px; color: var(--muted); }
@@ -203,7 +203,7 @@
 @media (max-width: 560px) { .veh-fields { grid-template-columns: 1fr; } }
 .veh-tabs button { font: inherit; font-size: 12.5px; font-weight: 500; padding: 5px 14px; border: 0; border-radius: 8px; background: transparent; color: var(--text); cursor: pointer; }
 .veh-tabs button:hover:not(:disabled):not(.on) { background: rgba(255, 255, 255, .07); }
-.veh-tabs button.on { background: var(--accent); color: var(--accent-on); }
+.veh-tabs button.on { background: var(--ui-seg); color: #fff; }
 .veh-tabs button:disabled { opacity: .4; cursor: default; }
 
 
@@ -254,7 +254,7 @@
   scrollbar-width: thin; animation: veh-rise .16s ease-out; }
 .veh-help > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
 .veh-help h3 { margin: 0; display: inline-flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 600; color: var(--text-strong); }
-.veh-help h3 svg { color: var(--accent); }
+.veh-help h3 svg { color: var(--text-strong, #f2f2f0); }
 .veh-help-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(262px, 1fr)); gap: 12px; }
 .veh-help section { padding: 12px 14px 10px; border-radius: 12px; background: rgba(255, 255, 255, .035); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
 .veh-help h4 { margin: 0 0 9px; display: flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--accent-text); }

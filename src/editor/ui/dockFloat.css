@@ -13,7 +13,7 @@
 .dfw-head { flex: none; height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 13px; cursor: grab; user-select: none;
   border-bottom: 1px solid var(--glass-line); font-size: 13px; font-weight: 600; color: var(--text-strong, var(--text)); touch-action: none; }
 .dfw-head:active { cursor: grabbing; }
-.dfw-head svg { color: var(--accent); }
+.dfw-head svg { color: var(--text-strong, #f2f2f0); }
 .dfw-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dfw-btn { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted);
   display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
@@ -35,4 +35,4 @@
 .dock-float-away p { margin: 0; }
 .dock-float-away > div { display: flex; gap: 6px; }
 .dock-float-btn { height: 26px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--raised); color: var(--text); cursor: pointer; font-size: 12px; }
-.dock-float-btn.on { background: var(--accent); border-color: transparent; color: var(--accent-on); }
+.dock-float-btn.on { background: var(--ui-seg); border-color: transparent; color: #fff; }

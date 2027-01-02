@@ -242,6 +242,7 @@ impl Host {
     fn git(&self, r: &Req, at: &Path) -> Said {
         if r.far || !self.door.has_key(r) { return no(403, "only on the computer the project is on, by its owner"); }
         if r.reads() {
+            if r.q("ignored").is_some() { return Ok(Res::json(200, crate::git::ignored(at)?).with("Cache-Control", "no-store")); }
             let (f, id) = (r.q("diff"), r.q("commit"));
             return if f.is_some() || id.is_some() { Ok(Res::new(200, crate::git::diff(at, f.as_deref(), id.as_deref())?).with("Content-Type", "text/plain; charset=utf-8").with("Cache-Control", "no-store")) } else { Ok(Res::json(200, crate::git::status(at)?).with("Cache-Control", "no-store")) };
         }

@@ -6,12 +6,12 @@ import { project } from '../../data/project';
 import { useEditor } from '@sculptor/state/store';
 import { dirtyScripts, refresh, reread, useScripts } from './play';
 
-export interface GitChange { path: string; kind: 'new' | 'changed' | 'gone' | 'moved' | 'clash'; was?: string }
+export interface GitChange { path: string; kind: 'new' | 'changed' | 'gone' | 'moved' | 'clash'; was?: string; /** git does not know it yet */ loose?: boolean }
 export interface GitCommit { id: string; by: string; at: number; text: string; sent: boolean }
-export interface GitNow { git: boolean; repo?: boolean; /** the repository is the project's alone */ own: boolean; top: string; within: string; branch: string; born: boolean; up: string; ahead: number; behind: number; remote: string; who: boolean; branches: string[]; changes: GitChange[]; log: GitCommit[] }
+export interface GitNow { git: boolean; repo?: boolean; /** the repository is the project's alone */ own: boolean; top: string; within: string; branch: string; born: boolean; up: string; ahead: number; behind: number; remote: string; who: boolean; branches: string[]; changes: GitChange[]; log: GitCommit[]; /** the last commit's own words, all of them */ last: string; /** what was put aside, the newest first */ shelf: { id: string; at: number; text: string }[] }
 /** what is shown of it in place of the code: a file's changes, or a commit's */
 export interface Shown { title: string; sub?: string; path?: string; id?: string; text: string | null }
-export const useGit = create<{ now: GitNow | null; /** why there is none */ no: string; busy: string; bad: string; marks: Record<string, string>; shown: Shown | null }>(() => ({ now: null, no: '', busy: '', bad: '', marks: {}, shown: null }));
+export const useGit = create<{ now: GitNow | null; /** why there is none */ no: string; busy: string; bad: string; marks: Record<string, string>; shown: Shown | null; /** what git was told to leave alone; null: not asked for */ ignored: string[] | null }>(() => ({ ignored: null, now: null, no: '', busy: '', bad: '', marks: {}, shown: null }));
 const get = useGit.getState, set = useGit.setState, at = (): string => (project().id ? `/__projects/${project().id}/git` : '/__city/git');
 const told = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -27,6 +27,10 @@ function marksOf(l: readonly GitChange[]): Record<string, string> {
 }
 // (a script opened, from wherever: the code is back)
 useScripts.subscribe((s, was) => { if (s.opened !== was.opened && get().shown) set({ shown: null }); });
+/** the commit being written: kept while the tab is away. `flip`: those ticked otherwise than they would be */
+export const useCommit = create<{ text: string; amend: boolean; /** what stood there before the last commit's words did */ before: string; flip: ReadonlySet<string> }>(() => ({ text: '', amend: false, before: '', flip: new Set() }));
+/** ticked unless somebody says otherwise: what git knows, what is new among the scripts (left out, the game would not run elsewhere), and all of it in a first commit */
+export const meantIn = (now: GitNow, c: GitChange): boolean => !c.loose || !now.born || c.path.startsWith('scripts/');
 let asked = 0;
 export async function look(): Promise<void> {
   const n = ++asked;
@@ -39,17 +43,26 @@ export async function look(): Promise<void> {
     const s = get().shown; if (s?.path && now.repo) { if (now.changes.some((c) => c.path === s.path)) void show(s); else set({ shown: null }); }
   } catch (e) { if (n === asked) set({ no: told(e) }); }
 }
+/** what git was told to leave alone: looked for while somebody wants to see it */
+let sought = 0;
+export async function lookIgnored(on: boolean): Promise<void> {
+  const n = ++sought;
+  if (!on) { set({ ignored: null }); return; }
+  try { const r = await fetch(`${at()}?ignored=1`, { cache: 'no-store' }); if (!r.ok) throw new Error(await r.text()); const l = await r.json() as string[]; if (n === sought) set({ ignored: l }); } catch (e) { set({ bad: told(e) }); }
+}
 let due = 0;
 /** soon, once however often it is said */
 export const lookSoon = (): void => { clearTimeout(due); due = window.setTimeout(() => void look(), 400); };
 
 /** unsaved work would be lost, or come in the way */
 const unsaved = (): boolean => dirtyScripts() || !!useEditor.getState().dirty;
-const WAITS: Record<string, string> = { commit: 'Committing', push: 'Sending', pull: 'Getting', fetch: 'Looking', switch: 'Changing branch' };
+const WAITS: Record<string, string> = { commit: 'Committing', push: 'Sending', pull: 'Getting', fetch: 'Looking', switch: 'Changing branch', shelve: 'Putting it aside', unshelve: 'Bringing it back' };
 /** false: it was not done, and why is shown */
 export async function act(what: string, more: Record<string, unknown> = {}): Promise<boolean> {
   if (get().busy) return false;
-  if ((what === 'switch' || what === 'pull') && unsaved()) { set({ bad: 'Save first: this brings other files in the place of these' }); return false; }
+  // (off the shelf: what it holds the host knows, and says no where that is more than scripts and not all is saved)
+  if (what === 'unshelve') more = { ...more, saved: !unsaved() };
+  if (/^(switch|pull)$/.test(what) ? unsaved() : what === 'unshelve' ? dirtyScripts() : what === 'shelve' && (dirtyScripts() || reaches(more.paths as string[]))) { set({ bad: 'Save first: this brings other files in the place of these' }); return false; }
   set({ busy: WAITS[what] ?? 'Working', bad: '' });
   try {
     const r = await fetch(at(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ do: what, ...more }) });

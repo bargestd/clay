@@ -64,6 +64,8 @@ export interface CompactTabbedViewProps {
   /** each head has a small cross that closes it; a middle click, or Delete on the head, does the same */
   readonly onClose?: (id: string) => void;
   /** a right click on a head (none: on the row beside them) */
+  /** a menu of its own, always at the row's end: the list of every tab is then that menu's to give */
+  readonly onKebab?: (at: { x: number; y: number }) => void;
   readonly onMenu?: (id: string | null, at: { x: number; y: number }) => void;
   /** heads that can be carried: what is carried, by its kind and id. `onDropAt`: put down before a head (none: at the end) */
   readonly carry?: string;
@@ -104,6 +106,7 @@ export function CompactTabbedView({
   paneClassName,
   style,
   onClose,
+  onKebab,
   onMenu,
   carry,
   carryFrom = '',
@@ -389,7 +392,7 @@ export function CompactTabbedView({
             </button>
           )}
         </div>
-        {overflow && (
+        {overflow && !onKebab && (
           <button
             ref={kebabRef}
             type="button"
@@ -411,6 +414,7 @@ export function CompactTabbedView({
           </button>
         )}
         {trailing}
+        {onKebab && <button type="button" className="ctv-kebab" aria-label="Tabs menu" title="Tabs menu" aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onKebab({ x: Math.round(r.right - 220), y: Math.round(r.bottom + 4) }); }}><EllipsisVertical size={14} strokeWidth={1.5} /></button>}
       </div>
 
       {shown.map((t) => (

@@ -88,7 +88,7 @@
 .fr-inks > span:first-child { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 8px; margin-bottom: 10px; }
 .clay .fr-ink { display: flex; flex-direction: column; gap: 5px; padding: 4px 4px 6px; border: 1px solid transparent; border-radius: 9px; background: var(--fr-f); color: var(--fr-t2); font: inherit; font-size: 11.5px; cursor: pointer; }
 .clay .fr-ink:hover { background: var(--fr-f2); }
-.clay .fr-ink.on { border-color: var(--accent); color: var(--text-strong); }
+.clay .fr-ink.on { border-color: var(--ui-ring); color: var(--text-strong); }
 .fr-ink pre { width: 100%; box-sizing: border-box; margin: 0; padding: 7px 9px; border-radius: 6px; overflow: hidden; text-align: left; font: 10.5px/1.5 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
 .ck-live::before { content: attr(data-v); margin-left: 28px; color: color-mix(in srgb, var(--ck-text) 52%, var(--ck-back)); font-style: italic; font-size: .93em; white-space: pre; pointer-events: none; }
 /* in the window's own status bar */

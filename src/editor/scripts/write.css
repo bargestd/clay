@@ -10,13 +10,17 @@
 .clay .sc-split { align-self: center; margin: 0 6px; }
 .sc-mid { position: absolute; z-index: 9; top: 0; bottom: 0; left: calc(var(--share) * 100% - 4px); width: 7px; cursor: ew-resize; touch-action: none; }
 .sc-mid:is(:hover, .held) { background: linear-gradient(var(--accent), var(--accent)) 3px 0 / 1px 100% no-repeat; }
+.sc-views.down { flex-direction: column; } .sc-views.two.down > .sc-one:first-child { width: auto; height: calc(var(--share) * 100%); border-right: 0; border-bottom: 1px solid var(--fr-ln); }
+.sc-views.down > .sc-mid { left: 0; right: 0; bottom: auto; top: calc(var(--share) * 100% - 4px); width: auto; height: 7px; cursor: ns-resize; } .sc-views.down > .sc-mid:is(:hover, .held) { background: linear-gradient(var(--accent), var(--accent)) 0 3px / 100% 1px no-repeat; }
+/* a script as code, as a graph, or both */
+.sc-how { position: relative; flex: 1; min-width: 0; display: flex; } .sc-how > .sc-graph { position: relative; flex: 1; min-width: 0; display: flex; }
+.sc-how.both > :first-child { flex: none; width: calc(var(--inner) * 100%); box-sizing: border-box; border-right: 1px solid var(--fr-ln); } .sc-how > .sc-mid { left: calc(var(--inner) * 100% - 4px); }
+.sc-how > .fr-cam { right: 18px; top: 10px; } .sc-how:not(.both):has(.cm-panels-top) > .fr-cam { top: 54px; }
+/* (out of the way of a long line while it is written) */
+.sc-how > .fr-cam { transition: opacity .15s; } .sc-how:has(.cm-focused) > .fr-cam:not(:hover, :focus-within) { opacity: .4; }
 .sc-drop { position: absolute; z-index: 15; inset: 38px 0 0; background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 0 0 0 1px var(--accent); pointer-events: none; }
 .sc-drop.half { left: 50%; }
 /* the console along the bottom */
-.sc-low { position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--bg); border-top: 1px solid var(--fr-ln); }
-.sc-low > header { flex: none; display: flex; align-items: center; gap: 4px; height: 38px; padding: 0 8px 0 16px; }
-.sc-low > header h3 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--text-strong); font-size: 13px; font-weight: 600; }
-.sc-low > .sc-says { flex: 1; height: auto; min-height: 0; }
 .clay .sc-foot-btn { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--fr-t2); font: inherit; cursor: pointer; }
 .clay .sc-foot-btn:hover { background: var(--fr-f2); color: #fff; }
 .clay .sc-foot-btn.on { color: var(--text-strong); }
@@ -26,9 +30,7 @@
 .ck-ink { margin: 0; user-select: text; }
 .ck-ink .on { background: var(--ck-select); }
 .sc-ref.ck-ink { padding: 8px 14px 24px; }
-.sc-low.tab { height: 100%; border: 0; } .sc-low.tab > header { height: 28px; }
 .clay .gx-lib .gx-graph.pic, .clay .gx-graph.pic { flex-direction: row; align-items: center; gap: 8px; } .gx-graph.pic > svg { flex: none; } .gx-graph.pic > small { margin-left: auto; }
-.sc-low .sc-says { padding: 0 8px 10px; } .sc-low .sc-says .hint { margin: 2px 8px; }
 
 /* a new script */
 .fr-mod.sc-made { width: min(440px, 100%); height: auto; max-height: 100%; }

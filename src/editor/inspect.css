@@ -18,6 +18,6 @@
 .inspect-bar button:hover:not(:disabled) { background: rgba(255, 255, 255, .14); color: var(--text-strong, var(--text)); }
 .inspect-bar button:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 .inspect-bar button:disabled { opacity: .5; cursor: default; }
-.inspect-levels button[aria-pressed='true'], .inspect-bar .inspect-done { background: var(--accent); color: var(--accent-on, #fff); }
-.inspect-bar .inspect-done:hover:not(:disabled) { background: var(--accent); filter: brightness(1.1); color: var(--accent-on, #fff); }
+.inspect-levels button[aria-pressed='true'], .inspect-bar .inspect-done { background: var(--ui-seg); color: #fff; }
+.inspect-bar .inspect-done:hover:not(:disabled) { background: #ffffff33; color: #fff; }
 .inspect-note { flex-basis: 100%; color: var(--muted); font-size: 11px; }

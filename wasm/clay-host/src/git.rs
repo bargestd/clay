@@ -82,7 +82,7 @@ fn paths(j: &J) -> Result<Vec<String>, No> {
     Ok(l)
 }
 
-pub struct Change { path: String, was: String, kind: &'static str }
+pub struct Change { path: String, was: String, kind: &'static str, /** git does not know it */ loose: bool }
 /** `status --porcelain=v2 -z`, for the files within `within` */
 pub fn changes(b: &str, within: &str) -> Vec<Change> {
     let mut out = vec![]; let mut l = b.split('\0');
@@ -95,11 +95,17 @@ pub fn changes(b: &str, within: &str) -> Vec<Change> {
             Some(b'?') => ("new", x.get(2..).unwrap_or(""), ""),
             _ => continue,
         };
-        if let Some(path) = here(path) { out.push(Change { path, was: here(was).unwrap_or_default(), kind }); }
+        if let Some(path) = here(path) { out.push(Change { path, was: here(was).unwrap_or_default(), kind, loose: x.starts_with('?') }); }
     }
     out
 }
 
+/** what git was told to leave alone, folders as one: looked for only when somebody asks to see it */
+pub fn ignored(at: &Path) -> Result<String, No> {
+    if !there() || repo(at)?.is_none() { return Ok("[]".into()); }
+    let o = sure(run(at, &["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], 60)?)?.text();
+    Ok(format!("[{}]", o.split('\0').filter(|p| !p.is_empty()).take(2000).map(quote).collect::<Vec<_>>().join(",")))
+}
 pub fn status(at: &Path) -> Result<String, No> {
     if !there() { return Ok("{\"git\":false}".into()); }
     let Some(r) = repo(at)? else { return Ok("{\"git\":true,\"repo\":false}".into()) };
@@ -107,7 +113,7 @@ pub fn status(at: &Path) -> Result<String, No> {
     let head = |k: &str| o.split('\0').find_map(|l| l.strip_prefix("# ")?.strip_prefix(k)?.strip_prefix(' ')).unwrap_or("").to_string();
     let ab = head("branch.ab"); let n = |s: char| ab.split(' ').find_map(|x| x.strip_prefix(s)?.parse::<u32>().ok()).unwrap_or(0);
     let (branch, up, born) = (head("branch.head"), head("branch.upstream"), head("branch.oid") != "(initial)");
-    let l: Vec<String> = changes(&o, &r.within).iter().map(|c| format!("{{\"path\":{},\"kind\":\"{}\"{}}}", quote(&c.path), c.kind, if c.was.is_empty() { String::new() } else { format!(",\"was\":{}", quote(&c.was)) })).collect();
+    let l: Vec<String> = changes(&o, &r.within).iter().map(|c| format!("{{\"path\":{},\"kind\":\"{}\"{}{}}}", quote(&c.path), c.kind, if c.loose { ",\"loose\":true" } else { "" }, if c.was.is_empty() { String::new() } else { format!(",\"was\":{}", quote(&c.was)) })).collect();
     let remote = r.get(&["remote"])?.lines().next().unwrap_or("").to_string();
     let url = if remote.is_empty() { String::new() } else { bare(&r.get(&["remote", "get-url", "--", &remote])?) };
     // (not sent yet: where it was never sent, all of it)
@@ -115,17 +121,27 @@ pub fn status(at: &Path) -> Result<String, No> {
     let log = if born { run(at, &["log", "--max-count=60", "--no-show-signature", "--format=%H%x1f%an%x1f%at%x1f%s%x1e", "--", "."], 30)?.text() } else { String::new() };
     let log: Vec<String> = log.split('\x1e').filter_map(|e| { let p: Vec<&str> = e.trim_start().split('\x1f').collect(); let [id, by, when, text] = p[..] else { return None }; Some(format!("{{\"id\":{},\"by\":{},\"at\":{},\"text\":{},\"sent\":{}}}", quote(id), quote(by), when.parse::<i64>().unwrap_or(0), quote(text), !up.is_empty() && !ahead.iter().any(|a| a == id))) }).collect();
     let all: Vec<String> = r.get(&["for-each-ref", "--sort=-committerdate", "--count=100", "--format=%(refname:short)", "refs/heads"])?.lines().map(quote).collect();
+    // (the last commit's own words, for one that is put right; and what was put on the shelf)
+    let last = if born { sure(run(at, &["log", "-1", "--no-show-signature", "--format=%B"], 10)?)?.line() } else { String::new() };
+    let shelf = if born && r.own() { run(at, &["stash", "list", "--max-count=40", "--format=%H%x1f%ct%x1f%gs%x1e"], 10)?.text() } else { String::new() };
+    let shelf: Vec<String> = shelf.split('\x1e').filter_map(|e| { let p: Vec<&str> = e.trim_start().split('\x1f').collect(); let [id, when, text] = p[..] else { return None }; Some(format!("{{\"id\":{},\"at\":{},\"text\":{}}}", quote(id), when.parse::<i64>().unwrap_or(0), quote(text.split_once(": ").map_or(text, |x| x.1)))) }).collect();
     let who = [r.get(&["config", "user.name"])?, r.get(&["config", "user.email"])?];
-    Ok(format!("{{\"git\":true,\"repo\":true,\"own\":{},\"top\":{},\"within\":{},\"branch\":{},\"born\":{born},\"up\":{},\"ahead\":{},\"behind\":{},\"remote\":{},\"who\":{},\"branches\":[{}],\"changes\":[{}],\"log\":[{}]}}",
-        r.own(), quote(&r.top.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()), quote(r.within.trim_end_matches('/')), quote(if branch == "(detached)" { "" } else { &branch }), quote(&up), n('+'), n('-'), quote(&url), !who[0].is_empty() && !who[1].is_empty(), all.join(","), l.join(","), log.join(",")))
+    Ok(format!("{{\"git\":true,\"repo\":true,\"own\":{},\"top\":{},\"within\":{},\"branch\":{},\"born\":{born},\"up\":{},\"ahead\":{},\"behind\":{},\"remote\":{},\"who\":{},\"branches\":[{}],\"changes\":[{}],\"log\":[{}],\"last\":{},\"shelf\":[{}]}}",
+        r.own(), quote(&r.top.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()), quote(r.within.trim_end_matches('/')), quote(if branch == "(detached)" { "" } else { &branch }), quote(&up), n('+'), n('-'), quote(&url), !who[0].is_empty() && !who[1].is_empty(), all.join(","), l.join(","), log.join(","), quote(&last), shelf.join(",")))
 }
 /** an address as it may be shown: without a name and a password in it */
 fn bare(u: &str) -> String { match u.split_once("://") { Some((a, b)) => match b.split_once('/') { Some((h, p)) => format!("{a}://{}/{p}", h.rsplit('@').next().unwrap_or(h)), None => format!("{a}://{}", b.rsplit('@').next().unwrap_or(b)) }, None => u.into() } }
 
-/** what changed in a file since the last commit, or (`id`) in a commit, line by line as git writes it */
+/** what changed in a file since the last commit, or (`id`) in a commit, line by line as git writes it: with all that did not change round it, and where
+ *  that is too much, a few lines of it */
 pub fn diff(at: &Path, path: Option<&str>, id: Option<&str>) -> Result<String, No> {
+    let t = patch(at, path, id, "-U1000000")?;
+    if long(&t) { short(patch(at, path, id, "-U3")?) } else { Ok(t) }
+}
+fn long(t: &str) -> bool { t.len() > MOST || t.lines().any(|l| l.len() > 20_000) }
+fn patch(at: &Path, path: Option<&str>, id: Option<&str>, round: &str) -> Result<String, No> {
     let r = repo(at)?.ok_or((404, "there is no git here".to_string()))?;
-    let how = ["--no-ext-diff", "--no-textconv", "--no-color", "--relative"];
+    let how = ["--no-ext-diff", "--no-textconv", "--no-color", "--relative", round];
     let o = match (path, id) {
         (_, Some(id)) if id.len() < 7 || id.len() > 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) => return Err((400, "which commit".into())),
         (None, Some(id)) => sure(run(at, &[&["show", "--format=", "--first-parent", "-M"], &how[..], &[id, "--", "."]].concat(), 30)?)?,
@@ -142,9 +158,11 @@ pub fn diff(at: &Path, path: Option<&str>, id: Option<&str>) -> Result<String, N
         }
         _ => return Err((400, "which file".into())),
     };
-    let t = o.text();
+    Ok(o.text())
+}
+fn short(t: String) -> Result<String, No> {
     // (a saved world is one long line: nobody reads that)
-    Ok(if t.len() > MOST || t.lines().any(|l| l.len() > 20_000) { let names: Vec<String> = t.lines().filter(|l| l.starts_with("diff --git ") || l.starts_with("+++ ") || l.starts_with("--- ") || (l.len() < 400 && !l.starts_with(['+', '-', ' ']))).map(|l| format!("{l}\n")).collect(); format!("{}\\ Too long to show\n", names.concat()) } else { t })
+    Ok(if long(&t) { let names: Vec<String> = t.lines().filter(|l| l.starts_with("diff --git ") || l.starts_with("+++ ") || l.starts_with("--- ") || (l.len() < 400 && !l.starts_with(['+', '-', ' ']))).map(|l| format!("{l}\n")).collect(); format!("{}\\ Too long to show\n", names.concat()) } else { t })
 }
 
 /** `{"do": …}`. What it gives back: which files of the project are others now, for the page to take them anew */
@@ -172,14 +190,21 @@ pub fn act(at: &Path, j: &J) -> Result<String, No> {
             sure(run(at, &["config", "user.name", &n], 10)?)?; sure(run(at, &["config", "user.email", &e], 10)?)?;
         }
         "commit" => {
-            let (l, text) = (paths(j)?, get("text"));
+            // (`amend`: the last commit made again with these in it too, or with other words alone)
+            let (amend, text) = (matches!(j.get("amend"), Some(J::Bool(true))), get("text"));
+            let l = if amend && j.get("paths").and_then(J::list).is_none_or(|l| l.is_empty()) { vec![] } else { paths(j)? };
+            if amend {
+                r.whole()?;
+                if !r.born()? { return Err((409, "there is no commit yet".into())); }
+                if run(at, &["merge-base", "--is-ancestor", "HEAD", "@{u}"], 10)?.ok { return Err((409, "the last commit was sent already, and others may have it: make a new one".into())); }
+            }
             if text.is_empty() { return Err((400, "say what it does first".into())); }
             // (what git does not know yet is made known, and only that: the rest of the index is as somebody left it)
-            let known = sure(run(at, &[&["ls-files", "-z", "--"][..], &l.iter().map(String::as_str).collect::<Vec<_>>()].concat(), 30)?)?.text();
+            let known = if l.is_empty() { String::new() } else { sure(run(at, &[&["ls-files", "-z", "--"][..], &l.iter().map(String::as_str).collect::<Vec<_>>()].concat(), 30)?)?.text() };
             let known: std::collections::HashSet<&str> = known.split('\0').collect();
             let fresh: Vec<&str> = l.iter().map(String::as_str).filter(|p| !known.contains(p) && at.join(p).exists()).collect();
             if !fresh.is_empty() { sure(run(at, &[&["add", "--"][..], &fresh].concat(), 60)?)?; }
-            let o = run(at, &[&["commit", "--only", "--quiet", "-m", &text, "--"][..], &l.iter().map(String::as_str).collect::<Vec<_>>()].concat(), 300)?;
+            let o = run(at, &[&["commit", "--only", "--quiet"][..], if amend { &["--amend"] } else { &[] }, &["-m", &text, "--"], &l.iter().map(String::as_str).collect::<Vec<_>>()].concat(), 300)?;
             if !o.ok { if !fresh.is_empty() { let _ = run(at, &[&["rm", "--cached", "--quiet", "--force", "--"][..], &fresh].concat(), 30); } return Err(why(&o)); }
         }
         "discard" => {
@@ -187,6 +212,32 @@ pub fn act(at: &Path, j: &J) -> Result<String, No> {
             for p in &l {
                 if born && !r.get(&["ls-tree", "--name-only", "HEAD", "--", p])?.is_empty() { sure(run(at, &["restore", "--source=HEAD", "--staged", "--worktree", "--", p], 30)?)?; }
                 else { let _ = run(at, &["rm", "--cached", "--quiet", "--force", "--ignore-unmatch", "--", p], 30)?; let f = at.join(p); if std::fs::symlink_metadata(&f).is_ok_and(|m| !m.is_dir()) { std::fs::remove_file(f).map_err(|e| (500, e.to_string()))?; } }
+            }
+            return said(l);
+        }
+        // (put aside as they are, and the files as they were committed; and back again, the newest shelf or any)
+        "shelve" => {
+            r.whole()?; let (l, text) = (paths(j)?, get("text"));
+            if !r.born()? { return Err((409, "commit something first".into())); }
+            sure(run(at, &[&["stash", "push", "--include-untracked", "--quiet", "-m", if text.is_empty() { "Shelved" } else { &text }, "--"][..], &l.iter().map(String::as_str).collect::<Vec<_>>()].concat(), 60)?)?;
+            return said(l);
+        }
+        "unshelve" => {
+            r.whole()?; let id = get("id");
+            let Some(n) = r.get(&["stash", "list", "--format=%H"])?.lines().position(|x| x == id) else { return Err((404, "it is not on the shelf any more".into())) };
+            let n = format!("stash@{{{n}}}");
+            let l: Vec<String> = sure(run(at, &["stash", "show", "--include-untracked", "--name-only", "-z", &n], 30)?)?.text().split('\0').filter(|p| !p.is_empty()).map(str::to_string).collect();
+            if matches!(j.get("saved"), Some(J::Bool(false))) && l.iter().any(|p| !p.starts_with("scripts/")) { return Err((409, "Save first: this brings other files in the place of these".into())); }
+            // (never onto what is being worked on: two versions in one file would leave a project that does not open)
+            let now = changes(&sure(run(at, &["status", "--porcelain=v2", "-z", "--untracked-files=all", "--", "."], 60)?)?.text(), &r.within);
+            let both: Vec<&str> = l.iter().filter(|p| now.iter().any(|c| &c.path == *p || &c.was == *p)).map(String::as_str).collect();
+            if !both.is_empty() { return Err((409, format!("Changed since, and on the shelf too: {}. Commit or shelve those first", both.join(", ")))); }
+            let stood: Vec<&str> = l.iter().filter(|p| std::fs::symlink_metadata(at.join(p)).is_ok()).map(String::as_str).collect();
+            let o = run(at, &["stash", "pop", "--quiet", &n], 60)?;
+            if !o.ok {
+                // (committed over since: as it was, and still on the shelf)
+                for p in &l { if r.get(&["ls-tree", "--name-only", "HEAD", "--", p])?.is_empty() { if !stood.contains(&p.as_str()) { let _ = std::fs::remove_file(at.join(p)); } continue; } let _ = run(at, &["restore", "--source=HEAD", "--staged", "--worktree", "--", p], 30)?; }
+                return Err((409, "These files were committed otherwise since, so it does not fit. It is still on the shelf: bring it back in your own git program".into()));
             }
             return said(l);
         }
@@ -263,6 +314,24 @@ mod tests {
         w("scripts/a.js", "1\n3\n"); assert!(diff(&one, Some("scripts/a.js"), None).unwrap().contains("-2\n+3\n")); w("scripts/b.js", "x\n"); assert!(diff(&one, Some("scripts/b.js"), None).unwrap().ends_with("+x\n"));
         act(&one, &j(r#"{"do":"discard","paths":["scripts/a.js","scripts/b.js","world.json"]}"#)).unwrap();
         assert_eq!(std::fs::read_to_string(one.join("scripts/a.js")).unwrap(), "1\n2\n"); assert!(!one.join("scripts/b.js").exists());
+        // put right, and put on the shelf and back
+        act(&one, &j(r#"{"do":"commit","amend":true,"text":"Two","paths":[]}"#)).unwrap(); w("scripts/c.js", "c\n"); w("scripts/a.js", "1\n5\n");
+        act(&one, &j(r#"{"do":"commit","amend":true,"text":"Two again\n\nand why","paths":["scripts/c.js"]}"#)).unwrap();
+        let s = status(&one).unwrap(); assert!(s.contains("\"last\":\"Two again\\n\\nand why\"") && !s.contains("-m and a") && s.contains("a.js\",\"kind\":\"changed\"") && !s.contains("c.js"), "{s}");
+        w("scripts/n.js", "n\n"); assert!(status(&one).unwrap().contains("n.js\",\"kind\":\"new\",\"loose\":true"));
+        act(&one, &j(r#"{"do":"shelve","text":"Later","paths":["scripts/a.js","scripts/n.js"]}"#)).unwrap();
+        let s = status(&one).unwrap(); assert!(s.contains("\"changes\":[]") && s.contains("\"text\":\"Later\""), "{s}");
+        let id = s.split("\"shelf\":[{\"id\":\"").nth(1).unwrap()[..40].to_string(); let back = j(&format!("{{\"do\":\"unshelve\",\"id\":\"{id}\"}}"));
+        w("scripts/a.js", "7\n"); assert!(act(&one, &back).is_err()); act(&one, &j(r#"{"do":"discard","paths":["scripts/a.js"]}"#)).unwrap();
+        act(&one, &back).unwrap(); assert_eq!(std::fs::read_to_string(one.join("scripts/a.js")).unwrap(), "1\n5\n"); assert!(one.join("scripts/n.js").exists() && act(&one, &back).is_err());
+        act(&one, &j(r#"{"do":"discard","paths":["scripts/a.js","scripts/n.js"]}"#)).unwrap();
+        // (committed otherwise since: nothing half done, and it is on the shelf still)
+        w("scripts/a.js", "1\n6\n"); w("scripts/n.js", "n\n"); act(&one, &j(r#"{"do":"shelve","text":"","paths":["scripts/a.js","scripts/n.js"]}"#)).unwrap(); w("scripts/a.js", "1\n8\n"); act(&one, &j(r#"{"do":"commit","text":"Eight","paths":["scripts/a.js"]}"#)).unwrap();
+        let s = status(&one).unwrap(); let id = s.split("\"shelf\":[{\"id\":\"").nth(1).unwrap()[..40].to_string(); assert!(act(&one, &j(&format!("{{\"do\":\"unshelve\",\"id\":\"{id}\"}}"))).is_err());
+        let s = status(&one).unwrap(); assert!(s.contains("\"changes\":[]") && s.contains(&id) && std::fs::read_to_string(one.join("scripts/a.js")).unwrap() == "1\n8\n", "{s}");
+        // what it leaves alone
+        w(".gitignore", "*.tmp\nbig/\n"); w("a.tmp", "x"); std::fs::create_dir_all(one.join("big/er")).unwrap(); w("big/er/b.bin", "x"); assert_eq!(ignored(&one).unwrap(), "[\"a.tmp\",\"big/\"]");
+        act(&one, &j(r#"{"do":"commit","text":"Left alone","paths":[".gitignore"]}"#)).unwrap();
         // a branch, and back
         act(&one, &j(r#"{"do":"branch","name":"try"}"#)).unwrap(); w("scripts/a.js", "9\n"); act(&one, &j(r#"{"do":"commit","text":"Nine","paths":["scripts/a.js"]}"#)).unwrap();
         assert_eq!(act(&one, &j(r#"{"do":"switch","name":"main"}"#)).unwrap(), "{\"ok\":true,\"now\":[\"scripts/a.js\"]}");
@@ -271,7 +340,7 @@ mod tests {
         sure(run(&d, &["init", "--bare", "--initial-branch=main", "far.git"], 10).unwrap()).unwrap_or_else(|e| panic!("{e:?}"));
         assert!(act(&one, &j(r#"{"do":"remote","url":"ext::sh -c x"}"#)).is_err()); assert!(act(&one, &j(r#"{"do":"push"}"#)).is_err());
         sure(run(&one, &["remote", "add", "origin", far_.to_str().unwrap()], 10).unwrap()).unwrap_or_else(|e| panic!("{e:?}"));
-        act(&one, &j(r#"{"do":"push"}"#)).unwrap(); assert!(status(&one).unwrap().contains("\"up\":\"origin/main\""));
+        act(&one, &j(r#"{"do":"push"}"#)).unwrap(); assert!(status(&one).unwrap().contains("\"up\":\"origin/main\"")); assert!(act(&one, &j(r#"{"do":"commit","amend":true,"text":"No","paths":[]}"#)).is_err());
         sure(run(&d, &["clone", "--quiet", "far.git", "two"], 20).unwrap()).unwrap_or_else(|e| panic!("{e:?}")); let two = d.join("two");
         act(&two, &j(r#"{"do":"who","name":"U","email":"u@example.com"}"#)).unwrap(); sure(run(&two, &["config", "commit.gpgsign", "false"], 10).unwrap()).unwrap_or_else(|e| panic!("{e:?}"));
         std::fs::write(two.join("scripts/a.js"), "theirs\n").unwrap(); act(&two, &j(r#"{"do":"commit","text":"Theirs","paths":["scripts/a.js"]}"#)).unwrap(); act(&two, &j(r#"{"do":"push"}"#)).unwrap();

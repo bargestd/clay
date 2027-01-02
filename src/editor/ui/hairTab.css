@@ -10,4 +10,4 @@
 .hair-frame.wide { position: fixed; inset: 84px 0 32px; z-index: 5; overflow: hidden; }
 .hair-wide-btn { position: absolute; left: 10px; bottom: 10px; z-index: 1; font: inherit; font-size: 12px; padding: 5px 10px; border-radius: 7px;
   border: 1px solid var(--border); background: var(--panel); color: var(--text); cursor: pointer; box-shadow: var(--shadow-pop); }
-.hair-wide-btn:hover { border-color: var(--accent); }
+.hair-wide-btn:hover { border-color: var(--ui-ring); }

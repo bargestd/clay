@@ -18,7 +18,7 @@ import { isTrigger, recOf as areaOf } from '../modules/triggers';
 import type { TriggerRec } from '../../game/kit/areas';
 import { changedWith } from './guard';
 import { hooksNow } from './hooks';
-import { broughtBack, calledNow, inHand, show, shut, useViews } from './views';
+import { askUnsaved, broughtBack, calledNow, inHand, show, shut, useViews } from './views';
 import { ready, Watched } from './watched';
 
 interface Text { text: string; saved: string; v: string; newer?: boolean }
@@ -28,6 +28,7 @@ export const useScripts = create<{ /** what scripts wrote with console.log since
   ({ said: [], cleared: 0, building: '', to: null, opened: 0, files: [], folders: [], read: false, texts: {}, bad: [], playing: false, running: 0, open: false, file: '', block: '', busy: false, note: '', n: 0 }));
 const get = useScripts.getState, set = useScripts.setState, say = (t: string): void => set({ note: t }), told = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 export const dirtyScripts = (): boolean => Object.values(get().texts).some((t) => t.text !== t.saved);
+askUnsaved((f) => { const t = get().texts[f]; return !!t && t.text !== t.saved; });
 addEventListener('beforeunload', (e) => { if (dirtyScripts()) e.preventDefault(); });
 
 export async function refresh(): Promise<void> {
