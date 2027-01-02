@@ -10,9 +10,11 @@ import { APPS } from './dmg.mjs';
 
 const HERE = import.meta.dirname, TREE = resolve(HERE, '../..'), args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
 const { _electron } = await import(join(TREE, 'node_modules/playwright/index.mjs'));
+// (an app for the other kind of chip is translated as it first runs: on GitHub's Macs Electron's took over three minutes to come up)
+const SLOW = args.arch && args.arch !== process.arch ? 8 : 1;
 let bad = 0;
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) bad++; }, wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const until = async (f, ms = 30000) => { for (const t = Date.now(); Date.now() - t < ms;) { if (await f()) return true; await wait(200); } return false; };
+const until = async (f, ms = 30000) => { for (const t = Date.now(); Date.now() - t < ms * SLOW;) { if (await f()) return true; await wait(200); } return false; };
 // (behind a locked screen a Mac fills no screen and puts web views to sleep: four checks failed so on 31 Dec with nothing wrong in the apps)
 if (process.platform === 'darwin' && /"CGSSessionScreenIsLocked"\s*=\s*Yes/.test(execFileSync('ioreg', ['-n', 'Root', '-d1']).toString())) { console.log('the screen is locked: unlock it and check again'); process.exit(2); }
 const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'clay-desktop-')));
@@ -63,12 +65,12 @@ try {
   for (const a of [E, T]) if (args.only !== (a === E ? 'tauri' : 'electron') && running(a).length) throw new Error(`${a} is open: close it first (this check, or another of it, would be mistaken for it)`);
   if (!args.only || args.only === 'electron') {
     const at = project('Somewhere Else');
-    const app = await _electron.launch({ executablePath: join(E, 'Contents/MacOS/Clay'), args: [at], env: { ...process.env, CLAY_HOME: join(tmp, 'home'), CLAY_PROJECTS: join(tmp, 'own'), CLAY_USER_DATA: join(tmp, 'user') } });
-    const page = await app.firstWindow(), away = [], errors = [], lost = [];
+    const app = await _electron.launch({ timeout: 30000 * SLOW, executablePath: join(E, 'Contents/MacOS/Clay'), args: [at], env: { ...process.env, CLAY_HOME: join(tmp, 'home'), CLAY_PROJECTS: join(tmp, 'own'), CLAY_USER_DATA: join(tmp, 'user') } });
+    const page = await app.firstWindow({ timeout: 30000 * SLOW }), away = [], errors = [], lost = [];
     page.on('pageerror', (e) => errors.push(e.message.slice(0, 160)));
     page.on('request', (r) => { const u = new URL(r.url()); if (/^(http|ws)/.test(u.protocol) && u.hostname !== 'localhost') away.push(u.origin); });
     page.on('response', (r) => { if (r.status() >= 400) lost.push(`${r.status()} ${new URL(r.url()).pathname}`); });
-    await page.waitForFunction(() => window.__accra?.editor?.open, null, { timeout: 60000, polling: 200 });
+    await page.waitForFunction(() => window.__accra?.editor?.open, null, { timeout: 60000 * SLOW, polling: 200 });
     check(/Somewhere Else/.test(await page.title()), `Electron: a project from outside Clay's folder is open (${await page.title()})`);
     check(await page.evaluate(() => window.__clayShell === 'electron' && typeof require === 'undefined' && typeof process === 'undefined' && crossOriginIsolated && !location.href.includes('key')), 'the page knows where it is, has none of this computer, and no key in its address');
     const what = await page.evaluate(async () => ({ gpu: !!(await navigator.gpu?.requestAdapter()), folders: 'showDirectoryPicker' in window, gl: (() => { const g = document.createElement('canvas').getContext('webgl2'), e = g?.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; })() }));
@@ -80,10 +82,10 @@ try {
     const row = (path) => app.evaluate(({ Menu }, path) => { let m = Menu.getApplicationMenu(); for (const p of path) { const i = m.items.find((i) => i.label === p); if (p === path.at(-1)) i.click(); else m = i.submenu; } }, path);
     await row(['File', 'Save']);
     check(await until(() => JSON.parse(readFileSync(join(at, 'world.json'), 'utf8')).settings.desktopcheck?.a === 1), 'File, Save: into the folder it was opened from');
-    const t0 = Date.now(); await page.waitForFunction(() => !window.__accra.editor.store.getState().dirty, null, { timeout: 30000, polling: 100 }); console.log(`     the page says Saved after ${((Date.now() - t0) / 1000).toFixed(1)} s`); await page.reload({ timeout: 60000 }); await page.waitForFunction(() => window.__accra?.editor?.open, null, { timeout: 60000, polling: 200 }); console.log(`     read again in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+    const t0 = Date.now(); await page.waitForFunction(() => !window.__accra.editor.store.getState().dirty, null, { timeout: 30000 * SLOW, polling: 100 }); console.log(`     the page says Saved after ${((Date.now() - t0) / 1000).toFixed(1)} s`); await page.reload({ timeout: 60000 * SLOW }); await page.waitForFunction(() => window.__accra?.editor?.open, null, { timeout: 60000 * SLOW, polling: 200 }); console.log(`     read again in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     check(await page.evaluate(() => window.__accra.editor.host.worldEdits.data.settings.desktopcheck?.a === 1), 'and there after a reload');
     if (args.shots) await page.screenshot({ path: join(args.shots, 'desktop-electron.png') });
-    await row(['File', 'Projects']); await page.getByRole('heading', { name: 'Projects' }).waitFor({ timeout: 15000 });
+    await row(['File', 'Projects']); await page.getByRole('heading', { name: 'Projects' }).waitFor({ timeout: 15000 * SLOW });
     const list = await page.locator('main').innerText();
     check(/Somewhere Else/.test(list) && list.includes('clay-desktop-') && !/Accra/.test(list), 'File, Projects: it is in the list with its folder, and the city is not');
     await page.evaluate(() => { location.href = 'https://example.com/'; }).catch(() => {}); await page.waitForTimeout(600);
@@ -102,5 +104,9 @@ try {
     e.host.worldEdits.put('settings', 'asked', { a: 1, picture: k.toDataURL('image/jpeg', 0.7) }); let saved = false; try { saved = await e.host.worldEdits.save() === 'file'; } catch (x) { saved = String(x); }
     document.title = 'asked ' + JSON.stringify({ ...top, rows: Object.keys(s.getState().entities).length, shell: window.__clayShell, colours: seen, saved, isolated: crossOriginIsolated, gpu: !!navigator.gpu, folders: 'showDirectoryPicker' in window, perSecond: Math.round(n / 2) });
   })()`); }
-} catch (e) { check(false, e instanceof Error ? e.message.split('\n').slice(0, 3).join(' ') : String(e)); } finally { rmSync(tmp, { recursive: true, force: true }); }
+} catch (e) { check(false, e instanceof Error ? e.message.split('\n').slice(0, 3).join(' ') : String(e)); } finally {
+  // (what of this check's own is still up after a failure goes first, or it writes into the folder while that is taken away)
+  for (const p of running(`${tmp}/.*Clay.app`)) try { process.kill(p); } catch { /* gone already */ }
+  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+}
 console.log(bad ? `${bad} FAILED` : 'all right'); process.exit(bad ? 1 : 0);

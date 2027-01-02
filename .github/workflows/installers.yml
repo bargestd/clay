@@ -54,10 +54,16 @@ jobs:
         working-directory: apps/desktop
       - run: npm run tauri:pack -- --arch="$ARCH"
         working-directory: apps/desktop
-      - run: npm run dmg
+      - id: dmg
+        run: npm run dmg
         working-directory: apps/desktop
-      - name: try both, put on from their installers
-        run: node check.mjs --dmg --arch="$ARCH"
+      # (each put on from its installer. Intel's run translated here, and are slow to come up the first time)
+      - name: try the Electron one
+        run: node check.mjs --dmg --only=electron --arch="$ARCH"
+        working-directory: apps/desktop
+      - name: try the Tauri one
+        if: ${{ !cancelled() && steps.dmg.outcome == 'success' }}
+        run: node check.mjs --dmg --only=tauri --arch="$ARCH"
         working-directory: apps/desktop
       - name: try an update, from an older Clay to a newer
         if: matrix.arch == 'arm64'
