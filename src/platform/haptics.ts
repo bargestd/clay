@@ -83,9 +83,9 @@ export function feelPage(): void {
   const wire = feelSnap(); let to: Element | null = null, asked = 0;
   addEventListener('pointermove', (e) => {
     if (!e.buttons || asked || !under?.closest('.react-flow__handle')) return;
-    asked = requestAnimationFrame(() => { asked = 0; to = document.querySelector('.react-flow__handle.connectingto:not(.connectingfrom)'); wire(to?.classList.contains('valid') ? `${to.getAttribute('data-nodeid')} ${to.getAttribute('data-handleid')}` : null); });
+    asked = window.setTimeout(() => { asked = 0; to = document.querySelector('.react-flow__handle.connectingto:not(.connectingfrom)'); wire(to?.classList.contains('valid') ? `${to.getAttribute('data-nodeid')} ${to.getAttribute('data-handleid')}` : null); }, 16);
   }, true);
-  addEventListener('pointerup', () => { if (asked) { cancelAnimationFrame(asked); asked = 0; } if (to) { if (to.classList.contains('valid')) feel('step'); else { pressed = performance.now(); feelNo(); } } to = null; wire(null); }, true);
+  addEventListener('pointerup', () => { if (asked) { clearTimeout(asked); asked = 0; } if (to) { if (to.classList.contains('valid')) feel('step'); else { pressed = performance.now(); feelNo(); } } to = null; wire(null); }, true);
 }
 /** how far apart a slider's marks are: 1, 2 or 5 of a ten, and no more than 20 of them */
 export function markStep(lo: number, hi: number, step: number): number {
