@@ -48,6 +48,10 @@
 .gs-save { flex: 1; display: flex; flex-direction: column; gap: 1px; } .gs-save span { font-size: .82em; opacity: .75; }
 .gs-new { flex: none; font-weight: 600; justify-content: center; }
 .gs-drop { flex: none; width: 5.4em; border: 0; border-radius: calc(var(--gs-round) * .7); background: none; font-size: .86em !important; opacity: .7; cursor: pointer; } .gs-drop:hover { opacity: 1; background: var(--gs-soft); }
+.gs-page { overflow: auto; overscroll-behavior: contain; max-width: 100%; padding-right: 12px; font-size: .88em; line-height: 1.5; pointer-events: auto; user-select: text; }
+.gs-page h2 { margin: 1.4em 0 .4em; font-size: 1.1em; } .gs-page p { margin: 0 0 .6em; } .gs-page ul { margin: 0; padding: 0; list-style: none; }
+.gs-page li { padding: .5em 0; border-top: 1px solid var(--gs-soft); overflow-wrap: anywhere; } .gs-page a { color: var(--gs-accent); } .gs-page li span { opacity: .68; }
+.gs-page:focus-visible { outline: 2px solid var(--gs-accent); outline-offset: 2px; }
 .gs-none { margin: 0; padding: 1em 0; opacity: .7; }
 @media (prefers-reduced-motion: reduce) { .gs-root, .gs-root * { animation: none !important; transition: none !important; } }
 @media (max-width: 560px) { .gs-row { flex-wrap: wrap; gap: 4px 14px; } .gs-slider { flex: 1; } .gs-saves { min-width: 0; } }

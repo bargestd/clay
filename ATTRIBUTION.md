@@ -1,9 +1,9 @@
 # Attribution and licences
 
 The credits people see come from two lists: the map data's lines in the manifest's `attribution` (`pipeline/accra_pipeline/pack.py`), and
-everything else from outside in `src/credits/models.json`. The editor shows them (`src/editor/ui/Credits.tsx`, from the Debug drop-up), and
-`node tools/credits.mjs` (part of `npm run build`) writes them into `public/credits.html`, which the game that ships opens from the
-full-screen map (M). **A model, texture, clip or recording brought in from outside gets a row here and a row in that list, in the same
+everything else from outside in `src/credits/models.json`. `node tools/credits.mjs` (part of
+`npm run build`) writes them into `public/credits.html`, which the game shows in its pause menu's Credits panel (`src/game/screens/credits.screen.json`).
+Clay's own Copyright window (Debug) has the engine's licence and libraries only (`src/credits/engine.json`). **A model, texture, clip or recording brought in from outside gets a row here and a row in that list, in the same
 change; where the author or licence cannot be told, "unknown"** (Kobina, 25 Dec 2026).
 
 ## Data shipped in `public/data`
@@ -197,7 +197,7 @@ by `tools/veg/kits/palmkit.py` into the kits `tools/veg/kits/coconut` and `tools
 | the royal palm's yellowing and dead fronds | "Realistic HD Royal palm (11/25)" by PlantCatalog, sketchfab.com/3d-models/realistic-hd-royal-palm-1125-68551045900d44e7a38590d142380fb8 | CC BY 4.0 |
 | the coconut's second bark, on about half the trees | "Coconut Palm Pack" (a zip of Kobina's), author unknown | **unknown**: no licence file (used at Kobina's word, 12 Dec 2026) |
 
-These are credited in the game's credits (`src/editor/ui/Credits.tsx`). The models themselves are not in git
+These are credited in the game's credits (`src/credits/models.json`). The models themselves are not in git
 (`models/`, and Kobina's other project for the coconut ones). The painted stems the palms wore on 11 Dec 2026 and the
 two Sketchfab stem textures before them (`palm_bark_*.webp`, `royal_*.png`) are gone. Placement (`public/data/v1/veg`) is derived from OpenStreetMap, ESA WorldCover and Sentinel-2, credited
 above; the grass shader in `src/render/terrain.ts` is original work.
@@ -248,7 +248,7 @@ the game since.
 fallback when Adam's packs cannot be used.** Four people variants (Quality.peopleOwn) are made by `tools/npc/people/lowpoly.py` out of two models
 Kobina downloaded (copies in `public/data/v1/npc/src`): their bodies, heads, eyes, brows, lips, hair, clothes and shoes
 as they are, re-posed onto the game's rig (arms down) and scaled; clothes, hairstyles and faces added or changed
-there; colours per person by the game. Credited in the game's credits (`src/editor/ui/Credits.tsx`) too.
+there; colours per person by the game. Credited in the game's credits (`src/credits/models.json`) too.
 
 | Model | Source | Licence |
 |---|---|---|
@@ -334,7 +334,7 @@ it is stored, traced or used as texture.
 The engines, impacts, horns, the street's voices, the fishing reel, its line, the splashes and the train (src/sound/mixer.ts, wasm/accra-audio) are cut from these
 recordings by `tools/sound/bank.py` (trimmed, looped, levelled, resampled to 32 kHz, packed into `bank.mp3`), from
 Freesound's public previews (`tools/sound/fetch.mjs`, list in `tools/sound/sources.json`). The CC BY ones are credited
-in the game's credits (`src/editor/ui/Credits.tsx`) too; the CC0 ones need no credit and are listed for the record.
+in the game's credits (`src/credits/models.json`) too; the CC0 ones need no credit and are listed for the record.
 
 | Freesound # | Recording | Page | Licence |
 |---|---|---|---|

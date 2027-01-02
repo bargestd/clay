@@ -195,6 +195,4 @@ body.overlays #minimap, body.overlays #meter { bottom: calc(env(safe-area-inset-
 #bigmap .bm-scale i { display: inline-block; height: 6px; border: 2px solid #e8ecef; border-top: 0; }
 #bigmap .bm-keys { margin-left: auto; color: #a9b3ba; }
 /* (the bar lets the mouse through to the map, but for this) */
-#bigmap .bm-credits { color: #a9b3ba; pointer-events: auto; }
-#bigmap .bm-credits:hover { color: #e8ecef; }
 @media (max-width: 640px) { #bigmap .bm-keys { display: none; } }

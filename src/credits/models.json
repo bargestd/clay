@@ -35,8 +35,8 @@
  ]},
  {"group": "In the player's hands", "rows": [
   {"title": "Weapons Pack Lowpoly Pro", "by": "00amza", "licence": "CC BY 4.0", "use": "the handgun, the rifle and its magazine, the bat and the baton, scaled and remeshed by us; the baton without its side handle", "url": "https://sketchfab.com/3d-models/weapons-pack-lowpoly-pro-094a428a5dc54bb1a7a06eabae6b7f87"}
-]},
-{"group": "Vehicles, bicycles and boats", "rows": [
+ ]},
+ {"group": "Vehicles, bicycles and boats", "rows": [
   {"title": "Generic passenger car pack", "by": "Comrade1280", "licence": "CC BY 4.0", "use": "pickup, police pickup", "url": "https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5"},
   {"title": "Generic civil service vehicles pack", "by": "Comrade1280", "licence": "CC BY 4.0", "use": "fire engine, rubbish truck, tow truck", "url": "https://sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465"},
   {"title": "Low Poly Vehicle Mini Pack 7", "by": "Vladek", "licence": "CC BY 4.0", "use": "Sprinter vans, minibuses and ambulance", "url": "https://sketchfab.com/3d-models/low-poly-vehicle-mini-pack-7-c8fce59e51874a4182dc20a66cbc6c74"},
@@ -162,6 +162,14 @@
   {"title": "Four fired pots: terracotta jug, brown beaker, violet vase, green beaker", "by": "unknown", "licence": "CC0 1.0", "use": "the pots sold in the mall"},
   {"title": "The shop posters' pictures", "by": "Nano Banana Pro, from our own goods, signs and briefs", "licence": "made for the game", "use": "the 56 shop posters in the mall"}
  ]},
+ {"group": "Planes", "rows": [
+  {"title": "Airplane CRJ-900 Cityjet", "by": "artoud, on Sketchfab", "licence": "CC BY 4.0", "use": "the regional jet's shell, remeshed and repainted; its inside, wheels, fans and stairs are ours", "url": "https://sketchfab.com/3d-models/none-02c4fa44604243c2bb48db64506a39af"},
+  {"title": "Aircraft Boarding truck", "by": "Sousinho, on Sketchfab", "licence": "Sketchfab Store, royalty free", "use": "the stairs truck on the apron, remeshed", "url": "https://sketchfab.com/3d-models/aircraft-boarding-truck-8d8070c635b74e03a5128f92136e9675"},
+  {"title": "Airplane Jet lowpoly", "by": "00amza, on Sketchfab", "licence": "CC BY 4.0", "use": "the four-engined jet's shell, remeshed and repainted; its wheels and fans are ours", "url": "https://sketchfab.com/3d-models/airplane-jet-lowpoly-a61327c5981042ad81b1ec4aadb25578"},
+  {"title": "Check-in desk - Free 3D Model", "by": "Horrd, on Sketchfab", "licence": "CC BY 4.0", "use": "the airport's check-in desks, remeshed and recoloured; their white and teal fronts are ours", "url": "https://sketchfab.com/3d-models/check-in-desk-free-3d-model-c1d3845764334f50ad013fe109ab6eed"},
+  {"title": "Baggage carousel bend - Free 3D Model", "by": "Horrd, on Sketchfab", "licence": "CC BY 4.0", "use": "the airport's baggage belts: its bend, plates and feet, remeshed and recoloured, with straight sides drawn from its section", "url": "https://sketchfab.com/3d-models/baggage-carousel-bend-free-3d-model-1719b8b1a2704f1bb11a2c70f47d6c88"},
+  {"title": "Monstera Deliciosa Potted Mid-Century plant", "by": "Giora, on Sketchfab", "licence": "CC BY 4.0", "use": "the potted monstera in the airport, remeshed, its pictures laid in one", "url": "https://sketchfab.com/3d-models/monstera-deliciosa-potted-mid-century-plant-1ab9bf841df04c07b1819be596327629"}
+ ]},
  {"group": "Bridges, landmarks and water", "rows": [
   {"title": "Concrete fence", "by": "BlackMike", "licence": "CC BY 4.0", "use": "the bridges' concrete", "url": "https://sketchfab.com/3d-models/concrete-fence-1ca049b5951542f094ef409f74534ae3"},
   {"title": "Game-Ready Extra Low Poly Tileable road tunnel V", "by": "Amirchyk", "licence": "CC BY 4.0", "use": "the bridges' concrete", "url": "https://sketchfab.com/3d-models/f1d0dddc260d4dd08287f5da33ea0b2e"},
@@ -172,6 +180,7 @@
   {"title": "anywater", "by": "apekshik", "licence": "MIT", "use": "the way the shore's foam is laid", "url": "https://github.com/apekshik/anywater"},
   {"title": "Poly Haven; ambientCG", "by": "Poly Haven; ambientCG", "licence": "CC0 1.0", "use": "scans of ground, road, bark, cloth, metal, wood and stone", "url": "https://polyhaven.com"},
   {"title": "Overpass", "by": "The Overpass Project Authors", "licence": "SIL Open Font License 1.1", "use": "the road signs' lettering", "url": "https://github.com/RedHatOfficial/Overpass"},
+  {"title": "Plus Jakarta Sans", "by": "The Plus Jakarta Sans Project Authors", "licence": "SIL Open Font License 1.1", "use": "the speed meter and the vehicles' screens", "url": "https://github.com/tokotype/PlusJakartaSans"},
   {"title": "Archivo Narrow", "by": "The Archivo Narrow Project Authors", "licence": "SIL Open Font License 1.1", "use": "the street name plates' lettering", "url": "https://github.com/Omnibus-Type/ArchivoNarrow"}
  ]},
  {"group": "Sounds", "rows": [

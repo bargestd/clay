@@ -49,6 +49,11 @@ try {
   check(await page.locator('.fr-doc').first().innerText() === NAME && await page.locator('.fr-go').count() === 1, 'its tab has its name, and Play, for its scripts');
   check(await page.locator('[title="Graphs"], [aria-label="Graphs"], [aria-label="Materials"]').count() === 0, 'the graphs are the city’s files as yet: nothing opens them here');
   await shot('new');
+  // (the map is the city's alone: nothing here names it. Kobina, 2 Jan 2027: "the engine is not the game")
+  await page.getByLabel('Clay menu').click(); const menu = await page.locator('[role=menu]').last().innerText(); await press('Escape');
+  await page.evaluate(async () => { (await import('/src/editor/tools.ts')).useTools.getState().set({ creditsOpen: true }); }); const own = await page.getByRole('dialog', { name: 'Copyright' }).innerText(); await shot('copyright'); await press('Escape');
+  const maps = /map data|OpenStreetMap|Open Buildings|WorldCover|Copernicus|Accra/i;
+  check(!/copyright/i.test(menu) && !maps.test(menu) && /MIT licence/.test(own) && /three\.js/.test(own) && !maps.test(own), 'the Clay menu has no copyright row, and Copyright is the engine’s own, with no map in it');
   // the toolbox and Find
   const tools = await page.evaluate(async () => { const t = await import('/src/editor/frame/tools.ts'); return { box: t.TOOLBOX.length, loose: t.loose() }; });
   check(!tools.loose.length, `no tool of the city hangs loose${tools.loose.length ? `: ${tools.loose}` : ''}`);

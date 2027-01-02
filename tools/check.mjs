@@ -133,6 +133,7 @@ const TABLE = [
   ['towers', 'game', 'node tools/game/towercheck.mjs --base={base}', 240],
   ['stands-hit', 'game', 'node tools/trade/hitcheck.mjs {out} --base={host}', 240],
   ['music', 'game', 'node tools/sound/musiccheck.mjs --base={host}', 240],
+  ['credits', 'game', 'node tools/game/creditscheck.mjs --base={host}', 240],
   ['radiopage', 'game', 'node tools/sound/radiocheck.mjs --base={host}', 240],
   ['grass-still', 'game', 'node tools/grass/stillcheck.mjs --base={base}', 240],
   ['sea-programs', 'game', 'node tools/sea/programscheck.mjs --base={host}', 240],

@@ -96,6 +96,18 @@ export function drawScreen(s: ScreenFile, t: Theme, env: Env): Drawn {
         break;
       }
       case 'image': { const i = e = mk('img', 'gs-image'); (i as HTMLImageElement).src = `${import.meta.env.BASE_URL}${(p.src ?? '').replace(/^\//, '')}`; (i as HTMLImageElement).alt = p.text ?? ''; break; }
+      case 'page': {
+        // (a long text kept as a page of its own, as the credits are: fetched when the panel opens. Nothing in it runs; its links open beside the game)
+        const box = e = mk('div', 'gs-page'); box.tabIndex = 0; box.setAttribute('role', 'document'); box.setAttribute('aria-label', p.text ?? 'Text');
+        const none = (): void => { const n = mk('p', 'gs-none'); n.textContent = 'This text could not be read.'; box.replaceChildren(n); };
+        void fetch(`${import.meta.env.BASE_URL}${(p.src ?? '').replace(/^\//, '')}`).then(async (r) => {
+          const main = r.ok ? new DOMParser().parseFromString(await r.text(), 'text/html').querySelector('main') : null; if (!main) return none();
+          for (const x of main.querySelectorAll('script, style, iframe, h1')) x.remove();
+          for (const a of main.querySelectorAll('a')) { a.target = '_blank'; a.rel = 'noreferrer'; }
+          box.replaceChildren(...main.childNodes);
+        }).catch(none);
+        break;
+      }
       case 'line': e = mk('hr', 'gs-line'); break;
       case 'space': e = mk('div', ''); break;
       case 'saves': {
@@ -126,7 +138,7 @@ export function drawScreen(s: ScreenFile, t: Theme, env: Env): Drawn {
       default: e = mk('div', `gs-text gs-${p.size ?? 'text'} ${p.bold ? 'gs-bold' : ''} ${p.quiet ? 'gs-quiet' : ''}`); text(e);
     }
     if (p.w) e.style.width = `${p.w}px`;
-    if (p.h) e.style[p.kind === 'saves' ? 'maxHeight' : 'height'] = `${p.h}px`;
+    if (p.h) e.style[p.kind === 'saves' || p.kind === 'page' ? 'maxHeight' : 'height'] = `${p.h}px`;
     if (p.when) watch(() => on(env.value(p.when!)), (v) => { e.hidden = !v; });
     at.set(id, e); e.dataset.part = id;
     return e;

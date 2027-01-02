@@ -1,6 +1,6 @@
-// The credits page of the game that ships (public/credits.html), out of the same list as the editor's credits window
-// (src/credits/models.json) and the map data's own lines (public/data/v1/manifest.json). The full-screen map links to it
-// (src/ui/bigMap.ts): the licences ask for the credit to be shown where the work is, and the editor is not in that build.
+// The credits page of the game that ships (public/credits.html), shown in its pause menu's Credits panel too (src/game/screens/credits.screen.json), out of its list
+// (src/credits/models.json) and the map data's own lines (public/data/v1/manifest.json). The licences
+// ask for the credit to be easy to find in what players get, and the editor is not in that build.
 //   node tools/credits.mjs    (npm run build does it)
 import { readFileSync, writeFileSync } from 'node:fs';
 

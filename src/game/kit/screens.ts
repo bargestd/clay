@@ -6,7 +6,7 @@
 // What a part shows can change as the game runs: {name} in a text, and a bar's `bind`, take the value a graph gave that
 // name ("Set panel text", "Set panel number"), or one the engine gives (LIVE). A slider, switch or choice sets a player's
 // setting ("set:volume.effects", ./settings.ts) or one of the game's values ("value:wind.speed", ../params.ts).
-export type PartKind = 'box' | 'text' | 'button' | 'bar' | 'slider' | 'switch' | 'choice' | 'image' | 'line' | 'space' | 'saves';
+export type PartKind = 'box' | 'text' | 'button' | 'bar' | 'slider' | 'switch' | 'choice' | 'image' | 'line' | 'space' | 'saves' | 'page';
 export interface Part {
   kind: PartKind;
   /** a button's or a part's name, for the graphs */
@@ -24,7 +24,7 @@ export interface Part {
   w?: number; h?: number;
   /** a text's size, in steps of the theme's; its weight; quieter */
   size?: 'small' | 'text' | 'big' | 'title'; bold?: boolean; quiet?: boolean;
-  /** an image's file under public/ */
+  /** an image's file under public/; a page's (HTML: what is in its <main> is shown, and scrolls) */
   src?: string;
   parts?: Part[];
 }
@@ -80,6 +80,7 @@ export const KINDS: Record<PartKind, { name: string; icon: string; made: Part }>
   line: { name: 'Line', icon: 'sc.line', made: { kind: 'line' } },
   space: { name: 'Space', icon: 'sc.space', made: { kind: 'space', h: 12 } },
   saves: { name: 'Saved games', icon: 'save', made: { kind: 'saves', action: 'load:', h: 260 } },
+  page: { name: 'Page of text', icon: 'text', made: { kind: 'page', src: '', text: 'Text', w: 560, h: 360 } },
 };
 
 export interface ScreenIssue { at: string; message: string }

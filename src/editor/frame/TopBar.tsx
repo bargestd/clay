@@ -83,7 +83,6 @@ function clayMenu(): MenuSection[] {
       act('settings', 'Settings', 'fr.settings', () => openModal('settings', 'ui'), { at: 'settings' }),
       act('keys', 'Keyboard shortcuts', 'fr.keys', () => openModal('settings', 'keys')),
       ...(useUpdate.getState().said ? [act('update', 'Check for updates', 'download', () => void lookForUpdate())] : []),
-      act('credits', 'Copyright and map data', 'credits', () => useTools.getState().set({ creditsOpen: true })),
     ] },
   ];
 }

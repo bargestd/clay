@@ -51,8 +51,7 @@ export class BigMap {
     el.hidden = true;
     el.innerHTML = `<canvas aria-label="Map: click to set the waypoint"></canvas><div class="bm-bar"><span class="bm-left"></span>`
       + `<span class="bm-scale"><i></i><b></b></span><span class="bm-keys">Click: set the waypoint · Enter: go straight there · Right-click: clear it · `
-      + `Drag: move · Wheel: zoom · M or Esc: close</span>`
-      + `<a class="bm-credits" href="${import.meta.env.BASE_URL}credits.html" target="_blank" rel="noreferrer">© OpenStreetMap contributors, and all credits</a></div>`;
+      + `Drag: move · Wheel: zoom · M or Esc: close</span></div>`;   // (the map's credit is behind the pause menu's Credits: Kobina, 2 Jan 2027, "it's noisy")
     document.body.appendChild(el);
     this.el = el;
     this.cv = el.querySelector('canvas')!;
@@ -211,8 +210,7 @@ export class BigMap {
   private onKey(e: KeyboardEvent): void {
     const r = this.cv.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, step = 120 * this.mpp;
     if (e.code === 'KeyM' || e.code === 'Escape') { if (!e.repeat) this.hide(); }
-    // (on the credits' link it is the link's)
-    else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !(e.target instanceof HTMLAnchorElement)) { if (!e.repeat) void this.take(); }
+    else if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (!e.repeat) void this.take(); }
     else if (e.key === '+' || e.key === '=') this.zoom(1 / 1.5, cx, cy);
     else if (e.key === '-' || e.key === '_') this.zoom(1.5, cx, cy);
     else if (e.code === 'ArrowLeft') { this.x -= step; this.view(); }

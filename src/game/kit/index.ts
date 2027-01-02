@@ -277,9 +277,13 @@ export class GameKit {
   }
 
   // the keys and the gamepad through a menu: up and down from part to part, left and right on a slider are the browser's own
-  private stops(): HTMLElement[] { const d = this.shown.get(this.menus.at(-1) ?? ''); return d ? [...d.el.querySelectorAll<HTMLElement>('button, input, select')].filter((e) => e.offsetParent !== null) : []; }
+  private stops(): HTMLElement[] { const d = this.shown.get(this.menus.at(-1) ?? ''); return d ? [...d.el.querySelectorAll<HTMLElement>('button, input, select, .gs-page')].filter((e) => e.offsetParent !== null) : []; }
   private focus(): void { requestAnimationFrame(() => { const l = this.stops(); if (l.length && !l.includes(document.activeElement as HTMLElement)) unheard(() => l[0].focus({ preventScroll: true })); }); }
-  private step(n: number): void { const l = this.stops(), i = l.indexOf(document.activeElement as HTMLElement); l[(i + n + l.length) % l.length]?.focus(); }
+  private step(n: number): void {
+    // (a page of text scrolls first, and is left at its end)
+    const t = document.activeElement; if (t?.classList.contains('gs-page')) { const was = t.scrollTop; t.scrollTop += n * 72; if (t.scrollTop !== was) return; }
+    const l = this.stops(), i = l.indexOf(document.activeElement as HTMLElement); l[(i + n + l.length) % l.length]?.focus();
+  }
   /** a key while a menu is up; whether it was the menu's */
   key(e: KeyboardEvent): boolean {
     if (!this.menus.length) return false;

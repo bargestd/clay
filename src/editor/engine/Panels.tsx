@@ -116,6 +116,7 @@ function partItems(p: Part, ids: string[], set: (q: Partial<Part>, step?: string
     p.kind === 'saves' && section('What it does', [select('A saved game pressed', p.action?.startsWith('save') ? 'save:' : 'load:', [{ value: 'load:', label: 'Loads it' }, { value: 'save:', label: 'Saves over it' }], (v) => set({ action: v }))]),
     (p.kind === 'bar' || p.kind === 'slider' || p.kind === 'switch' || p.kind === 'choice') && section('What it is of', bindItems(p, set)),
     p.kind === 'image' && section('The picture', [text('File under public/', p.src ?? '', (v) => set({ src: v.trim() }, 'src'))]),
+    p.kind === 'page' && section('The page', [text('HTML file under public/', p.src ?? '', (v) => set({ src: v.trim() }, 'src')), text('Said to a screen reader', p.text ?? '', (v) => set({ text: v }, 'text'))]),
     p.kind === 'box' && section('Its parts', [
       select('Run', p.way ?? 'down', [{ value: 'down', label: 'Down' }, { value: 'across', label: 'Across' }], (v) => set({ way: v as Part['way'] })),
       select('Sit', p.sit ?? 'start', [{ value: 'start', label: 'At the start' }, { value: 'middle', label: 'In the middle' }, { value: 'end', label: 'At the end' }, { value: 'spread', label: 'Spread out' }], (v) => set({ sit: v as Part['sit'] })),

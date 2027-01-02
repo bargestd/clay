@@ -1,0 +1,119 @@
+[
+ {
+  "group": "Built with",
+  "rows": [
+   {
+    "title": "three.js",
+    "by": "three.js authors",
+    "licence": "MIT",
+    "url": "https://threejs.org"
+   },
+   {
+    "title": "postprocessing",
+    "by": "Raoul van Rüschen",
+    "licence": "Zlib",
+    "url": "https://github.com/pmndrs/postprocessing"
+   },
+   {
+    "title": "N8AO",
+    "by": "N8python",
+    "licence": "ISC",
+    "url": "https://github.com/N8python/n8ao"
+   },
+   {
+    "title": "Rapier",
+    "by": "Sébastien Crozet, Dimforge",
+    "licence": "Apache License 2.0",
+    "url": "https://rapier.rs"
+   },
+   {
+    "title": "three-pinata",
+    "by": "Daniel Greenheck",
+    "licence": "MIT",
+    "url": "https://github.com/dgreenheck/three-pinata"
+   },
+   {
+    "title": "Earcut",
+    "by": "Mapbox",
+    "licence": "ISC",
+    "url": "https://github.com/mapbox/earcut"
+   },
+   {
+    "title": "React",
+    "by": "Meta Platforms, Inc. and affiliates",
+    "licence": "MIT",
+    "url": "https://react.dev"
+   },
+   {
+    "title": "Zustand",
+    "by": "Paul Henschel",
+    "licence": "MIT",
+    "url": "https://github.com/pmndrs/zustand"
+   },
+   {
+    "title": "React Flow",
+    "by": "webkid GmbH",
+    "licence": "MIT",
+    "url": "https://reactflow.dev"
+   }
+  ]
+ },
+ {
+  "group": "The code editor",
+  "rows": [
+   {
+    "title": "CodeMirror and Lezer",
+    "by": "Marijn Haverbeke and others",
+    "licence": "MIT",
+    "url": "https://codemirror.net"
+   },
+   {
+    "title": "TypeScript",
+    "by": "Microsoft",
+    "licence": "Apache License 2.0",
+    "url": "https://github.com/microsoft/TypeScript"
+   },
+   {
+    "title": "Dracula colours",
+    "by": "Dracula Theme",
+    "licence": "MIT",
+    "url": "https://github.com/dracula"
+   },
+   {
+    "title": "One Dark colours",
+    "by": "GitHub",
+    "licence": "MIT",
+    "url": "https://github.com/atom/atom"
+   },
+   {
+    "title": "Solarized Light colours",
+    "by": "Ethan Schoonover",
+    "licence": "MIT",
+    "url": "https://github.com/altercation/solarized"
+   },
+   {
+    "title": "GitHub Light colours",
+    "by": "GitHub",
+    "licence": "MIT",
+    "url": "https://github.com/primer/github-vscode-theme"
+   }
+  ]
+ },
+ {
+  "group": "Letters and icons",
+  "rows": [
+   {
+    "title": "Inter",
+    "by": "The Inter Project Authors",
+    "licence": "SIL Open Font License 1.1",
+    "url": "https://github.com/rsms/inter"
+   },
+   {
+    "title": "Lucide",
+    "by": "Lucide Icons and Contributors",
+    "licence": "ISC",
+    "url": "https://lucide.dev"
+   }
+  ]
+ }
+]

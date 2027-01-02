@@ -1,0 +1,16 @@
+{
+  "screen": "credits",
+  "title": "Credits",
+  "doc": "Whose map, models, pictures and sounds the game is made from (public/credits.html, written by tools/credits.mjs). The licences ask for it to be easy to find: the pause menu leads to it.",
+  "at": "middle",
+  "hold": true,
+  "esc": true,
+  "dim": 0.7,
+  "parts": [
+    { "kind": "box", "way": "down", "gap": 10, "pad": 20, "w": 680, "fill": "panel", "parts": [
+      { "kind": "text", "text": "Credits", "size": "big", "bold": true },
+      { "kind": "page", "src": "credits.html", "text": "Credits and map data", "h": 460 },
+      { "kind": "button", "name": "back", "text": "Back", "action": "close" }
+    ] }
+  ]
+}

@@ -60,7 +60,7 @@ export default function DebugPanel() {
   return (
     <DebugSearch>
       <p className="debug-credits">
-        <button type="button" className="link" onClick={() => useTools.getState().set({ creditsOpen: true })}>© Copyright and map data</button>
+        <button type="button" className="link" onClick={() => useTools.getState().set({ creditsOpen: true })}>© Copyright</button>
       </p>
       {/* (the switches extensions add: the trees) */}
       {statusControlList().length > 0 && (
