@@ -1,7 +1,8 @@
 // The website: every page made from text and code into plain files that any web server can hold.
 //   node website/build.mjs [--draft]      into website/out. --draft: a picture that was not taken yet is left out
 //   node website/build.mjs --serve[=5480]  built, then served on this machine only, and built again when a page is asked for
-// No package is needed: Node alone. Pictures come from website/pictures (website/tools/shots.mjs), which git ignores.
+// No package is needed: Node alone. Pictures of Clay come from website/pictures (website/tools/shots.mjs), which git ignores; the clay ones are
+// website/art, kept in git (how they were made: docs/worklog/clay-pictures-session.md).
 import { createServer } from 'node:http';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
@@ -26,6 +27,7 @@ export function build() {
   /** what the docs are of: the code's version, which may not be out yet */
   const now = JSON.parse(read('.release-please-manifest.json'))['.'], early = now === rel.version ? '' : `<p class="early">These pages are about Clay ${now}. The download is still ${rel.version}, so some of what they show may not be in it yet.</p>`;
   const pics = join(HERE, 'pictures'); if (existsSync(pics)) for (const f of readdirSync(pics).filter((f) => f.endsWith('.jpg'))) cpSync(join(pics, f), join(OUT, 'pictures', f));
+  cpSync(join(HERE, 'art'), join(OUT, 'art'), { recursive: true });
 
   /** `at`: the page's folder, '' for the front. Everything is linked from there, so the site works in a folder of a server too */
   const page = (at, { title, about, body, kind = '' }) => {
@@ -46,6 +48,8 @@ ${body(to, up)}
     mkdirSync(join(OUT, at), { recursive: true }); writeFileSync(join(OUT, at, 'index.html'), html); made.add(`/${at ? `${at}/` : ''}`);
   };
   const picture = (up, src, alt, eager) => { const f = join(OUT, 'pictures', `${src}.jpg`); if (!existsSync(f)) { if (!DRAFT) throw new Error(`no picture ${src}: node website/tools/shots.mjs`); return ''; } const [w, h] = sizeOf(f); return `<img src="${up}pictures/${src}.jpg" width="${w / 2}" height="${h / 2}" alt="${alt}"${eager ? ' fetchpriority="high"' : ' loading="lazy"'}>`; };
+  /** a picture made for the site. It says nothing the words beside it do not, so it is passed over when a page is read aloud */
+  const art = (up, name, w, h) => `<img class="art" src="${up}art/${name}.webp" width="${w}" height="${h}" alt="" loading="lazy">`;
   const foot = (up) => `<footer class="foot"><p>Clay is free and open source, under the MIT licence.</p><nav aria-label="More"><a href="${up}docs/first-project/">Docs</a><a href="${up}examples/">Examples</a><a href="${up}download/">Download</a><a href="${up}new/">What is new</a><a href="${SITE.code}">GitHub</a><a href="${SITE.code}/blob/main/LICENSE">Licence</a></nav></footer>`;
 
   // the docs
@@ -65,6 +69,7 @@ ${body(to, up)}
   const mb = (n) => `${Math.round(n / 1e6)} MB`, file = (chip, small = '') => { const f = rel.files.find((x) => x.name === `Clay-${rel.version}-mac-${chip}${small}.dmg`); if (!f) throw new Error(`no installer for ${chip}${small}`); return { url: `${SITE.code}/releases/download/v${rel.version}/${f.name}`, mb: mb(f.size) }; };
   const day = new Date(`${rel.at}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   page('download', { title: 'Download Clay', about: `Clay ${rel.version} for the Mac, free.`, kind: 'plain', body: (_to, up) => `<main id="main" class="narrow"><h1>Download Clay</h1><p class="lead">Version ${rel.version}, ${day}. Free, for macOS 13 or later.</p>
+${art(up, 'download', 1440, 617)}
 <ul class="gets">${[['arm64', 'Mac with an Apple chip', 'M1 and later'], ['x64', 'Mac with an Intel chip', 'Made for it, and not yet tried on a real one']].map(([c, n, s]) => { const f = file(c); return `<li><div><b>${n}</b><span>${s}</span></div><a class="go" href="${f.url}">${icon(I.down)}Download<small>${f.mb}</small></a></li>`; }).join('')}</ul>
 <p class="quiet">Not sure which? Apple menu, About This Mac: it says Chip, or Processor.</p>
 <h2>The first time you open it</h2><p>Clay is not signed with Apple yet, so your Mac will say it could not check who made it. You do this once:</p>
@@ -96,11 +101,11 @@ ${exs.map((e) => `<section><h2 id="${e.id}">${e.title}</h2>${picture(up, `exampl
 <figure class="stage">${picture(up, 'editor', 'The Clay editor: a lake with trees round it and a road with cars, a parasol picked, its settings at the right', true)}<figcaption>Lakeside, one of the <a href="${up}examples/">examples</a>. The cars drive, the water moves, and every part of it can be picked and changed.</figcaption></figure>
 <section class="pair"><div><h2>A door that opens when you come near</h2><p>Scripts are plain JavaScript, with nothing to install or build. Save one while the game plays, and it goes on from where it was.</p><p>Start from a ready one: a door, a lamp, a path, a score. For heavy work, write it in Rust, Zig or C++ instead.</p><p><a href="${up}docs/scripts/">How scripts work</a></p></div>
 <figure class="code"><figcaption>door.js</figcaption><pre tabindex="0"><code>${colour(door, 'js')}</code></pre></figure></section>
-<section class="packs"><h2>Turn on only what your game needs</h2><p class="lead">A new project is a floor, a sky and a sun. The rest comes in packs. One that is off is never fetched, and is not in the game you export.</p><dl>${packs.map(([n, a]) => `<div><dt>${n}</dt><dd>${esc(a)}</dd></div>`).join('')}</dl></section>
-<section class="pair even"><div><h2>Build it together</h2><p>Invite somebody, and you are in the same world at once. Each of you claims the blocks you work on, so nobody undoes anybody else’s work.</p><p>It runs on a machine of yours. There is no account to make and no service to pay for.</p></div>
-<div><h2>Make your own tools</h2><p>A plugin adds tools and panels to the editor for everyone in the project. Each one says what it wants to touch, and can touch nothing else until you allow it.</p><p><a href="${up}docs/plugins/">How plugins work</a></p></div></section>
+<section class="packs"><h2>Turn on only what your game needs</h2><p class="lead">A new project is a floor, a sky and a sun. The rest comes in packs. One that is off is never fetched, and is not in the game you export.</p>${art(up, 'packs', 1448, 490)}<dl>${packs.map(([n, a]) => `<div><dt>${n}</dt><dd>${esc(a)}</dd></div>`).join('')}</dl></section>
+<section class="pair even"><div>${art(up, 'together', 1280, 720)}<h2>Build it together</h2><p>Invite somebody, and you are in the same world at once. Each of you claims the blocks you work on, so nobody undoes anybody else’s work.</p><p>It runs on a machine of yours. There is no account to make and no service to pay for.</p></div>
+<div>${art(up, 'tools', 1280, 720)}<h2>Make your own tools</h2><p>A plugin adds tools and panels to the editor for everyone in the project. Each one says what it wants to touch, and can touch nothing else until you allow it.</p><p><a href="${up}docs/plugins/">How plugins work</a></p></div></section>
 <section class="runs"><h2>Where it runs</h2><div class="wide"><table><tbody><tr><th>The editor</th><td>Mac, as an app. Windows and Linux have no installer yet.</td></tr><tr><th>Your games</th><td>The web, Mac and Windows. Mac and Windows games are not signed, so the first start may show a warning.</td></tr><tr><th>Not yet</th><td>Phones as apps, Xbox and PlayStation.</td></tr></tbody></table></div></section>
-<section class="last"><h2>Ten minutes to your first game</h2><p class="does"><a class="go" href="${up}docs/first-project/">Make your first project</a></p></section></main>${foot(up)}` });
+<section class="last"><div>${art(up, 'first', 1560, 668)}<h2>Ten minutes to your first game</h2><p class="does"><a class="go" href="${up}docs/first-project/">Make your first project</a></p></div></section></main>${foot(up)}` });
 
   writeFileSync(join(OUT, 'find.json'), JSON.stringify(find));
   const lost = wanted.filter(([, h]) => !made.has(h.replace(/#.*/, ''))); if (lost.length) throw new Error(`links to nothing: ${lost.map((l) => l.join(' has ')).join(', ')}`);
@@ -110,7 +115,7 @@ ${exs.map((e) => `<section><h2 id="${e.id}">${e.title}</h2>${picture(up, `exampl
 const serve = flag('serve');
 console.log(`${build()} pages in website/out`);
 if (serve) {
-  const TYPE = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.woff2': 'font/woff2' }, port = Number(serve.split('=')[1] ?? 5480);
+  const TYPE = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2' }, port = Number(serve.split('=')[1] ?? 5480);
   createServer((q, r) => {
     let f = decodeURIComponent(new URL(q.url, 'http://x').pathname);
     if (f.endsWith('/')) { try { build(); } catch (e) { r.writeHead(500, { 'Content-Type': 'text/plain' }); r.end(e.stack); return; } f += 'index.html'; }

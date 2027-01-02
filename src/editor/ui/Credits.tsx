@@ -11,7 +11,7 @@ import built from '../../credits/engine.json';
 export default function Credits() {
   return (
     <div className="credits">
-      <p>Clay is copyright © 2026 Kobina Koomson, under the MIT licence.</p>
+      <p>Clay is copyright © 2026 BARGE Studios Inc., under the MIT licence.</p>
       <p>Models, pictures and sounds that come with Clay, and what a project brings in, keep their own licences.</p>
       {built.map((g) => (
         <section key={g.group}>
