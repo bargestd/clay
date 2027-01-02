@@ -2,6 +2,7 @@
 // the editor (src/editor/boot.tsx, loaded only then, as its own chunk); the editor reaches the game through nothing
 // else. Systems that load later (the sea, street life, the vegetation) are getters that answer null until they exist.
 // Map coordinates are local metres, x east and y north; three.js coordinates are X east, Y up, Z = -north.
+import type { Clouds } from '../systems/clouds';
 import type { WasteBins } from '../render/wasteBins';
 import type { Trade } from '../render/trade';
 import type { BedShape } from '../render/water/seaBed';
@@ -145,6 +146,8 @@ export interface EditorHost {
   tunnels(): Promise<Tunnels>;
   /** the weather (src/render/weather.ts: rain, wet, harmattan dust, lightning), made the first time asked */
   weather(): Weather;
+  /** the clouds in use and those there are to pick from, where the world's sky has a door for them (src/systems/clouds); null: none (the city as yet) */
+  clouds?(): Clouds | null;
   /** the ground changed under these blocks ("ci,cj"): the fallen leaves lie on it again (src/render/leaves.ts) */
   leavesGround(keys: Iterable<string>): void;
   /** whether a plant at (x, z) (world, three's axes) sheds leaves from the generation's own bed (src/render/leaves.ts bedAt) */

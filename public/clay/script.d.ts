@@ -168,9 +168,49 @@ export interface World {
   say(text: string, seconds?: number): void;
   /** the picture shakes, and the gamepad with it, for a second or so: 0.3 is a knock, 1 a blast (0.6 when it is left out). `kind`: one of the game's own, by its name (Camera shakes in the editor); the plain one when it is left out */
   shake(strength?: number, kind?: string): void;
+  /** the world's clouds, where its Sky and weather pack is on. What is set here lasts until Play ends */
+  readonly clouds: {
+    /** which there are now: `clay`, `none`, or one of your own as `file.js:name` */
+    readonly name: string;
+    use(name: string): void;
+    /** one of the props of your own clouds */
+    get(prop: string): any;
+    set(prop: string, value: number | string | boolean): void;
+  };
   /** to every script that listens with `on(event, ...)` */
   send(event: string, data?: any): void;
 }
+
+/** What clouds are drawn into, for those drawn by hand. Places are metres, x east, y up, z south; arrays are three numbers unless said */
+export interface SkyView {
+  readonly width: number; readonly height: number;
+  /** where it is seen from, and nine numbers, a column at a time, that make a way out of a place in the picture: rays * (x, y, 1), x and y from -1 to 1 */
+  readonly eye: Float32Array; readonly rays: Float32Array;
+  readonly time: number;
+  /** how far the wind has carried them: two numbers, along x and z */
+  readonly drift: Float32Array;
+  /** the way to the sun, its light on something white, and the sky's own */
+  readonly sun: Float32Array; readonly sunLight: Float32Array; readonly skyLight: Float32Array;
+  readonly night: number; readonly cover: number;
+  /** what is set for them */
+  readonly props: any;
+  /** for `shade`: the square of ground the picture is of, its corner and its side */
+  readonly x: number; readonly z: number; readonly side: number;
+}
+/** Clouds of your own: `export const puffs = clouds({ ... })`. They are picked under Clouds in the list, beside Clay's. Either `shader`, or `start` to draw them by hand */
+export function clouds(what: {
+  name?: string;
+  about?: string;
+  props?: Record<string, Prop>;
+  /** a number for each of Low, Medium, High and Ultra, under a name the shader knows */
+  quality?: Record<string, number[]>;
+  /** GLSL with `vec4 clouds(vec3 from, vec3 way)` in it: their colour, and how much they hide of what is behind */
+  shader?: string;
+  /** GLSL with `float shade(vec2 at)`: how much of the sun is kept from a place at `height`. Left out, it is worked out from the clouds themselves; false: they lay no shade */
+  shade?: string | false;
+  height?: number;
+  start?(on: { gl: WebGL2RenderingContext; preset: 'low' | 'medium' | 'high' | 'ultra'; quality: Record<string, number> }): { frame(view: SkyView): void; shade?(view: SkyView): void; stop?(): void } | Promise<{ frame(view: SkyView): void; shade?(view: SkyView): void; stop?(): void }>;
+}): unknown;
 
 interface About { /** its name under Properties */ label?: string; /** a line under it */ hint?: string }
 export interface Prop { type: string; start: any }

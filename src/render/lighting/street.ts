@@ -59,6 +59,8 @@ export class StreetMirror {
   private readonly layUni = { t: { value: null as THREE.Texture | null }, gain: { value: 1 }, ax: { value: new THREE.Matrix3() } };
   private readonly layScene = new THREE.Scene();
   private readonly moved = plan.part('street mirror', { gone: GONE });
+  /** whoever draws more into the sky (src/systems/clouds), after each of its sides */
+  over: ((to: THREE.WebGLCubeRenderTarget, face: number, cam: THREE.Camera) => void) | null = null;
   /** faces taken, and the page's ms for the last */
   readonly timing = { faces: 0, faceMs: 0, skies: 0 };
 
@@ -87,7 +89,7 @@ export class StreetMirror {
     if (!got) return false;
     this.layUni.t.value = got.texture; this.layUni.gain.value = got.gain; this.layUni.ax.value.setFromMatrix4(c.matrixWorld);
     const was = r.getRenderTarget(), wasFace = r.getActiveCubeFace(), wasMip = r.getActiveMipmapLevel(), clear = r.autoClear;
-    r.autoClear = false; r.setRenderTarget(this.sky, f); r.render(this.layScene, this.cam.children[f] as THREE.PerspectiveCamera); r.autoClear = clear; r.setRenderTarget(was, wasFace, wasMip);   // core: a face of the sky's cube, six in all, only after `invalidate` (the sun has moved three degrees)
+    r.autoClear = false; r.setRenderTarget(this.sky, f); r.render(this.layScene, this.cam.children[f] as THREE.PerspectiveCamera); this.over?.(this.sky, f, this.cam.children[f] as THREE.PerspectiveCamera); r.autoClear = clear; r.setRenderTarget(was, wasFace, wasMip);   // core: a face of the sky's cube, six in all, only after `invalidate` (the sun has moved three degrees)
     return true;
   }
 

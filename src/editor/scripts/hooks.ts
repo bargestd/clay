@@ -30,6 +30,9 @@ export function putHook(key: string, on: On[], label: string, live = false, name
 }
 /** every script of them changed the same way: one that has another name now */
 export function renameHooks(was: string, now: string): void {
+  // (and the clouds it has, with what is set for them: src/systems/door.ts)
+  const c = useEditor.getState().entities.clouds?.data, mine = (v: unknown): unknown => (typeof v === 'string' && v.startsWith(`${was}:`) ? now + v.slice(was.length) : v);
+  if (c && Object.entries(c).some(([k, v]) => mine(k) !== k || mine(v) !== v)) useEditor.getState().updateEntity('clouds', { data: Object.fromEntries(Object.entries(c).map(([k, v]) => [mine(k) as string, mine(v)])) });
   const all = hooksNow(); if (!Object.values(all).some((h) => h.on.some((o) => o.file === was))) return;
   setData(GAME, 'hooks', Object.fromEntries(Object.entries(all).map(([k, h]) => [k, { ...h, on: h.on.map((o) => (o.file === was ? { ...o, file: now } : o)) }])));
 }

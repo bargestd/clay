@@ -14,7 +14,7 @@ import type { Stage } from './run';
 export function onBlocks(raw: unknown): Record<string, On[]> {
   try { const o = JSON.parse(String(raw || '{}')) as Record<string, unknown>; return Object.fromEntries(Object.entries(o).filter(([, l]) => Array.isArray(l))) as Record<string, On[]>; } catch { return {}; }
 }
-export interface Theirs extends Pick<Stage, 'things' | 'hour' | 'say' | 'bad' | 'areas' | 'entered' | 'moments' | 'rain'> {
+export interface Theirs extends Pick<Stage, 'things' | 'hour' | 'say' | 'bad' | 'areas' | 'entered' | 'moments' | 'rain' | 'clouds'> {
   /** what else there is for a script (./kinds.ts): what the world holds, and who draws it or plays it */
   world?: World;
   placed: PlacedAssets; lights: GameLights; lamps: LocalLights | null; camera: THREE.Camera;
@@ -27,7 +27,7 @@ export interface Theirs extends Pick<Stage, 'things' | 'hour' | 'say' | 'bad' | 
 export function stageOn(o: Theirs): Stage & { end(): void } {
   const { placed: d, lights: L, side } = o, at = new THREE.Vector3(), moved = new Map<string, AssetPlace>();
   return {
-    things: o.things, hour: o.hour, say: o.say, shake: (n, kind) => shaking.kick(n, kind), bad: o.bad, areas: o.areas, entered: o.entered, moments: o.moments, rain: o.rain, ...(o.world && elseOf(o.world, L)),
+    things: o.things, hour: o.hour, say: o.say, shake: (n, kind) => shaking.kick(n, kind), bad: o.bad, areas: o.areas, entered: o.entered, moments: o.moments, rain: o.rain, clouds: o.clouds, ...(o.world && elseOf(o.world, L)),
     blockAt: (x, y) => `${Math.round(x / side)},${Math.round(y / side)}`,
     blocks: () => { const f = o.floor(), has = new Set(String(f.blocks ?? '0,0').split(' ')); return Object.entries(onBlocks(f.scripts)).filter(([k]) => has.has(k)).map(([id, on]) => { const [i, j] = id.split(',').map(Number); return { id, x: i * side, y: j * side, side, on }; }); },
     player: () => { const who = o.player?.(); if (who) return who; const c = o.camera.position; return { x: c.x, y: -c.z, z: c.y - o.ground(c.x, -c.z) }; },
@@ -45,6 +45,6 @@ export function stageOn(o: Theirs): Stage & { end(): void } {
     lights: () => L.book.all().map((l) => ({ id: l.id, name: l.name ?? l.id })),
     light: (now) => L.play(now && new Map(now)),
     /** the lamps that went with things, back where those are saved to be */
-    end() { if (moved.size) L.derive(); },
+    end() { if (moved.size) L.derive(); o.clouds?.letGo(); },
   };
 }

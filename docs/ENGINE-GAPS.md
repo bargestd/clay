@@ -20,7 +20,7 @@ The list of 26 Dec, with its links, is in [`docs/research/engine-gaps/README.md`
 | Player and keys | city | no | An exported game has only a flying camera; actions are a fixed list |
 | Physics | city | no | None in a project |
 | Cameras | part | shakes, areas | No camera that follows somebody |
-| Sky, clouds, weather | part | settings only | Ours cannot be swapped; no volumetric clouds on Low and Medium |
+| Sky, clouds, weather | part | settings; clouds of your own | Clouds can be swapped (2 Jan 2027); sky and weather cannot. Ours are not on Low and Medium. Not in the city's editor |
 | Drawing stages and effects on the picture | missing | no | No named place to add a pass |
 | Materials | part | colours and finishes | No shader or material maker |
 | Effects (smoke, sparks) | city | no | Each is fixed inside one shader |
@@ -46,6 +46,7 @@ Each step ends with something a second, outside one has been through, in an empt
 1. **Doors** (L). One list of systems that ours join too: settings as fields, costs per quality, load, step, draw, end, and the files an export takes along.
    Plugins get a half that runs in the game. **Clouds go first.** *Done when:* clouds made with the SDK alone stand in the same menu as ours, save, shade
    the ground, show in reflections, and go out with a game.
+   **Clouds done, 2 Jan 2027** ([how, and what it costs](research/engine-forest/clouds.md)). Left: the other packs through the same door, and plugins' half.
 2. **A project owns its things** (L). Fields, tags and kinds of thing of your own, shown in the editor by themselves and read by scripts and graphs. Graphs,
    tables and panels kept in the project. Scripts make and remove things, prefabs too. *Done when:* a puzzle game is made with none of the city.
 3. **A game to play in any project** (L). Keys of your own, physics, a player you choose (walking, driving, flying or your own), cameras that follow,

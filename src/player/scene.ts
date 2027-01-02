@@ -49,6 +49,7 @@ export interface In { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera:
 export const canvasFor = (packs: ReadonlySet<PackId>, q: Quality): { antialias: boolean; ratio: number } => { const own = packs.has('sky') || packs.has('water'); return { antialias: !(own && q.light), ratio: Math.min(devicePixelRatio, own ? q.pixelRatioCap : 2) }; };
 export const packsIn = (p: ProjectFile): ReadonlySet<PackId> => packsOf(p);
 export async function projectScene({ renderer, scene, camera, terrain, frame, shared, q, floor, dataRoot, data, packs }: In) {
+  const skies = packs.has('sky') ? await loads.sky() : null, shade = skies?.shadeFor(renderer, q) ?? null;
   const lamps = LocalLights.install(renderer, q, q.lightShapes, true);
   if (q.lights > 0 && lamps) scene.userData.localLights = lamps;
   lamps?.attach(scene);
@@ -64,7 +65,7 @@ export async function projectScene({ renderer, scene, camera, terrain, frame, sh
   sun.shadow.normalBias = 0.05;
   cam.left = cam.bottom = -SHADOW; cam.right = cam.top = SHADOW; cam.near = 1; cam.far = 600;
   // (the Sky pack's lighting has a sun of its own on High and Ultra)
-  const own = packs.has('sky') ? await loads.sky().then((m) => m.skyPack({ renderer, scene, camera, sky, shared, q, floor, lamps, ground: (x, y) => terrain.heightAt(x, y) })) : null;
+  const own = skies ? await skies.skyPack({ renderer, scene, camera, sky, shared, q, floor, lamps, shade, ground: (x, y) => terrain.heightAt(x, y) }) : null;
   if (!own?.lighting) scene.add(sun, sun.target);
   const at = new THREE.Vector3(), way = new THREE.Vector3(), step = (2 * SHADOW) / 2048;
   const setSun = (az: number, el: number): void => {

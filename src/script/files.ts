@@ -8,7 +8,9 @@ export interface Prop { type: 'number' | 'text' | 'yes' | 'color' | 'choice' | '
 /** a script put on something: its file, which of the file's (none: the one for things), what was set for it */
 export interface On { file: string; name?: string; props?: Record<string, number | string | boolean> }
 export interface Kind { /** what it is put on */ for: 'thing' | 'block' | 'area' | 'game'; props: Record<string, Prop>; /** for things: made with new; for the rest: its functions */ what: unknown }
-export interface Loaded { file: string; /** the version this is */ n: number; /** as it is written, where that was read (the editor) */ text?: string; thing: Kind | null; blocks: Record<string, Kind>; bad: unknown }
+export interface Loaded { file: string; /** the version this is */ n: number; /** as it is written, where that was read (the editor) */ text?: string; thing: Kind | null; blocks: Record<string, Kind>; /** systems of its own for the engine (src/systems), by their names: which door each is for */ systems: Record<string, { for: string; props: Record<string, Prop>; what: unknown }>; bad: unknown }
+/** what a script may make one of its own of */
+export const SYSTEMS = new Set(['clouds']);
 
 export const FILE = /^[a-z0-9][a-z0-9-]{0,59}\.(js|rs|zig|cpp)$/;
 /** it is not run as it is written: it is built (clay-host's native.rs), and what it was built to lies beside it */
@@ -77,7 +79,7 @@ let made = 0;
 export function loadScript(file: string): Promise<Loaded> {
   let l = loaded.get(file);
   if (!l) {
-    const n = ++made, out: Loaded = { file, n, thing: null, blocks: {}, bad: null };
+    const n = ++made, out: Loaded = { file, n, thing: null, blocks: {}, systems: {}, bad: null };
     l = (async () => {
       try {
         if (!FILE.test(file)) throw new Error('not one of this project\'s scripts');
@@ -88,8 +90,9 @@ export function loadScript(file: string): Promise<Loaded> {
           const kind = (v as { [KIND]?: string } | null)?.[KIND], props = propsOf((v as { props?: unknown } | null)?.props);
           if (kind === 'thing' && k === 'default') out.thing = { for: kind, props, what: v };
           else if (kind === 'block' || kind === 'area' || kind === 'game') out.blocks[k] = { for: kind, props, what: v };
+          else if (kind && SYSTEMS.has(kind)) out.systems[k] = { for: kind, props, what: v };
         }
-        if (!out.thing && !Object.keys(out.blocks).length) throw new Error('nothing to run in it: it needs “export default class … extends Script” or “export const … = onGame({ … })” (or onArea, onBlock)');
+        if (!out.thing && !Object.keys(out.blocks).length && !Object.keys(out.systems).length) throw new Error('nothing to run in it: it needs “export default class … extends Script” or “export const … = onGame({ … })” (or onArea, onBlock)');
       } catch (e) { out.bad = e; }
       return out;
     })();
@@ -100,7 +103,7 @@ export function loadScript(file: string): Promise<Loaded> {
 export const forgetScript = (file: string): void => { loaded.delete(file); };
 export const kindOf = (l: Loaded, on: On): Kind | null => (on.name ? (Object.hasOwn(l.blocks, on.name) ? l.blocks[on.name] : null) : l.thing);
 /** what a script is given for its props: what was set where it fits, what the script says otherwise */
-export function valuesOf(kind: Kind, set: On['props']): Record<string, unknown> {
+export function valuesOf(kind: Pick<Kind, 'props'>, set: On['props']): Record<string, unknown> {
   return Object.fromEntries(Object.entries(kind.props).map(([k, p]) => {
     const v = set && Object.hasOwn(set, k) ? set[k] : undefined;
     const fits = p.type === 'number' ? typeof v === 'number' && Number.isFinite(v) : p.type === 'yes' ? typeof v === 'boolean' : p.type === 'choice' ? !!p.list?.includes(v as string) : typeof v === 'string';

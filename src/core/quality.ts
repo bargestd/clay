@@ -433,6 +433,13 @@ export interface Quality {
   /** the volumetric sky's internal resolution relative to the drawing buffer (its cloud march is most of its cost
    *  and scales with it; the sky is soft, and the city's edges against it stay at full resolution) */
   skyScale: number;
+  /** clouds of a project's own (src/systems/clouds): the size they are drawn at beside the picture (their shader runs on
+   *  the sky's pixels of that, each frame the eye moves, every third while it stands); 0 none. Nothing of it runs where
+   *  the clouds are Clay's or there are none. Costs: docs/research/engine-forest/clouds.md */
+  cloudLayer: number;
+  /** the shade those lay on the ground: the side (px) of its picture, drawn about once a second; 0 none. One texture
+   *  reading for each pixel the sun lights */
+  cloudShade: number;
   /** road wear (graphics pass, 11 Oct 2026): asphalt drawn in each road's own coordinates (wheel paths, lane-centre
    *  oil, long and transverse cracks, alligator cracking, repair patches and trenches, potholes, dust towards the edges)
    *  and kerbs as precast kerbstones. 0 off (the M4 look), 1 on, 2 with close-range relief (crack and patch edges
@@ -2065,7 +2072,7 @@ export interface Quality {
 
 const PRESETS: Record<PresetName, Quality> = {
   low: {
-    preset: 'low', pixelRatioCap: 1.5, frameHold: 1, cameraShake: 1, photoReach: 30, scaleFloor: 0.75, minLoadRadius: 1800, maxLoadRadius: 3200, workers: 2, nightTexWidth: 1536, nightWindow: 512,
+    preset: 'low', cloudLayer: 0.35, cloudShade: 128, pixelRatioCap: 1.5, frameHold: 1, cameraShake: 1, photoReach: 30, scaleFloor: 0.75, minLoadRadius: 1800, maxLoadRadius: 3200, workers: 2, nightTexWidth: 1536, nightWindow: 512,
     terrain: 'cdlod', terrainRatio: 128, terrainFine: 48, terrainRings: 6, macroHalf: true, macroFmt: 'ktx2', splatFar: 300, splat: 'blend', texAniso: 4,
     uploadMB: 1, maxNewMeshesPerFrame: 2, stageRateMB: 12, antialias: true,
     roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, forecourt: [0, 25, 90], murals: false, heroDetailR: 250, heroPack: true, facadeGlass: 0, facadeRelief: 0, roofKit: 0, roofDepth: 0, roofShadow: 0, roofParts: 0, secretRoofs: 0, roofTanks: 0, yardTanks: 0, acUnits: 0, leaves: 400, leafReach: 14, leafAir: 30, leafFar: 50, leafSheet: 0, leafTex: 1, leafTrees: 1, animals: 12, animalReach: 60, animalDetail: 0.55, animalTex: 2, animalShadow: 2, animalRiders: 4, wasteBins: 0, binBugs: 0, trade: 140, tradeNear: 0, tradeNearCap: 0, tradeLong: 350, barLife: 1, tradeClose: 0, drinks: 12, drinksReal: 0, drinksMost: 420, hawkers: 4, tradePeople: 60, shopRoom: 0, adStands: 40, adPictures: 256, masts: 30, mastRelief: 0, grid: 25, gridMid: 300, gridFar: 2500, gridWires: 400, aerials: 0, yardPlants: 0.6, yardShrubs: false, yardPots: 0, openings: 0, balconies: 0, balconyFine: 0, porches: 0, carports: 0,
@@ -2084,7 +2091,7 @@ const PRESETS: Record<PresetName, Quality> = {
     lightShapes: true, mall: 1, plane: [9, 1024, 0, 22, 70], jets: [700, 1024], airport: 0, airportMirror: 0, airportCams: [90, 8], mallShops: 2, mallPanes: [36, 4], mallGoods: 2048, mallDrinks: [3.5, 260, 0], mallShine: 0, mallFilm: 0, mallRacks: [2.4, 208], mallFit: 0, mallRelief: 0, mallGreen: 0.45, mallSounds: 3, bounce: 0, bounceSpacing: 1, lampReach: 90, lampsDrawn: 96, lightsGlow: 24, lightShadows: 0, lightShadowDraws: 0, lightShine: false, lights: 0, lightsRadius: 0, lightsPerPixel: 0, lightsMergeAt: 0, lightsBeamReach: 1,
   },
   medium: {
-    preset: 'medium', pixelRatioCap: 1.5, frameHold: 1, cameraShake: 1, photoReach: 30, scaleFloor: 0.85, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048, nightWindow: 768,
+    preset: 'medium', cloudLayer: 0.5, cloudShade: 192, pixelRatioCap: 1.5, frameHold: 1, cameraShake: 1, photoReach: 30, scaleFloor: 0.85, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048, nightWindow: 768,
     terrain: 'cdlod', terrainRatio: 128, terrainFine: 96, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 400, splat: 'blend', texAniso: 4,
     uploadMB: 2, maxNewMeshesPerFrame: 4, stageRateMB: 12, antialias: true,
     roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, forecourt: [10, 45, 150], murals: false, heroDetailR: 300, heroPack: true, facadeGlass: 0, facadeRelief: 0, roofKit: 0, roofDepth: 0, roofShadow: 0, roofParts: 0, secretRoofs: 0, roofTanks: 0, yardTanks: 0, acUnits: 0, leaves: 1000, leafReach: 20, leafAir: 60, leafFar: 70, leafSheet: 0, leafTex: 1, leafTrees: 1, animals: 24, animalReach: 100, animalDetail: 0.75, animalTex: 1, animalShadow: 3, animalRiders: 8, wasteBins: 0, binBugs: 0, trade: 200, tradeNear: 0, tradeNearCap: 0, tradeLong: 500, barLife: 2, tradeClose: 0, drinks: 18, drinksReal: 0, drinksMost: 640, hawkers: 8, tradePeople: 140, shopRoom: 0, adStands: 80, adPictures: 512, masts: 45, mastRelief: 0, grid: 45, gridMid: 450, gridFar: 4000, gridWires: 600, aerials: 0, yardPlants: 1, yardShrubs: true, yardPots: 0, openings: 0, balconies: 0, balconyFine: 0, porches: 0, carports: 0,
@@ -2103,7 +2110,7 @@ const PRESETS: Record<PresetName, Quality> = {
     lightShapes: true, mall: 1, plane: [24, 2048, 1, 30, 100], jets: [1100, 1024], airport: 1, airportMirror: 0, airportCams: [120, 4], mallShops: 4, mallPanes: [36, 8], mallGoods: 2048, mallDrinks: [5, 420, 0], mallShine: 1, mallFilm: 1, mallRacks: [3, 208], mallFit: 1, mallRelief: 1, mallGreen: 0.7, mallSounds: 5, bounce: 1, bounceSpacing: 1, lampReach: 160, lampsDrawn: 160, lightsGlow: 0, lightShadows: 0, lightShadowDraws: 0, lightShine: false, lights: 32, lightsRadius: 70, lightsPerPixel: 4, lightsMergeAt: 0, lightsBeamReach: 1,
   },
   high: {
-    preset: 'high', pixelRatioCap: 1.75, frameHold: 1, cameraShake: 1, photoReach: 40, scaleFloor: 1, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072, nightWindow: 1536,
+    preset: 'high', cloudLayer: 0.5, cloudShade: 256, pixelRatioCap: 1.75, frameHold: 1, cameraShake: 1, photoReach: 40, scaleFloor: 1, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072, nightWindow: 1536,
     terrain: 'cdlod', terrainRatio: 128, terrainFine: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 500, splat: 'blend', texAniso: 4,
     uploadMB: 3, maxNewMeshesPerFrame: 6, stageRateMB: 12, antialias: true,
     roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', m5: true, hero: true, heroRoutes: true, fuel: true, forecourt: [22, 70, 260], murals: true, heroDetailR: 450, heroPack: true, facadeGlass: 2, facadeRelief: 60, roofKit: 1, roofDepth: 20, roofShadow: 0, roofParts: 150, secretRoofs: 1, roofTanks: 150, yardTanks: 0.85, acUnits: 15, leaves: 2200, leafReach: 28, leafAir: 120, leafFar: 100, leafSheet: 1, leafTex: 0, leafTrees: 1, animals: 48, animalReach: 160, animalDetail: 1, animalTex: 0, animalShadow: 3, animalRiders: 16, wasteBins: 18, binBugs: 16, trade: 280, tradeNear: 28, tradeNearCap: 60, tradeLong: 800, barLife: 2, tradeClose: 9, drinks: 28, drinksReal: 9, drinksMost: 1100, hawkers: 14, tradePeople: 260, shopRoom: 2, adStands: 150, adPictures: 1024, masts: 70, mastRelief: 12, grid: 80, gridMid: 700, gridFar: 7000, gridWires: 900, aerials: 25, yardPlants: 1, yardShrubs: true, yardPots: 300, openings: 1, balconies: 250, balconyFine: 60, porches: 1, carports: 0,
@@ -2122,7 +2129,7 @@ const PRESETS: Record<PresetName, Quality> = {
     lightShapes: true, mall: 1, plane: [45, 4096, 1, 45, 150], jets: [1800, 2048], airport: 2, airportMirror: 0.4, airportCams: [180, 2], mallShops: 6, mallPanes: [36, 12], mallGoods: 4096, mallDrinks: [6, 800, 3], mallShine: 2, mallFilm: 1, mallRacks: [6, 416], mallFit: 2, mallRelief: 6, mallGreen: 1, mallSounds: 7, bounce: 2, bounceSpacing: 0.6, lampReach: 260, lampsDrawn: 256, lightsGlow: 0, lightShadows: 4, lightShadowDraws: 1, lightShine: true, lights: 96, lightsRadius: 140, lightsPerPixel: 4, lightsMergeAt: 25, lightsBeamReach: 1,
   },
   ultra: {
-    preset: 'ultra', pixelRatioCap: 2, frameHold: 1, cameraShake: 1, photoReach: 40, scaleFloor: 1, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096, nightWindow: 2048,
+    preset: 'ultra', cloudLayer: 0.75, cloudShade: 512, pixelRatioCap: 2, frameHold: 1, cameraShake: 1, photoReach: 40, scaleFloor: 1, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096, nightWindow: 2048,
     terrain: 'cdlod', terrainRatio: 192, terrainFine: 192, terrainRings: 8, macroHalf: false, macroFmt: 'ktx2', splatFar: 800, splat: 'blend', texAniso: 8,
     uploadMB: 4, maxNewMeshesPerFrame: 8, stageRateMB: 12, antialias: true,
     roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', m5: true, hero: true, heroRoutes: true, fuel: true, forecourt: [35, 110, 420], murals: true, heroDetailR: 800, heroPack: true, facadeGlass: 2, facadeRelief: 90, roofKit: 2, roofDepth: 35, roofShadow: 25, roofParts: 150, secretRoofs: 1, roofTanks: 150, yardTanks: 0.85, acUnits: 25, leaves: 3500, leafReach: 36, leafAir: 200, leafFar: 140, leafSheet: 1, leafTex: 0, leafTrees: 1, animals: 80, animalReach: 240, animalDetail: 1.3, animalTex: 0, animalShadow: 4, animalRiders: 24, wasteBins: 25, binBugs: 20, trade: 400, tradeNear: 45, tradeNearCap: 110, tradeLong: 1200, barLife: 2, tradeClose: 14, drinks: 45, drinksReal: 14, drinksMost: 2400, hawkers: 20, tradePeople: 270, shopRoom: 2, adStands: 250, adPictures: 1024, masts: 110, mastRelief: 18, grid: 130, gridMid: 1000, gridFar: 10000, gridWires: 1300, aerials: 40, yardPlants: 1, yardShrubs: true, yardPots: 450, openings: 2, balconies: 400, balconyFine: 60, porches: 1, carports: 0,

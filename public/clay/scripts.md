@@ -25,7 +25,7 @@ export default class Spin extends Script {
 
 ## Ones to start from
 
-When you press **+**, a short list says what a new script can start as: something that turns, a door, a thing that goes along a path, a lamp that flickers, a night light, things to collect and count, things that appear one after another, an area, the whole game, a whole block, or nothing at all. Each is a whole script that works, short enough to read.
+When you press **+**, a short list says what a new script can start as: something that turns, a door, a thing that goes along a path, a lamp that flickers, a night light, things to collect and count, things that appear one after another, an area, the whole game, a whole block, clouds of your own, or nothing at all. Each is a whole script that works, short enough to read.
 
 Two need more than the thing they are on. **Along a path** goes to things called `Point`, in the order you placed them. **One after another** shows things called `Crate`: a script cannot make new things, so place as many as there may be at once. Both names are set under Properties.
 
@@ -104,6 +104,47 @@ export const rules = onGame({
   },
 });
 ```
+
+## Clouds of your own
+
+Clay's clouds are one kind, and you can put your own in their place. Turn on **Settings ▸ Packs ▸ Sky and weather**, pick **Clouds** in the list, and press **New clouds**: a script that draws some is made and picked. Change it and save, and the sky changes. They are drawn at every quality, lay their shade on the ground, show in what shines, and go out with your game.
+
+```js flat.js
+import { clouds, prop } from 'clay/script';
+
+export const flat = clouds({
+  name: 'Thin and flat',
+  props: { amount: prop.number(0.5, { min: 0, max: 1 }), base: prop.number(3000, { min: 500, max: 9000, unit: 'm' }) },
+  shader: `
+    vec4 clouds(vec3 from, vec3 way) {
+      float far = reach(from, way, base);
+      if (far < 0.0) return vec4(0.0);
+      vec2 at = (from + way * far).xz - drift;
+      float much = smoothstep(1.0 - amount, 1.3 - amount, fbm(at / 1500.0));
+      return vec4(sunLight * 0.8 + skyLight, much * exp(-far / 30000.0));
+    }
+  `,
+});
+```
+
+`clouds` is asked once for each place in the picture: you stand at `from`, look along `way`, and give back a colour and how much of the sky behind it is hidden, 0 to 1. Places are in metres, x east, y up, z south.
+
+| The shader knows | |
+|---|---|
+| each of your props | a number, a yes or no, a colour (`vec3`), or which of a list (`int`, from 0) |
+| `time`, `drift` | seconds, and how far the wind has carried them (`vec2`, along x and z) |
+| `sun`, `sunLight`, `skyLight` | the way to the sun; its light on something white, and the sky's |
+| `night`, `cover` | 1 at night; how much of the sky the weather has covered, 0 to 1 |
+| `noise(p)`, `puff(p)`, `fbm(p)` | 0 to 1, of a `vec2` or `vec3`: smooth, round heaps, and smooth with fine detail. A feature is about 1 across |
+| `reach(from, way, height)` | how far off the air at that height is; below 0: never |
+| `grain()` | 0 to 1, another for each place in the picture: start a walk through a cloud there, and its steps do not show |
+
+- **Cost.** It runs for every place of the sky. `quality: { steps: [9, 13, 20, 28] }` gives the shader a number of its own for Low, Medium, High and Ultra. End every loop at a fixed number like that one.
+- **Shade** is worked out from the clouds themselves. Where that is too much work, give `shade: 'float shade(vec2 at) { … }'` and the `height` it is asked at; `shade: false` lays none.
+- **From a script**: `this.world.clouds.use('flat.js:flat')`, `this.world.clouds.set('amount', 0.9)`. Both end with Play.
+- **By hand**: in place of a shader, `start({ gl, preset, quality })` gives back `{ frame(view), shade(view), stop() }` and draws with WebGL itself, colour already taken times how much is hidden. What a `view` holds is in the reference.
+- They are behind everything: what stands in the world is never inside a cloud.
+- When something is wrong, the line is shown under **Clouds**, and the clouds from before stay.
 
 ## When something happens
 

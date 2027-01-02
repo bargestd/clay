@@ -9,7 +9,7 @@ import { entity, type AccraModule } from '../accra';
 import { host } from '../host';
 import { onFrame } from '../frame';
 import { setData, setDataStep } from '../ui/props';
-import { button, color, custom, group, note, section, select, slider, toggle, type Item, type Items } from '../ui/panel/items';
+import { button, color, custom, group, note, section, select, slider, text, toggle, type Item, type Items } from '../ui/panel/items';
 import { settingsFieldsFor } from '../extensions';
 import type { SettingValue } from '../../data/worldEdits';
 import type { Inspection } from '../inspect';
@@ -28,7 +28,7 @@ export interface Field {
   k: string;
   label: string;
   /** 'time': a time of day (0 midnight .. 1), flight-sim's graduated slider with its stops */
-  type: 'number' | 'bool' | 'choice' | 'color' | 'time';
+  type: 'number' | 'bool' | 'choice' | 'color' | 'time' | 'text';
   min?: number;
   max?: number;
   step?: number;
@@ -47,6 +47,8 @@ export interface Field {
   pick?(v: SettingValue, e: EntityBase): void;
   /** a line under the control */
   hint?: string;
+  /** shown only while this is so: what is set is kept and goes on being laid all the same */
+  when?(): boolean;
 }
 
 export interface SettingsSpec {
@@ -55,6 +57,9 @@ export interface SettingsSpec {
   name: string;
   title: string;
   fields: Field[];
+  /** fields that come and go (those of the clouds picked), and everything the row says, each time any of it changes: whoever they are for takes them from there */
+  more?: () => Field[];
+  laid?: (data: Record<string, unknown>) => void;
   /** a line under the fields (what applies when, what this preset lacks) */
   note?: () => ReactNode;
   /** extra content at the end of the pane */
@@ -107,6 +112,7 @@ export function settingsModule(spec: SettingsSpec): AccraModule {
 
   const apply = (e: EntityBase) => {
     pending = null;
+    spec.laid?.(e.data);
     for (const f of spec.fields) {
       const has = f.k in e.data;
       const now = f.get();
@@ -133,8 +139,8 @@ export function settingsModule(spec: SettingsSpec): AccraModule {
     // the game's values change under the pane (the N key, a system loading): read them again now and then
     const [, tick] = useState(0);
     useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, []);
-    const shown = (g: string) => spec.fields.filter((f) => f.group === g && f.get() !== undefined);
-    const groups = [...new Set(spec.fields.map((f) => f.group))].filter((g) => shown(g).length);
+    const all = [...spec.fields, ...(spec.more?.() ?? [])], shown = (g: string) => all.filter((f) => f.group === g && f.when?.() !== false && f.get() !== undefined);
+    const groups = [...new Set(all.map((f) => f.group))].filter((g) => shown(g).length);
     const sectionOf = (g: string, title = g) => section(title, shown(g).map((f) => fieldItem(f, e)),
       { open: !spec.openGroups || spec.openGroups.includes(g), key: g, hint: spec.groupNotes?.[g]?.() || undefined });
     const bands = spec.bands ?? [{ title: spec.name, sections: groups }];
@@ -212,6 +218,7 @@ export function fieldItem(f: Field, e: EntityBase): Item {
     ));
   }
   if (f.type === 'bool') return toggle(label, v === true, (x) => setDataStep(e.id, f.k, x, f.label), o);
+  if (f.type === 'text') return text(label, String(v), (x) => setDataStep(e.id, f.k, x, f.label), { key: f.k });
   if (f.type === 'choice') return select(label, String(v), f.options ?? [], (x) => (f.pick ? f.pick(x, e) : setDataStep(e.id, f.k, x, f.label)), o);
   return color(label, String(v), (x) => setDataStep(e.id, f.k, x, f.label), { key: f.k });
 }

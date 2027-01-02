@@ -15,11 +15,11 @@ const KINDS = {
   'a refill on a turn of its own': [/viewCull\.version/, 'the kit store (docs/core part 5); until it is built, a row in a system that has one'],
   'a frame loop of its own': [/(?<![\w.])(window\.)?requestAnimationFrame\s*\(/, 'an update called from the frame (src/main.ts), so it can rest'],
   'a watch on the scene of its own': [/addEventListener\(\s*'child(added|removed)'/, 'the scene\'s registry (docs/core part 1)'],
-  'an off-screen picture of its own': [/\.setRenderTarget\s*\((?!\s*(null|was|back|keep|old|prev))/, 'a pass that says what it needs and when it is needed (docs/core part 4)'],
+  'an off-screen picture of its own': [/\.setRenderTarget\s*\((?!\s*(null|was|back|keep|old|prev))/, 'plan.part(...).due(...) for when it is needed, and into(...) to draw it (src/core/frame; docs/core part 4)'],
   'its own shadow flag': [/\.castShadow\s*=\s*true/, 'the core chooses the casters (docs/core part 3); until then lighting/index.ts CASTERS'],
 };
-// (src/core/scene is the core itself)
-const OUT = /^src\/core\/scene\/|(^|\/)(vendor|playground|wasm|sculptor)(\/|$)|\.d\.ts$|\.gen\.ts$/, files = [];
+// (src/core/scene and src/core/frame are the core itself)
+const OUT = /^src\/core\/(scene|frame)\/|(^|\/)(vendor|playground|wasm|sculptor)(\/|$)|\.d\.ts$|\.gen\.ts$/, files = [];
 const walk = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name), r = relative(ROOT, p); if (OUT.test(r)) continue; if (e.isDirectory()) walk(p); else if (/\.tsx?$/.test(e.name)) files.push(p); } };
 walk(join(ROOT, 'src'));
 const now = {}, at = {};

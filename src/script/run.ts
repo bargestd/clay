@@ -40,6 +40,8 @@ export interface Stage {
   moments?(names: readonly string[], f: (event: string, data: object) => void): () => void;
   rain?(): number;
   say(text: string, seconds: number): void;
+  /** the world's clouds, where it has a sky of its own (src/systems/clouds) */
+  clouds?: { readonly asked: string; use(id: string): void; put(prop: string, v: unknown): void; value(prop: string): unknown; letGo(): void };
   /** the picture shaken, 0 to 1; `kind`: one of the game's own by its name (none: the plain one) */
   shake?(strength: number, kind?: string): void;
   bad(file: string, on: string, e: unknown): void;
@@ -147,7 +149,12 @@ export class Run {
 
   constructor(private readonly s: Stage) {
     const by = (name: string): Thing | Else | undefined => this.things.get(name) ?? this.others.get(name) ?? [...this.things.values()].find((t) => t.label === name) ?? [...this.others.values()].find((t) => t.of.name === name), run = this;
+    const clouds = Object.freeze({
+      get name() { return s.clouds?.asked ?? ''; }, use: (name: string) => s.clouds?.use(String(name)), get: (what: string) => s.clouds?.value(String(what)),
+      set: (what: string, v: unknown) => { if (['number', 'string', 'boolean'].includes(typeof v)) s.clouds?.put(String(what), v); },
+    });
     this.world = Object.freeze({
+      clouds,
       get time() { return run.time; }, get hour() { return s.hour(); }, get player() { return s.player(); },
       thing: (name: string) => { const t = by(name); return t && faceOf(t); },
       find: (name?: string) => run.found(name),

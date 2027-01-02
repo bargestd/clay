@@ -50,6 +50,7 @@ function fresh(file: string, clean = true): void {
   const all = changedWith(file); for (const f of all) forgetScript(f);
   set((s) => ({ n: s.n + 1, bad: clean ? s.bad.filter((b) => !all.includes(b.file)) : s.bad }));
   void run?.sync().then(count);
+  if (all.some((f) => f.endsWith('.js'))) void host().clouds?.()?.door.again();
 }
 /** being saved from here */
 let writing: { file: string; text: string } | null = null;
@@ -152,6 +153,7 @@ export async function play(): Promise<void> {
   const mine = ++going, H = host(), [d] = await Promise.all([H.placedAssets(), ready()]), L = H.lights;
   if (mine !== going) return;
   const G = H.game?.() ?? null, on = stageOn({
+    clouds: H.clouds?.()?.door,
     ...(G && { player: () => playerIn(G, H.camera, (x, y) => H.terrain.heightAt(x, y)), ...(G.running && heardIn(G)) }),
     areas, rain: () => getParam('world.rain'), world: { data: () => ({ ...H.worldEdits.data, hooks: { ...H.worldEdits.laying.hooks, ...hooksNow() } }), sounds: H.ambience, texts: H.labels, ...(H.q.fx > 0 && { fx: () => H.fx() }) },
     placed: d, lights: L, lamps: H.localLights, camera: H.camera, ground: (x, y) => H.terrain.heightAt(x, y), side: H.frame.chunk,

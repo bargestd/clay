@@ -14,6 +14,7 @@
 //    and when no row can, the library is not run at all.
 import * as THREE from 'three';
 import { SkySystem, type SkyQualityKey } from './vendor/SkySystem.js';
+import { lowestSkyRow as skyRow } from '../render/skyRows';
 import { PRESETS, type SkyPreset, type SkyPresetName } from './vendor/presets.js';
 import { QUALITY, type SkyQualityTier } from './vendor/quality.js';
 
@@ -60,18 +61,12 @@ const TABLE_ALTS = [1, 150, 400, 800, 1500, 2500, 4000, 6000, 9000];
 const TAB_W = 48, LUT_H = 128, ROW_HORIZON = 74, ROW_UPPER = 118;
 /** relative change of a colour channel below which the haze and the environment are left as they are */
 const COLOUR_STEP = 0.06;
-/** The sea plane and the terrain cover every direction that meets them within this distance (m; the far plane is at
- *  90 km and the sea reaches 88 km from the camera), and beyond it the Earth's own horizon does. */
-const COVERED_TO = 85000;
-const EARTH_R = 6360000;
-/** kept below the lowest direction that can show sky (rad): the rows in it are computed but never seen, so the edge
- *  of the scissored region, where the temporal history is a frame late, stays out of the picture */
-const FLOOR_MARGIN = THREE.MathUtils.degToRad(1.5);
-/** sample grid for the lowest sky row */
-const FLOOR_COLS = 17, FLOOR_ROWS = 64;
 /** kept below the sun or moon on screen (NDC): the god rays are a quarter-size buffer and read the cloud buffer
  *  bilinearly */
 const GOD_MARGIN = 0.04;
+
+/** no light of its own, and all that is behind it seen */
+const NO_CLOUD = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); NO_CLOUD.needsUpdate = true;
 
 const QUAD_VERT = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }`;
 const QUAD_FRAG = /* glsl */ `uniform sampler2D tSky; uniform float uGain; varying vec2 vUv;
@@ -102,6 +97,15 @@ export class VolumetricSky {
   scissor = true;
   /** look-dev / profiling: see MARCH_STEP (takes effect at the next `apply()`) */
   marchStep = MARCH_STEP;
+  /** the clouds are drawn (ours are the ones in use: src/systems/clouds); without them the march, its history and the god rays are not run */
+  get clouds(): boolean { return this.withClouds; }
+  set clouds(on: boolean) {
+    if (on === this.withClouds) return;
+    this.withClouds = on;
+    // (told to leave them out, the library still reads the last ones it drew: nothing in their place, and no light through it. Drawn again it puts its own back)
+    if (!on) { const u = this.system.matComposite.uniforms; u.uClouds!.value = u.uGod!.value = NO_CLOUD; } else this.system.historyValid = false;
+  }
+  private withClouds = true;
   /** mean sky radiance just above the horizon and high in the sky, in the scene buffer's units (gain included) */
   readonly horizon = new THREE.Color(0.7, 0.75, 0.78);
   readonly upper = new THREE.Color(0.15, 0.3, 0.55);
@@ -234,7 +238,7 @@ export class VolumetricSky {
       } else {
         this.hold(camera);
         this.scissorTargets(this.skyFloor, this.held);
-        this.system.render(dt, { camera, post: false, present: false, view: 'main' });
+        this.system.render(dt, { camera, post: false, present: false, view: 'main', clouds: this.clouds });
       }
     } catch (e) { this.fail(e); return false; }
     this.quadUni.tSky.value = this.system.output().texture;
@@ -250,7 +254,7 @@ export class VolumetricSky {
     if (!this.active) return false;
     try {
       this.scissorTargets(-1);
-      this.system.render(dt, { camera, target, post: false, view });
+      this.system.render(dt, { camera, target, post: false, view, clouds: this.clouds });
     } catch (e) { this.fail(e); return false; }
     return true;
   }
@@ -268,32 +272,17 @@ export class VolumetricSky {
     const was = keys.map((k) => s[k]), prev = s.prev as Record<string, unknown>, before = Object.fromEntries(Object.entries(prev).map(([k, v]) => [k, (v as { clone?: () => unknown } | null)?.clone?.() ?? v]));
     this.own.rts.forEach((r, i) => { s[keys[i]!] = r; }); s.historyValid = false; s.cloudW = s.cloudH = n; s.block = 1; s.temporal = false;
     let out: { texture: THREE.Texture; gain: number } | null = null;
-    try { this.system.render(dt, { camera, post: false, present: false, view: 'square' }); out = { texture: this.own.rts[2]!.texture, gain: this.quadUni.uGain.value }; } catch (e) { this.fail(e); }
+    try { this.system.render(dt, { camera, post: false, present: false, view: 'square', clouds: this.clouds }); out = { texture: this.own.rts[2]!.texture, gain: this.quadUni.uGain.value }; } catch (e) { this.fail(e); }
     keys.forEach((k, i) => { s[k] = was[i]; }); Object.assign(prev, before);
     return out;
   }
   private own: { n: number; rts: THREE.WebGLRenderTarget[] } | null = null;
 
-  /** The lowest row of the screen (NDC y, -1 bottom to 1 top) with a direction that can show sky; 2 = none. Every
-   *  direction lower than the sea's far edge and the Earth's horizon (whichever is lower) ends on the ground, which
-   *  the city's own render covers. Sampled on a grid, so any camera orientation works; a camera without roll gets a
-   *  band across the top of the screen. */
+  /** the lowest row of the screen with a direction that can show sky (src/render/skyRows.ts), and as far down as the sun or moon; 2 = none */
   private lowestSkyRow(camera: THREE.PerspectiveCamera): number {
-    const e = camera.matrixWorld.elements, p = camera.projectionMatrix.elements;
-    const ry = e[1], uy = e[5], fy = -e[9];               // world-up components of the camera's right, up and forward
-    const ta = 1 / p[0], t = 1 / p[5];                    // tan of half the horizontal and vertical fields of view
-    const h = Math.max(camera.position.y, 1);
-    const dip = Math.max(Math.atan(h / COVERED_TO), Math.acos(EARTH_R / (EARTH_R + h)));
-    const s = Math.sin(dip + FLOOR_MARGIN);
-    let row = 2;
-    scan: for (let j = 0; j <= FLOOR_ROWS; j++) {
-      const y = (-1 + (2 * j) / FLOOR_ROWS) * t;
-      for (let i = 0; i < FLOOR_COLS; i++) {
-        const x = (-1 + (2 * i) / (FLOOR_COLS - 1)) * ta;
-        if (fy + ry * x + uy * y >= -s * Math.sqrt(1 + x * x + y * y)) { row = j < 2 ? -1 : -1 + (2 * (j - 2)) / FLOOR_ROWS; break scan; }
-      }
-    }
+    let row = skyRow(camera);
     if (row > 1) return 2;
+    const e = camera.matrixWorld.elements, t = 1 / camera.projectionMatrix.elements[5];
     // The god rays are traced across the screen from each pixel to the sun or moon (held at the screen's edge when it
     // is outside), reading the cloud buffer on the way: the rows left out have to lie below that point as well
     const body = this.system.sunDir.y < -0.02 ? this.system.moonDir : this.system.sunDir;

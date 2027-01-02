@@ -13,6 +13,7 @@ export const STARTERS: Starter[] = [
   { id: 'rules', file: 'rules', name: 'The whole game', about: 'Rules and a score, on no one thing' },
   { id: 'area', file: 'welcome', name: 'An area', about: 'Someone came in, someone went out' },
   { id: 'block', file: 'market', name: 'A whole block', about: 'Stalls that open at night, looked after by their block' },
+  { id: 'clouds', file: 'clouds', name: 'Clouds of your own', about: 'A sky you make yourself, picked under Clouds in the list' },
   { id: 'empty', file: 'mine', name: 'Empty', about: 'start and update, and nothing in them' },
 ];
 export const starterText = (id: string, name: string): string => TEXTS[`./${id}.js`].replace(/(export default class )\w+/, (_, a: string) => a + name);

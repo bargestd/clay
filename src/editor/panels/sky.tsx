@@ -1,8 +1,15 @@
 // The Sky's row and its parts' (Sun, Sky backdrop, Clouds, Weather, Moon, Stars), flight-sim's Sky group (Kobina, 15
 // Oct 2026): each a settings row (src/editor/modules/settings.tsx), its fields driving the running game (src/render/
 // sky.ts, the lighting chain and the volumetric sky). One file: the rows share what they ask the sky for.
+import { useEffect, useState, type ReactNode } from 'react';
 import { useEditor } from '@sculptor/state/store';
+import type { SettingValue } from '../../data/worldEdits';
 import { game } from '../game';
+import { add, goLine, listScriptsOnce, useScripts } from '../scripts/play';
+import { openScripts } from '../scripts/Scripts';
+import { starterText } from '../scripts/starters';
+import { button, buttons, custom, note, type Items } from '../ui/panel/items';
+import { setDataStep } from '../ui/props';
 import { host } from '../host';
 import type { Field, SettingsSpec } from '../modules/settings';
 import type { SkyPresetName } from '../../sky/vendor/presets';
@@ -12,7 +19,7 @@ import { SKY, WEATHERS, skyIs } from '../../render/skyLook';
 skyIs(host);
 
 const cloudField = (k: keyof typeof SKY.clouds, label: string, min: number, max: number, step: number): Field =>
-  ({ k, label, type: 'number', min, max, step, group: 'Clouds (volumetric sky)', ...SKY.clouds[k] });
+  ({ k, label, type: 'number', min, max, step, group: 'Clouds (volumetric sky)', when: oursOn, ...SKY.clouds[k] });
 
 const LOOKS: { value: SkyPresetName; label: string }[] = [
   { value: 'partlyCloudy', label: 'Partly cloudy (the game\'s day)' }, { value: 'fluffy', label: 'Fluffy' },
@@ -75,16 +82,55 @@ export const skyBackdropRow = (): SettingsSpec => ({
   note: () => (host().lighting ? '' : 'Low and Medium are lit without the lighting chain: exposure and the light multipliers are High and Ultra only.'),
 });
 
+/** the clouds of the world's own door (src/systems/clouds), where it has one */
+const doorNow = () => host().clouds?.()?.door ?? null, oursOn = (): boolean => { const d = doorNow(); return !d || d.asked === '' || d.asked === 'clay'; };
+/** what can be set for the clouds picked, as their script says */
+function ownFields(): Field[] {
+  const d = doorNow(), s = d?.get(d.asked); if (!d || !s) return [];
+  return Object.entries(s.props).filter(([, p]) => p.type !== 'thing').map(([k, p]): Field => {
+    const at = Number(p.start);
+    return { k: `${s.id}.${k}`, label: `${p.label ?? k[0].toUpperCase() + k.slice(1)}${p.unit ? ` (${p.unit})` : ''}`, hint: p.hint, group: s.name, type: p.type === 'yes' ? 'bool' : p.type as 'number', min: p.min ?? Math.min(0, at * 4), max: p.max ?? Math.max(1, at * 4), step: p.step ?? 0.01,
+      options: p.list?.map((value) => ({ value, label: value })), get: () => p.start as SettingValue, set() { /* taken with the rest: laid */ } };
+  });
+}
+function CloudsPicked(): ReactNode {
+  const d = doorNow(), [, tick] = useState(0);
+  useEffect(() => { if (!d) return; const off = d.on(() => tick((n) => n + 1)); void d.find(); return off; }, [d]);
+  return null;
+}
+/** whose clouds they are, and what is wrong with them where they cannot be drawn */
+function whose(): Items {
+  const d = doorNow(); if (!d) return [];
+  const s = d.get(d.asked), file = d.asked.includes(':') ? d.asked.split(':')[0] : '', { bad } = d;
+  return [
+    custom('door', () => <CloudsPicked />),
+    bad && note(`${bad.file ? `${bad.file}${bad.line ? `, line ${bad.line}` : ''}: ` : ''}${bad.text}`, { tone: 'warn' }),
+    s?.about && note(s.about, { inline: true }),
+    buttons(!!file && button('Open the script', () => { openScripts(file); if (bad?.line) void goLine(file, bad.line); }), button('New clouds', () => void newClouds())),
+  ];
+}
+/** clouds to start from, in a script of their own, and picked */
+async function newClouds(): Promise<void> {
+  await listScriptsOnce();
+  const files = useScripts.getState().files; let n = 1; while (files.includes(n > 1 ? `clouds-${n}.js` : 'clouds.js')) n++;
+  const file = n > 1 ? `clouds-${n}.js` : 'clouds.js';
+  await add(file, starterText('clouds', ''));
+  // (the sky is what is looked at now: the script is a click away)
+  if (useScripts.getState().files.includes(file)) { setDataStep('clouds', 'system', `${file}:puffs`, 'New clouds'); useEditor.getState().setStatus(`${file} draws the clouds now`); }
+}
+
 export const cloudsRow = (): SettingsSpec => ({
   id: 'clouds', kind: 'sky', name: 'Clouds', title: 'Clouds', parentId: 'sky', movedFrom: 'sky', icon: 'clouds',
   fields: [
+    ...(host().clouds?.() ? [{ k: 'system', label: 'Clouds', type: 'choice', group: 'Which', get options() { return doorNow()!.list.map((s) => ({ value: s.id, label: s.file ? `${s.name} · ${s.file}` : s.name })); }, get: () => 'clay', set() { /* laid */ } } satisfies Field] : []),
     cloudField('coverage', 'Cloud cover', 0, 1, 0.01),
     cloudField('density', 'Cloud density', 0.005, 0.3, 0.005),
     cloudField('altitude', 'Cloud base (m)', 300, 4000, 10),
     cloudField('windHeading', 'Wind from (°)', 0, 360, 1),
     cloudField('windSpeed', 'Wind speed (m/s)', 0, 40, 0.5),
   ],
-  note: () => (host().lighting?.vsky ? 'The clouds move live; their colours and the haze follow when you let go.' : 'This preset draws the plain sky dome: no volumetric clouds (High and Ultra have them).'),
+  more: ownFields, laid: (d) => { const at = doorNow(); if (at) void at.lay(d); }, items: whose,
+  note: () => (!oursOn() ? 'Clouds of the project’s own, drawn on every preset. What is set for each is kept when another is picked.' : host().lighting?.vsky ? 'The clouds move live; their colours and the haze follow when you let go.' : 'This preset draws the plain sky dome: no volumetric clouds (High and Ultra have them).'),
 });
 
 // ------------------------------------------------------------------ weather

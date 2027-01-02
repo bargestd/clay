@@ -56,11 +56,13 @@ async function start(): Promise<void> {
 
   const floor = floorOf(file, world), w = await projectScene({ renderer, scene, camera, terrain, frame, shared, q, floor, dataRoot: root, data: () => world, packs });
   addEventListener('resize', w.resize);
+  // (before any of the project's own code comes in, its clouds' too)
+  limitLoops(10);
   const { sky = {}, sun = {}, floor: ground = {} } = world.settings;
   floor.look(String(ground.colour ?? FLOOR.colour), ground.lines !== false);
   if (sky.time !== undefined) setDayNow(Number(sky.time));
   // (its hour is laid: the sun set by hand comes after it)
-  if (w.own) w.own.lay({ ...world.settings, sky: { ...sky, time: undefined } });
+  if (w.own) await w.own.lay({ ...world.settings, sky: { ...sky, time: undefined } });
   else if (sun.sunAz !== undefined || sun.sunEl !== undefined) { const now = sunAt(w.sun()); w.setSun(Number(sun.sunAz ?? now.az), Number(sun.sunEl ?? now.el)); }
 
   const ray = new THREE.Raycaster(), at = new THREE.Vector2(), flat = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -89,11 +91,10 @@ async function start(): Promise<void> {
   step();
   let run: Run | null = null;
   if (placed && scripts) {
-    limitLoops(10);
     const named: AssetPlace[] = things.map((p) => ({ ...p, name: p.name ?? nameOfAsset(p.asset) }));
     run = new Run(stageOn({ placed, lights: w.lights, lamps: w.lamps, camera, ground: (x, y) => terrain.heightAt(x, y), side: frame.chunk, things: () => named, floor: () => ground, hour: w.hour,
       areas: () => (world.triggers ?? []).filter((a) => !a.hidden), world: { data: () => world },
-      say, bad: (f, on, e) => console.error(`the script ${f} on ${on} stopped${placeOf(e) ? `, at line ${placeOf(e)!.line}` : ''}:`, e) }));
+      clouds: w.own?.clouds.door, say, bad: (f, on, e) => console.error(`the script ${f} on ${on} stopped${placeOf(e) ? `, at line ${placeOf(e)!.line}` : ''}:`, e) }));
     await run.sync();
   }
   step();

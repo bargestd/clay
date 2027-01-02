@@ -144,7 +144,7 @@ export async function openBare(o: Bare): Promise<void> {
     },
     setFrameHook: (f) => { hook = f; },
     cityLayerStats: () => ({ chunks: 0, tris: 0, items: 0, props: 0, mb: 0, shown: true }),
-    gameCamera: { get: () => null, set: () => {}, on: () => () => {} }, game: () => null, mall: () => null,
+    gameCamera: { get: () => null, set: () => {}, on: () => () => {} }, game: () => null, mall: () => null, clouds: () => null,
     ...on.own,
   };
   const sea = new THREE.Mesh();
